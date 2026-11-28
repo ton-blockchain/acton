@@ -2,6 +2,7 @@ import {Address} from "@ton/core"
 
 import type {NftItem} from "../api/types"
 import collections from "./ecosystemCollections.json"
+import telegramGiftCollections from "./telegramGiftCollections.json"
 
 // Address allowlist, reviewed on 2026-09-30. Names, images and copied contract code
 // cannot establish membership in an ecosystem collection.
@@ -9,8 +10,12 @@ import collections from "./ecosystemCollections.json"
 // Telegram Gifts: https://api.mywallet.io/known-addresses (tonNftSuperCollections)
 // Testnet .ton: resolver stored by the config-4 root at
 // -1:efe71d13860afaa6aeaeaf636f9168487f80f1031b0bf8d939ae49d3ea7f7da0
+const collectionsByNetwork = {
+  ...collections,
+  mainnet: {...collections.mainnet, "Telegram Gifts": telegramGiftCollections},
+}
 const addressesByNetwork = new Map(
-  Object.entries(collections).map(([network, groups]) => [
+  Object.entries(collectionsByNetwork).map(([network, groups]) => [
     network,
     new Set(Object.values(groups).flat()),
   ]),
