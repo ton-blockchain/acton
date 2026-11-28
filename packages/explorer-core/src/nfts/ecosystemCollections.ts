@@ -8,6 +8,7 @@ import telegramGiftCollections from "./telegramGiftCollections.json"
 // cannot establish membership in an ecosystem collection.
 // DNS zones and Fragment: https://github.com/mytonwallet-org/mytonwallet/blob/master/src/config.ts
 // Telegram Gifts: https://api.mywallet.io/known-addresses (tonNftSuperCollections)
+// Run discover:telegram-gifts:check to find new collections and discover:telegram-gifts:update to add them.
 // Testnet .ton: resolver stored by the config-4 root at
 // -1:efe71d13860afaa6aeaeaf636f9168487f80f1031b0bf8d939ae49d3ea7f7da0
 const collectionsByNetwork = {

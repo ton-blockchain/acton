@@ -75,6 +75,8 @@
     "network-config:check": "bun scripts/check-network-config.ts",
     "network-config:fix": "bun scripts/check-network-config.ts --fix && biome format --write scripts/config-fields",
     "precommit": "bun fmt && bun lint && bun build && bun test",
+    "telegram-gifts:check": "bun scripts/discover-telegram-gifts.ts --check",
+    "telegram-gifts:update": "bun scripts/discover-telegram-gifts.ts --update",
     "test": "bun test tests"
   },
   "dependencies": {
