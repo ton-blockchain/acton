@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       - name: Installing additional Rust components
-        uses: taiki-e/install-action@v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0,wasm-pack@0.15.0
           fallback: none

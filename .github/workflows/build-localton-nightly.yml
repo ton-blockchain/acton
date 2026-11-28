@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: apps-localton-binary-${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -55,7 +55,7 @@ jobs:
         run: bun ci
 
       - name: Install just
-        uses: taiki-e/install-action@v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0
           fallback: none
@@ -76,7 +76,7 @@ jobs:
           sha256sum "${archive}" > "${archive}.sha256"
 
       - name: Upload localton artifact
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: localton-nightly-linux-${{ matrix.arch }}
           path: |
@@ -96,7 +96,7 @@ jobs:
 
     steps:
       - name: Download localton artifacts
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: localton-nightly-linux-*
           path: release-artifacts

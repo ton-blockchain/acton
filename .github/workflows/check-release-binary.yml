@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
 
       - name: Download Acton archive artifact
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: artifacts-${{ matrix.target_name }}
           path: ${{ runner.temp }}/release-artifact
@@ -89,7 +89,7 @@ jobs:
           persist-credentials: false
 
       - name: Download Acton archive artifact
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: artifacts-${{ matrix.target_name }}
           path: ${{ runner.temp }}/release-artifact

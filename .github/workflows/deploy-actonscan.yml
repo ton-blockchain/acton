@@ -45,7 +45,7 @@ jobs:
         run: rustup toolchain install
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ runner.os }}-${{ runner.arch }}-deploy-actonscan
           save-if: ${{ github.ref == 'refs/heads/master' }}

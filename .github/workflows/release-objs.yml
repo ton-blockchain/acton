@@ -179,7 +179,7 @@ jobs:
           key: ton-objs-${{ env.TARGET_NAME }}-${{ needs.prepare.outputs.ton_commit }}
 
       - name: Upload TON objects artifact
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ton-objs-${{ env.TARGET_NAME }}
           path: |
@@ -289,7 +289,7 @@ jobs:
           key: ton-objs-${{ env.TARGET_NAME }}-${{ needs.prepare.outputs.ton_commit }}
 
       - name: Upload TON objects artifact
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ton-objs-${{ env.TARGET_NAME }}
           path: |
@@ -342,7 +342,7 @@ jobs:
             qemu-user
 
       - name: Download TON objects artifact
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: ton-objs-${{ env.TARGET_NAME }}
           path: ${{ runner.temp }}/ton-objs
@@ -430,7 +430,7 @@ jobs:
           fetch-depth: 1
 
       - name: Download TON objects artifacts
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: ton-objs-*
           path: dist
@@ -460,7 +460,7 @@ jobs:
           cat dist/artifacts_manifest.toml
 
       - name: Upload TON artifacts manifest
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ton-objs-manifest
           path: dist/artifacts_manifest.toml
@@ -519,7 +519,7 @@ jobs:
           shasum -a 256 "dist/${ARCHIVE_NAME}" > "dist/${ARCHIVE_NAME}.sha256"
 
       - name: Upload TON stdlib artifact
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ton-stdlib
           path: |
@@ -540,14 +540,14 @@ jobs:
 
     steps:
       - name: Download TON objects artifacts
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: ton-objs-*
           path: dist
           merge-multiple: true
 
       - name: Download TON stdlib artifact
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: ton-stdlib
           path: dist

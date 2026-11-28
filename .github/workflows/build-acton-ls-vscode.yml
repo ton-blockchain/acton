@@ -55,12 +55,12 @@ jobs:
         uses: oven-sh/setup-bun@v2.2.0
 
       - name: Setup Node.js 22.x
-        uses: actions/setup-node@v7.0.0
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: 22.x
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
 
       - name: Install Rust
         run: rustup toolchain install
@@ -114,7 +114,7 @@ jobs:
         run: bunx vsce package --no-dependencies --out acton-language-server.vsix
 
 #      - name: Upload VSIX
-#        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+#        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 #        with:
 #          name: acton-language-server-vsix
 #          path: packages/vscode-ton/acton-language-server.vsix
