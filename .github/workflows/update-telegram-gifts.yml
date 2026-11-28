@@ -5,9 +5,6 @@ on:
     # 08:00 Europe/Moscow every Monday (05:00 UTC)
     - cron: "0 5 * * 1"
   workflow_dispatch:
-  pull_request:
-    branches:
-      - master
 
 concurrency:
   group: update-telegram-gifts
