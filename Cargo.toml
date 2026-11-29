@@ -81,11 +81,11 @@ toncenter-keys = { path = "crates/toncenter-keys" }
 tree-sitter-toml-ng = { path = "crates/tree-sitter-toml-ng" }
 handlebars = { version = "6.4.0", features = ["dir_source"] }
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
-url = "2.5.7"
+url = "2.5.9"
 uuid = { version = "1.18", features = ["serde", "v4"] }
 
 # remote crates
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
 # base TON libraries
 ton-connect-core = "0.0.3"
 
