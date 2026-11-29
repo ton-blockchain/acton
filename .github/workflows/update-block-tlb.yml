@@ -33,7 +33,7 @@ jobs:
         uses: oven-sh/setup-bun@v2.2.0
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: update-block-tlb
 

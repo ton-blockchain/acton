@@ -73,7 +73,7 @@ jobs:
           echo "packages_only=${packages_only}" >> "${GITHUB_OUTPUT}"
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -82,7 +82,7 @@ jobs:
         run: rustup toolchain install
 
       - name: Installing additional Rust components
-        uses: taiki-e/install-action@v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0,nextest@0.9.143
           fallback: none
@@ -165,7 +165,7 @@ jobs:
 
       - name: Upload Test UI E2E artifacts
         if: failure() && steps.test-ui-e2e.outcome == 'failure'
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-ui-e2e-results-${{ matrix.arch }}
           path: test-results/acton-test-ui-e2e
@@ -182,7 +182,7 @@ jobs:
 
       - name: Upload Explorer UI E2E artifacts
         if: failure() && steps.explorer-ui-e2e.outcome == 'failure'
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: explorer-ui-e2e-results-${{ matrix.arch }}
           path: test-results/acton-ui-e2e
@@ -215,7 +215,7 @@ jobs:
 
       - name: Upload trunk archive artifact
         if: github.ref == 'refs/heads/master' && github.repository == 'ton-blockchain/acton'
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: artifacts-${{ env.TARGET_NAME }}
           path: |
@@ -250,7 +250,7 @@ jobs:
           persist-credentials: false
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -259,7 +259,7 @@ jobs:
         run: rustup toolchain install
 
       - name: Installing additional Rust components
-        uses: taiki-e/install-action@v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0,cargo-shear@1.13.4,typos@1.49.0
           fallback: none
@@ -326,7 +326,7 @@ jobs:
           echo "packages_only=${packages_only}" >> "${GITHUB_OUTPUT}"
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -335,7 +335,7 @@ jobs:
         run: rustup toolchain install
 
       - name: Installing additional Rust components
-        uses: taiki-e/install-action@v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0,nextest@0.9.143
           fallback: none
@@ -407,7 +407,7 @@ jobs:
 
       - name: Upload trunk archive artifact
         if: github.ref == 'refs/heads/master' && github.repository == 'ton-blockchain/acton'
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: artifacts-${{ env.TARGET_NAME }}
           path: |
@@ -436,7 +436,7 @@ jobs:
 
     steps:
       - name: Download trunk archives
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: artifacts-*
           path: artifacts

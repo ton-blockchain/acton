@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
 
       - name: Install just
-        uses: taiki-e/install-action@v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0
           fallback: none

@@ -45,13 +45,13 @@ jobs:
           persist-credentials: false
 
       - name: Download release artifacts
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: artifacts-${{ matrix.target_name }}
           path: target/distrib/
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.3.0
+        uses: docker/setup-buildx-action@v4.4.1
         with:
           cache-binary: false
 
@@ -62,7 +62,7 @@ jobs:
           tar -C dist/docker -xzf "target/distrib/acton-${{ matrix.target_name }}.tar.gz" ./acton
 
       - name: Build ${{ matrix.arch }} Docker archive
-        uses: docker/build-push-action@v7.3.0
+        uses: docker/build-push-action@v7.4.0
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
         with:
@@ -84,7 +84,7 @@ jobs:
           docker run --rm "acton:${VERSION_TAG}-${{ matrix.image_tag_suffix }}" --help
 
       - name: Upload Docker archive
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: intermediate-docker-image-${{ matrix.arch }}
           path: ${{ matrix.docker_archive }}

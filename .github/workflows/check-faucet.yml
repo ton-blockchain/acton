@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: apps-faucet-${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -53,7 +53,7 @@ jobs:
         run: rustup toolchain install
 
       - name: Install just
-        uses: taiki-e/install-action@v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0
           fallback: none
@@ -97,7 +97,7 @@ jobs:
           persist-credentials: false
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: apps-faucet-${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -107,7 +107,7 @@ jobs:
         run: rustup toolchain install
 
       - name: Install check tools
-        uses: taiki-e/install-action@v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0,cargo-shear@1.13.4,cargo-deny@0.20.2
           fallback: none
