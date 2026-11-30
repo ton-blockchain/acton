@@ -1,5 +1,6 @@
 [advisories]
-ignore = []
+# Release builds use stable Rust. The AVX-512 backend in curve25519-dalek 4.1.3 requires nightly.
+ignore = ["RUSTSEC-2026-0620"]
 
 [output]
 deny = ["unmaintained"]
