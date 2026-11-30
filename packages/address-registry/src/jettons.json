@@ -853,6 +853,7 @@
   },
   {
     "address": "0:bb8ecf0d2d7defe7b66e466baeb0db4c4817648b8bdafeac8beec030766a2c7f",
+    "image": "https://proxy.toncenter.com/qaMHgAGPpkRHTVxYBmX3pa4c03T5IBcsNHtpXx8UYsw/pr:small/bG9jYWw6Ly8vMGIvMjcvMGIyNzUyNDlmOThkYWVkYjU5ZWFjMWQyNGZhMjJhZmYyNjc2NTkwN2JmN2FiYmU0MjBiODdlY2M5ZDZjMTYyOQ",
     "name": "Amocucinare",
     "symbol": "AMORE"
   },
@@ -1849,7 +1850,7 @@
   },
   {
     "address": "0:1b8526569875affce7d6eccf4c9b5f32f405cc8282ec812d0080bb34c58e4d91",
-    "name": "BeesCoin",
+    "name": "BeeCoin",
     "symbol": "BEES"
   },
   {
@@ -3735,6 +3736,11 @@
     "symbol": "CRHx"
   },
   {
+    "address": "0:88faee569c645fe21db3c21b2eca5e13081b32fb6ff3287d54fddc451aff816d",
+    "name": "Critical Metals xStock",
+    "symbol": "CRMLx"
+  },
+  {
     "address": "0:c5e4dda81327eea99d8858e4e37d8d9c47836fc7104200abfbc83297d4cba56b",
     "image": "https://proxy.toncenter.com/iGl7aehGNjkmulaISOivHj7XPS0bQdxsLWnT1yRDGr0/pr:small/bG9jYWw6Ly8vZTMvODMvZTM4MzI0M2NlZjM4NWU0NzM4NzNkYTlkNzY0ZTdhYThiOWEwMzkzMGE0M2Q3MmQ5M2JiZDM0YzhhMjliZjYwOA",
     "name": "CrocCoin",
@@ -4528,6 +4534,12 @@
     "image": "https://proxy.toncenter.com/FtHlKIlmKQjn6rxiY-7bETgGFKhLWb16Sdwyh3iDPTg/pr:small/bG9jYWw6Ly8vNTgvZjgvNThmODQxYzgzZmVlNDE3OGVjYjg2MzE3YjRkMGU3M2YyZDUwNjc1ZDFkMTU3N2FkYWZmM2EwODA5Y2ZjZDcwOA",
     "name": "DOGE MEMES TOPPLE REGIMES",
     "symbol": "DOMES"
+  },
+  {
+    "address": "0:4ca3be780dcc1b6934f2bdfde828be3eec2e65d5453f50be3bd79a9b44008b00",
+    "image": "https://proxy.toncenter.com/IuFcOJ-yIn7nZa5mX-gci4QmfRowiQD-794jN7L1SX0/pr:small/bG9jYWw6Ly8vYzcvMWMvYzcxYzliMWNjZjNiMzc3YjkxMDMxMjNkZWJjOWI3NGZiMWVkODQyYjdmYzU4MTUzMzRmNDgyMmE4YWRlOGE2Mg",
+    "name": "Dogecoin",
+    "symbol": "DOGE"
   },
   {
     "address": "0:698675afec4910be322418f8cc35a718b57a36744a852326cf4dff08c720468c",
@@ -6821,6 +6833,11 @@
     "symbol": "GTA"
   },
   {
+    "address": "0:1b66940e3e45dfb762f4e251715baf7fe3a7ba0bcd38ca2e81aa533ba841a11c",
+    "name": "Gram TON Asset 6",
+    "symbol": "GTA6"
+  },
+  {
     "address": "0:a8d1b2329e914eb6df86ba78e8ef555871d9ae6526deab13d5d3e05dde82f2ff",
     "image": "https://proxy.toncenter.com/L1Ma5QEKnKrScWO-VoH-1RK55DY2kmsV3jbpigTybR4/pr:small/bG9jYWw6Ly8vYjYvN2UvYjY3ZTBlZmFlNjAyNGMxMzllMzNkNWFmYmJiYzY1YzM5ZGE0NDUyMDZmMDQ1ZTBjYjY3ZDcyNjNlZjNjOTViMw",
     "name": "GRAMBO KITTY",
@@ -7966,12 +7983,6 @@
     "symbol": "IRMx"
   },
   {
-    "address": "0:56f543ca67beffeab6e16466c24776be187b06c7fc48008d1e9f38d75d0ec50c",
-    "image": "https://proxy.toncenter.com/o4kvBiraHKWzHZqot1WHMmDD-58hu8FznFW2ebDBkfY/pr:small/bG9jYWw6Ly8vYzgvNDAvYzg0MDhkMzUxZDU2NmJkOGY3YWZmZTc0YWU4NzYyMDQwYjY5YzFlYmM4Y2I5Y2U1OTBkOGVmYThjNzMxZjU4NQ",
-    "name": "Iron Oath Company",
-    "symbol": "IOC"
-  },
-  {
     "address": "0:6e02373c8bd53ff5fc2b9ebe48e10a21ccd8ee73c42c53c262c105ac99201383",
     "image": "https://proxy.toncenter.com/lWBjiBBMU9MJ1PrdUeSGNiLMnECxLu4UmOERjTLxVCQ/pr:small/bG9jYWw6Ly8vOWEvMDEvOWEwMTg1NGU0ZDEyNjBkMjcxNGYyODY4NmEwY2EyNDc2OTM4OWViNzE2MWVmMzdlNTUzZDM0Mjc2Y2Y2NzVjNg",
     "name": "iShares 0-3 Month Treasury Bond ETF xStock",
@@ -8213,12 +8224,6 @@
     "image": "https://proxy.toncenter.com/pJ2U7Hx6sG-KnTNVUInKrWnxQPlW1xShMYZgs6PMo7I/pr:small/bG9jYWw6Ly8vNGQvNjkvNGQ2OTRkOGFkNmExYjU2YjZiZjg4MDY5ODJkYmYzNDlhNzQxMjhhYTA4ODcxYzQyN2IxNWI2MWNlNjBiYmJjZA",
     "name": "Jelly Bunny Shard",
     "symbol": "wBUNNY"
-  },
-  {
-    "address": "0:e904fa1049241e42eaa3a91007d760aeb15471016d00b7b11d21aa042f09d2b6",
-    "image": "https://proxy.toncenter.com/LPIXS1P2BGrA29yMkm7L_1Sh8Pb9YNDaLMjZYo6v4v4/pr:small/bG9jYWw6Ly8vYWQvODYvYWQ4NmQ4MzBkMTgzZDNkOGUzZTVkZTZlZTVlMDU1ODQ1MGQ1MWJjODM5ZDgyNzhkM2RkYWQ2NGU2OTgyNTQ5Yw",
-    "name": "Jensen Chip",
-    "symbol": "JCH"
   },
   {
     "address": "0:d30034d4ccefc174371375f2988b3b65e3282d20e41b0842abd8baaa6bb247c7",
@@ -8972,6 +8977,12 @@
     "symbol": "LEVY"
   },
   {
+    "address": "0:03fdc24e01d66c6236de4958151218f90cff56cb0d5f3023e19d52d88ad867d3",
+    "image": "https://proxy.toncenter.com/QepXdyOO9kNzDhoMLFDu-z3IGRuBtq-ZUu8QwKkGbYw/pr:small/bG9jYWw6Ly8vNWUvNjkvNWU2OTY4MmRhZTQ1ODg5NjMyNDhkMmViY2EyZjkyNzljMmE5ZTdhYjI5MGMyMzk4OGE3OTNmY2E2NDkwYWY3Mw",
+    "name": "LIAR",
+    "symbol": "LIAR"
+  },
+  {
     "address": "0:f7c56be022c3c453f537137f77c32090d5d58a7fb322c9cc036bc207e809ede3",
     "image": "https://proxy.toncenter.com/DplvHKN7eUyJ9bUnT9hqxwuYAGz6KMnGDZ49N4cHpxw/pr:small/bG9jYWw6Ly8vODEvM2YvODEzZjI2ZDU0MTJjNmQwNTg2MmNjMTc5ZjA5ZjA5NWFiNTAwNGJkNDYxNzRmM2IyMTFkNGFlZjJlZGMzYTFmNQ",
     "name": "Libercoin",
@@ -9664,12 +9675,6 @@
     "symbol": "LON"
   },
   {
-    "address": "0:d1b148b9aab6cfa47d774d6956669ece43a68462fac701ca5c1843c33923df8e",
-    "image": "https://proxy.toncenter.com/rb0DCvDMMqW92YhWR7fFelOxOwQ3NotZZ_CQklEDD3k/pr:small/bG9jYWw6Ly8vNDIvZGMvNDJkYzIzNTI1ODk3ZWViNzJkY2UwZWIwMTJlZGM0OWJmMGMwMTRmYWU3MDMyMDkyNGVkOTlmYzNhNDgzMWM1Mg",
-    "name": "Lunar Ore Burrow",
-    "symbol": "LOB"
-  },
-  {
     "address": "0:2daa8f418cad46c6415ec8b700b21bf020f952298415129f976ab29279711297",
     "image": "https://proxy.toncenter.com/rPHnaZvtC8EfzMKvojf150aNaa05kem_-GFPqlRjhRA/pr:small/bG9jYWw6Ly8vYjMvM2EvYjMzYTUyNmIyNjYwMjdlMWY5NGE1Y2I1Y2M5ODhhOGU1NDY3ZWIyNmI4YzRhZmM1OGU0Y2Y0NjFkZWIwYTBjOQ",
     "name": "LuneX",
@@ -10301,6 +10306,11 @@
     "image": "https://proxy.toncenter.com/lAiNlC_1NWfVULNgeBHup-Zjmh8nVYno8nlLHQBxzbM/pr:small/bG9jYWw6Ly8vMmUvMTMvMmUxMzgyOGNmZjhiMjAyM2Y1ZjlmZWU3ZDIyYzE5YzM4MzM2YWRjMjYzNmMxNDhkNzBkZWIyNzM3NzhiODZjYg",
     "name": "Meow",
     "symbol": "MEOW"
+  },
+  {
+    "address": "0:ad843dce9c1098e056656452cbd22d8649a8076f02f4c19f03e5c136567d5bac",
+    "name": "MercadoLibre xStock",
+    "symbol": "MELIx"
   },
   {
     "address": "0:2ce8110e3437c469b277a0b5e5327901cc44405bc4edf36b401f09ed969d75a5",
@@ -12104,6 +12114,12 @@
     "symbol": "PEPE"
   },
   {
+    "address": "0:89c7654a5894e00f3cfffcbe06ee43bbbd7430eea35abe095ac63824a71e8d80",
+    "image": "https://proxy.toncenter.com/j6OgIDX3vw-8cvN5-N2NRbx6t8p_O4tWDdst0-l8Zjk/pr:small/bG9jYWw6Ly8vOTkvMGQvOTkwZDNjYWEzYTUxNzZjNzIwMmVkYjA4MjA4ZjYzMjNiMGFlOGNjNTI1YWVlNzVlNGYzOTU4Y2ZkOTdhNGQ1OA",
+    "name": "Pepe",
+    "symbol": "PEPE"
+  },
+  {
     "address": "0:3a1b4b951110d94e42cd6b476b5819dad45e5349ba20cbb5171165391111f3e2",
     "image": "https://proxy.toncenter.com/C21b3yYtHnDxhHPqJPjKMoyaqxNi6lNh3vqTQcI43qA/pr:small/bG9jYWw6Ly8vMWIvMmQvMWIyZDJlZDY4YWVmNzUzMWQwYjVlYTExMDU4MDkyMTdhOWQyYjE0NmIxYzQyMjcwMjg4ZTkzNGNiYjJlZWQ3ZQ",
     "name": "Pepe Grinch",
@@ -12553,12 +12569,6 @@
     "address": "0:b6601693f6282ed212e7cf5a4f5ea22655c273773d095a4aa7e414d17f603d87",
     "name": "Pogo",
     "symbol": "POGO"
-  },
-  {
-    "address": "0:9f2844a8197c2f4c14289220f333961a551be8a91314e2883d0af0080160520e",
-    "image": "https://proxy.toncenter.com/fTMSUS6RJESk3-Csgl2F-hC38o_9dWbOl5J34PbsBrA/pr:small/bG9jYWw6Ly8vNWMvZTkvNWNlOTc5YjEwMjliOWI1Y2EzYWNkOWUyNGM5YWNmOTZmYzMxODkwMTMzY2Y5MWZiNWEzNzU4MmM1NTk4YzIyYw",
-    "name": "Polar Eden Jungle",
-    "symbol": "PEJ"
   },
   {
     "address": "0:26b9fdb267abd48e12958984fe21858d14482b3b75b8ee8fb0f7ed79abf883e0",
@@ -13266,12 +13276,6 @@
     "symbol": "RAGE"
   },
   {
-    "address": "0:619a940b14a386416247dee0b33f885f69caecb690a6039119784e9c74a0b4c6",
-    "image": "https://proxy.toncenter.com/uM7OrkXOvri7C17sXgmc0BactWMDo3_yqarFe8F7g50/pr:small/bG9jYWw6Ly8vMmMvZWUvMmNlZWFiZmJiNGMxYTgzMmM0MDRhODQxNmEzOWU0MGUxYWVkOTNjY2RiMjY1ZGUzNWNhOTNmYjA2YzExNzc0ZQ",
-    "name": "Rail Yard Quest",
-    "symbol": "RYQ"
-  },
-  {
     "address": "0:1d5251311695b16d9b3b4369c2af31b7b133bcc2954a48ecf0e1e21383389a5f",
     "name": "Ralliant xStock",
     "symbol": "RALx"
@@ -13745,12 +13749,6 @@
     "image": "https://proxy.toncenter.com/dMdg0k7i3BzH_iN4JjRwzCz7HwQUlaFnvlGrybz0w9I/pr:small/bG9jYWw6Ly8vNGUvNjgvNGU2ODExMjVhYWZkNTk2ZGM2MjY5NWMwZTk1MjFjMzA4NDIxOWNmNGJjZGFmNWFkNjg4ZTkyNTVkNGNiMGU3Zg",
     "name": "Roach Coin Sniper",
     "symbol": "RCS"
-  },
-  {
-    "address": "0:55988e8d1077455ff301daea1a5b9a0b5e00f5a125f25a677b9b3c04fc513c06",
-    "image": "https://proxy.toncenter.com/afFC3eaxZ7uztRD-tnOx4uHIW7XbnveuzoEJm3baZQ8/pr:small/bG9jYWw6Ly8vOGQvMTUvOGQxNTU2ODdlOGNkOGU2NzlhZTk0ZWM4ODc0ZWI0N2U3ZWE2NzBlNDJiNjZhODRlYWRiNjQzODk2OWExNjI0OQ",
-    "name": "Roadster Boost",
-    "symbol": "RBQ"
   },
   {
     "address": "0:1cd833beec43a7540bfdf3910bf918695bff65e439a160b8c2addd3622cc8dbc",
@@ -14481,6 +14479,12 @@
     "symbol": "SHHHT"
   },
   {
+    "address": "0:632a184214901e0f1f95a3feb7f12127140c46b52260a94e214f344f87cddb0e",
+    "image": "https://proxy.toncenter.com/y6uUftxyjEiSFVNPXW0VSQ1kx1M5h9DRMoXKOH989UY/pr:small/bG9jYWw6Ly8vZDMvNzgvZDM3ODRlNTA5MzkxNTVkZmVlNTIyNmU2ODMzNmZjOGE5ZjA3YWJjMWY4ODZmNjdkY2Y2MTczOTFlNWU1YjQ2Zg",
+    "name": "Shiba Inu",
+    "symbol": "SHIB"
+  },
+  {
     "address": "0:c1ad99ba1a487cb3763dd8d7d42a1ef567084a666670d08804d63ddee9901fba",
     "image": "https://proxy.toncenter.com/nN64BE3q4eh3EeZtzENwy37D3k7RrczPIFV89lx87uU/pr:small/bG9jYWw6Ly8vNDcvZDEvNDdkMWI0NGVhMmJhMTY5MDM5ZjI3YTg3YWVjMjY4MDJkNzFlNzk0OWMxOGNkZjgzNDdkMzExOTUxNjA1YTczMg",
     "name": "SHIC Coin",
@@ -15175,6 +15179,11 @@
     "symbol": "SRLNx"
   },
   {
+    "address": "0:fafb082bbd54b278cd57402144fae5076c741486b69adf3a4699613da37379ce",
+    "name": "State Street Health Care Select Sector SPDR xStock",
+    "symbol": "XLVx"
+  },
+  {
     "address": "0:602f354d6547077f8f2c2a57d67f917e46bdf664bd1e48fb251e681fcc8e4814",
     "name": "State Street SPDR S&P Biotech ETF xStock",
     "symbol": "XBIx"
@@ -15811,6 +15820,12 @@
     "symbol": "TDOG"
   },
   {
+    "address": "0:16aad68a72c08d93dca99cd66f2368f8ee7c48659f38bf7a0633b6a4fea025b5",
+    "image": "https://proxy.toncenter.com/w80MedsackkCHbp22H1VYd4b-MwtxpFz_VxmsguNXBc/pr:small/bG9jYWw6Ly8vYmIvM2YvYmIzZmY5ZWMyYTU0NzU2OTA1MTMzZWI5N2MxNDE2MDJhZjBlZDc5MmViY2UxYjVkYWFmNjA5NWMwZTUwZmRiYw",
+    "name": "Teacoin",
+    "symbol": "TEA"
+  },
+  {
     "address": "0:7daa4603e90492954aea671b0347d37ae154e7ecf75f735724b38e322076f100",
     "name": "TechnipFMC xStock",
     "symbol": "FTIx"
@@ -15887,6 +15902,11 @@
     "image": "https://proxy.toncenter.com/Y66UEpVZaZnfjjEBzDbRqEQZJH_h0NexMjs4JIeXIig/pr:small/bG9jYWw6Ly8vNGYvMzQvNGYzNDhiNmI1OTE4ZDk3ZTc5NjM4NGYyYWQ3MGI0N2JiYjRiNWU4NmUxODEwYjQzYWZkNDNlZjI4OWY0MDdkYg",
     "name": "Telegram Monk",
     "symbol": "TMONK"
+  },
+  {
+    "address": "0:59a68c9f29d93a333252dd1f6c6fbcb9ac6bc5ac975147d8ac7d662c0f30d49d",
+    "name": "Telegram Staked Gram",
+    "symbol": "stGram"
   },
   {
     "address": "0:89ec04b13a423a5ace4187c27be1765b457f3ceb58c5813653e360d7bfbd7e50",
@@ -16412,6 +16432,24 @@
     "address": "0:23401b7987c4b32ee8031a9fbbe4889e3ee75d2d4df61464781f7177ccf48bc3",
     "name": "TLB500 Index",
     "symbol": "TLB500"
+  },
+  {
+    "address": "0:eded1404f4bf205c31615e8241cccd3153819564f3c0f31fc5c14a98310156db",
+    "image": "https://proxy.toncenter.com/8yTAxbyhF2OMoI54VaG_bEJJLwhWbd4OJpfBGgNLGY8/pr:small/bG9jYWw6Ly8vZTYvZTEvZTZlMWQzNGNkYzlhYmJiYTA4Yzc2N2I5OTgzMmIwZTk2ZjkzMTEwMTI5ZmY1NWRiZjRjZGMxODE4MTNiOTk1MQ",
+    "name": "TLOFT staked on JVault.xyz",
+    "symbol": "st-TLOFT-30D"
+  },
+  {
+    "address": "0:a430ae1bacb2cf5008f3088a7c69867f3eb934b075c2c22bb4e1b986f97ad97f",
+    "image": "https://proxy.toncenter.com/8yTAxbyhF2OMoI54VaG_bEJJLwhWbd4OJpfBGgNLGY8/pr:small/bG9jYWw6Ly8vZTYvZTEvZTZlMWQzNGNkYzlhYmJiYTA4Yzc2N2I5OTgzMmIwZTk2ZjkzMTEwMTI5ZmY1NWRiZjRjZGMxODE4MTNiOTk1MQ",
+    "name": "TLOFT staked on JVault.xyz-180D",
+    "symbol": "0 st-TLOFT-180D"
+  },
+  {
+    "address": "0:a8f014913cd83f3a72127d03605ae33e7ae2802eb34bd7f24b838d3a633f945e",
+    "image": "https://proxy.toncenter.com/8yTAxbyhF2OMoI54VaG_bEJJLwhWbd4OJpfBGgNLGY8/pr:small/bG9jYWw6Ly8vZTYvZTEvZTZlMWQzNGNkYzlhYmJiYTA4Yzc2N2I5OTgzMmIwZTk2ZjkzMTEwMTI5ZmY1NWRiZjRjZGMxODE4MTNiOTk1MQ",
+    "name": "TLOFT staked on JVault.xyz-90D",
+    "symbol": "0 st-TLOFT-90D"
   },
   {
     "address": "0:e6b0c8e25e2a2915ebe029b174815ec2337c2f44dfe4f704b6a61e5732414fb4",
@@ -17498,6 +17536,11 @@
     "symbol": "UCB"
   },
   {
+    "address": "0:618ae9bfbb9f181d86e0e47d55523f05ad609a794c369c8be497a70797d75121",
+    "name": "United Microelectronics xStock",
+    "symbol": "UMCx"
+  },
+  {
     "address": "0:71980a50cac4e6b624735a7677c68199f0cc002c3dcec68a00665ac390c2fa27",
     "image": "https://proxy.toncenter.com/oCVkDYpNBhb1qe-Zz9h1XplOtMA6DQM5hj083AwAnwQ/pr:small/bG9jYWw6Ly8vYTEvOWIvYTE5YjE4OTVjMDdmNTQxNjI2NTk4ZGZiNDk4ZDE4ZWU2MTMwYmU1Y2IzODNhOTcxMDc5N2M3MmU0NTYwZmI2YQ",
     "name": "United Parcel Service xStock",
@@ -17809,12 +17852,6 @@
     "address": "0:04174b95404c77d9abee52c07612deb15fe4d17e92a0c8aa7c4c923854c37aca",
     "name": "VASILIY",
     "symbol": "VASILIY"
-  },
-  {
-    "address": "0:be8772de8ca1085f99a86db77cfbcf45de5a42df2448d3dbf9be69b074ca6d0c",
-    "image": "https://proxy.toncenter.com/29nUGVZIv6s6Cjcdgn4-F3VoE-OHtTW1V2bgIIqP7e0/pr:small/bG9jYWw6Ly8vYTMvMGEvYTMwYTgzYTExNzAwZmM4ZDkyNzMxODc5ZDk4ZGU5NjBhMmM3YzkxNDkxNjA5MTk5M2ZkODNhZGM1NWU1ODY5ZQ",
-    "name": "Vector Yield Quantum",
-    "symbol": "VYQ"
   },
   {
     "address": "0:290e942163f2d1b549da32af577b5635b052889004fd0fc887753319a17127a6",
