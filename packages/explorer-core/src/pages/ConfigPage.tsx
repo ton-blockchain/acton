@@ -650,23 +650,36 @@ function findChangedGridItemIds(
       codeHash => `precompiled-contract-${codeHash}`,
     )
   } else if (before.validatorRegistry || after.validatorRegistry) {
+    const previous = before.validatorRegistry
+    const next = after.validatorRegistry
     markChanged(
       changed,
       "validator-registry-address",
-      before.validatorRegistry?.contractAddress,
-      after.validatorRegistry?.contractAddress,
+      previous?.contractAddress,
+      next?.contractAddress,
     )
     markChanged(
       changed,
       "max-collators-per-validator",
-      before.validatorRegistry?.maxCollatorsPerValidator,
-      after.validatorRegistry?.maxCollatorsPerValidator,
+      previous?.maxCollatorsPerValidator,
+      next?.maxCollatorsPerValidator,
     )
     markChanged(
       changed,
       "validator-registry-new-code-hash",
-      before.validatorRegistry?.newCodeHash,
-      after.validatorRegistry?.newCodeHash,
+      previous?.newCodeHash,
+      next?.newCodeHash,
+    )
+    for (const field of ["votingTimeout", "votingPrice", "nodeUpdatePeriod"] as const) {
+      markChanged(changed, field, previous?.[field], next?.[field])
+    }
+    collectChangedRecords(
+      changed,
+      previous?.roles ?? [],
+      next?.roles ?? [],
+      role => role.id,
+      role => `${role.thresholdAdd}:${role.thresholdRemove}:${role.maxNodes}`,
+      id => `registry-role-${id}`,
     )
   } else if (before.validatorSet || after.validatorSet) {
     markChanged(
@@ -1147,11 +1160,82 @@ function GlobalVersionValue({configuration}: {readonly configuration: GlobalVers
   )
 }
 
+// Config keys are bit positions in the role masks defined by TON's validator-registry-watcher.hpp.
+// https://github.com/ton-blockchain/ton/blob/63fd327887587545c0a8a8a61fb4a4d20ffd1684/validator/validator-registry-watcher.hpp#L60-L61
+const registryRoleNames: Readonly<Partial<Record<number, string>>> = {
+  0: "Collator",
+  1: "Protected overlay",
+}
+
+function RegistryRoleThreshold({value}: {readonly value: number}) {
+  return (
+    <Tooltip content={<NumberValue value={value} useGrouping={false} />}>
+      <Percentage
+        className={styles.percentageTooltipTrigger}
+        tabIndex={0}
+        value={value}
+        total={10_000}
+        maximumFractionDigits={2}
+      />
+    </Tooltip>
+  )
+}
+
 function ValidatorRegistryValue({
   configuration,
 }: {
   readonly configuration: ValidatorRegistryConfiguration
 }) {
+  const settings: ConfigValueGridItem[] = []
+  if (configuration.roles === undefined) {
+    settings.push({
+      id: "max-collators-per-validator",
+      label: "Max collators per validator",
+      value: <NumberValue value={configuration.maxCollatorsPerValidator} />,
+    })
+  } else {
+    settings.push(
+      {
+        id: "votingTimeout",
+        label: "Voting timeout",
+        value: <Duration value={configuration.votingTimeout} display="readable" />,
+      },
+      {
+        id: "votingPrice",
+        label: "Voting price",
+        value: <GramAmount value={configuration.votingPrice} useGrouping />,
+      },
+      {
+        id: "nodeUpdatePeriod",
+        label: "Node update period",
+        value: <Duration value={configuration.nodeUpdatePeriod} display="readable" />,
+      },
+    )
+    if (configuration.roles.length === 0) {
+      settings.push({id: "registry-roles", label: "Roles", value: "No roles configured"})
+    }
+    for (const role of configuration.roles) {
+      const id = `registry-role-${role.id}`
+      settings.push({
+        id,
+        label: registryRoleNames[role.id] ?? `Role ${role.id}`,
+        wide: true,
+        children: [
+          {
+            id: `${id}-add`,
+            label: "Add threshold",
+            value: <RegistryRoleThreshold value={role.thresholdAdd} />,
+          },
+          {
+            id: `${id}-remove`,
+            label: "Remove threshold",
+            value: <RegistryRoleThreshold value={role.thresholdRemove} />,
+          },
+          {id: `${id}-max`, label: "Max nodes", value: <NumberValue value={role.maxNodes} />},
+        ],
+      })
+    }
+  }
   return (
     <ConfigValueGrid
       items={[
@@ -1160,11 +1244,6 @@ function ValidatorRegistryValue({
           label: "Registry contract",
           value: <ConfigAddressValue address={configuration.contractAddress} />,
           wide: true,
-        },
-        {
-          id: "max-collators-per-validator",
-          label: "Max collators per validator",
-          value: <NumberValue value={configuration.maxCollatorsPerValidator} />,
         },
         {
           id: "validator-registry-new-code-hash",
@@ -1181,6 +1260,7 @@ function ValidatorRegistryValue({
             ),
           wide: true,
         },
+        ...settings,
       ]}
     />
   )
@@ -1310,7 +1390,7 @@ function ValidatorList({
                     <Tooltip
                       content={`${formatNumberValue(validator.weight)} of ${formatNumberValue(effectiveTotalWeight)}`}
                     >
-                      <span className={styles.validatorWeightShare}>
+                      <span className={styles.percentageTooltipTrigger}>
                         <Percentage
                           maximumFractionDigits={3}
                           minimumFractionDigits={2}

@@ -306,8 +306,17 @@ describe("historical network configuration constructors", () => {
         .endCell()
       const currentParameter = parseConfigParameter(46, current)
       expect(currentParameter.parseError).toBeUndefined()
-      // The new constructor uses the generic view so all role and voting fields remain visible.
-      expect(currentParameter.validatorRegistry).toBeUndefined()
+      expect(currentParameter.validatorRegistry).toEqual({
+        contractAddress: `-1:${"e1".repeat(32)}`,
+        ...(newCodeHash === null ? {} : {newCodeHash: `0x${newCodeHash.toString("hex")}`}),
+        roles: [
+          {id: 0, thresholdAdd: 1, thresholdRemove: 10_000, maxNodes: 5},
+          {id: 31, thresholdAdd: 10_000, thresholdRemove: 1, maxNodes: 0xff_ff_ff_ff},
+        ],
+        votingTimeout: 0xff_ff_ff_ff,
+        votingPrice: 9_007_199_254_740_993n,
+        nodeUpdatePeriod: 2,
+      })
       expect(currentParameter.parsedValue).toMatchObject({
         kind: "object",
         entries: [

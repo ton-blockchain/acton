@@ -2,6 +2,7 @@ import {Address, Cell, Dictionary} from "@ton/core"
 import {formatDateTime, type ParsedValue, type ParsedValueMapEntry} from "@acton/ui"
 
 import {
+  type ConfigParam,
   type JettonBridgeParams,
   loadConfigParam,
   loadConfigParams,
@@ -26,10 +27,21 @@ export interface PrecompiledContractConfiguration {
   readonly gasUsage: bigint
 }
 
+interface ValidatorRegistryRole {
+  readonly id: number
+  readonly thresholdAdd: number
+  readonly thresholdRemove: number
+  readonly maxNodes: number
+}
+
 export interface ValidatorRegistryConfiguration {
   readonly contractAddress: string
-  readonly maxCollatorsPerValidator: number
   readonly newCodeHash?: string
+  readonly maxCollatorsPerValidator?: number
+  readonly roles?: readonly ValidatorRegistryRole[]
+  readonly votingTimeout?: number
+  readonly votingPrice?: bigint
+  readonly nodeUpdatePeriod?: number
 }
 
 export interface BurningConfiguration {
@@ -492,7 +504,7 @@ const CONFIG_PARAMETER_METADATA: Readonly<Record<number, ConfigParameterMetadata
   46: {
     title: "Validator registry",
     description:
-      "Validator registry contract, per-validator collator limit, and optional replacement code hash",
+      "Validator registry contract, node limits, voting settings, and optional replacement code hash",
   },
   71: {
     title: "Ethereum bridge",
@@ -1229,34 +1241,37 @@ function parsePrecompiledContracts(
   return contracts
 }
 
-function parseValidatorRegistry(value: unknown): ValidatorRegistryConfiguration | undefined {
-  const candidate = unwrapAnonymousConfigValue(value)
+function parseValidatorRegistry(value: ConfigParam): ValidatorRegistryConfiguration | undefined {
+  if (!("anon0" in value) || !("kind" in value.anon0)) return undefined
+  const registry = value.anon0
   if (
-    candidate?.kind !== "ValRegistryConfig_val_registry_config_old" ||
-    typeof candidate.max_collators_per_validator !== "number"
+    registry.kind !== "ValRegistryConfig_val_registry_config_old" &&
+    registry.kind !== "ValRegistryConfig_val_registry_config"
   ) {
     return undefined
   }
 
-  const contractAddress = parseHashAddress(candidate.contract_address)
-  if (!contractAddress) return undefined
-
-  const maybeCodeHash = candidate.new_code_hash
-  if (typeof maybeCodeHash !== "object" || maybeCodeHash === null) return undefined
-
-  const codeHash = maybeCodeHash as Record<string, unknown>
-  let newCodeHash: string | undefined
-  if (codeHash.kind === "Maybe_just") {
-    if (!(codeHash.value instanceof Uint8Array) || codeHash.value.length !== 32) return undefined
-    newCodeHash = `0x${bytesToHex(codeHash.value)}`
-  } else if (codeHash.kind !== "Maybe_nothing") {
-    return undefined
+  const common = {
+    contractAddress: masterchainAddress(registry.contract_address),
+    ...(registry.new_code_hash.kind === "Maybe_just"
+      ? {newCodeHash: `0x${bytesToHex(registry.new_code_hash.value)}`}
+      : {}),
+  }
+  if (registry.kind === "ValRegistryConfig_val_registry_config_old") {
+    return {...common, maxCollatorsPerValidator: registry.max_collators_per_validator}
   }
 
   return {
-    contractAddress,
-    maxCollatorsPerValidator: candidate.max_collators_per_validator,
-    ...(newCodeHash === undefined ? {} : {newCodeHash}),
+    ...common,
+    roles: [...registry.roles].map(([id, role]) => ({
+      id,
+      thresholdAdd: role.threshold_add,
+      thresholdRemove: role.threshold_remove,
+      maxNodes: role.max_nodes,
+    })),
+    votingTimeout: registry.voting_timeout,
+    votingPrice: registry.voting_price,
+    nodeUpdatePeriod: registry.node_update_period,
   }
 }
 

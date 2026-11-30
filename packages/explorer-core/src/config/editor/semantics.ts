@@ -38,6 +38,7 @@ const COINS = new Set([
   "minter_min_tons_for_storage",
   "discover_gas_consumption",
   "burn_bridge_fee",
+  "voting_price",
 ])
 
 /** Human units are exact rational conversions; no money or 256-bit value uses Number. */
@@ -66,6 +67,7 @@ export function fieldSemantics({
     return {}
   }
   if (
+    (parameter === 46 && field === "contract_address") ||
     /^(config|elector|minter|fee_collector|dns_root|blackhole)_addr$/.test(field) ||
     ["bridge_address", "oracle_mutlisig_address", "oracles_address", "address"].includes(field)
   ) {
@@ -83,6 +85,8 @@ export function fieldSemantics({
   )
     return {format: "date"}
   if (COINS.has(field)) return {scale: 1_000_000_000n, unit: "GRAM"}
+  if (parameter === 46 && (field === "threshold_add" || field === "threshold_remove"))
+    return {scale: 100n, unit: "%"}
   if (["bit_price_ps", "cell_price_ps", "mc_bit_price_ps", "mc_cell_price_ps"].includes(field))
     return {scale: 65_536_000_000_000n, unit: "GRAM / s"}
   if (
@@ -101,6 +105,7 @@ export function fieldSemantics({
       "elections_start_before",
       "elections_end_before",
       "stake_held_for",
+      "node_update_period",
     ].includes(field)
   )
     return {unit: "s"}

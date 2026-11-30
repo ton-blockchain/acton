@@ -72970,7 +72970,7 @@ exports[`real network configuration snapshots parses testnet config at mastercha
       "title": "Precompiled contracts",
     },
     {
-      "description": "Validator registry contract, per-validator collator limit, and optional replacement code hash",
+      "description": "Validator registry contract, node limits, voting settings, and optional replacement code hash",
       "hasParsedValue": true,
       "hasRawHex": true,
       "id": 46,

@@ -430,7 +430,7 @@
   white-space: nowrap;
 }
 
-.validatorWeightShare {
+.percentageTooltipTrigger {
   font-variant-numeric: tabular-nums;
   cursor: help;
 }
