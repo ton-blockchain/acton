@@ -4,6 +4,7 @@ description: "Learn about Acton support in JetBrains IDEs"
 ---
 
 import {LandingVideo} from "@/components/LandingVideo"
+import {docsCdnUrl} from "@/lib/cdn"
 
 The [TON plugin for JetBrains IDEs](https://plugins.jetbrains.com/plugin/23382-ton) supports Acton development, providing project automation and toolchain integration.
 
@@ -33,7 +34,7 @@ The plugin provides a GUI for `acton new` to set up new projects.
   playsInline
   playLabel="Play new project wizard video"
   preload="metadata"
-  src="https://cdn.actonscan.com/tolk/jb-new-project.mp4"
+  src={`${docsCdnUrl}/jb-new-project.mp4`}
   style={{aspectRatio: "1348 / 1080"}}
   width={1348}
 >
@@ -52,7 +53,7 @@ After creating or opening a project, the plugin automatically adds run configura
   playsInline
   playLabel="Play new project wizard video"
   preload="metadata"
-  src="https://cdn.actonscan.com/tolk/jb-configurations.mp4"
+  src={`${docsCdnUrl}/jb-configurations.mp4`}
   style={{aspectRatio: "1648 / 1080"}}
   width={1648}
 >
@@ -167,7 +168,7 @@ Acton tests integrate with the IDE's native test runner, providing a hierarchica
   playsInline
   playLabel="Play native test runner video"
   preload="metadata"
-  src="https://cdn.actonscan.com/tolk/jb-test-runner.mp4"
+  src={`${docsCdnUrl}/jb-test-runner.mp4`}
   style={{aspectRatio: "1576 / 1080"}}
   width={1576}
 >
