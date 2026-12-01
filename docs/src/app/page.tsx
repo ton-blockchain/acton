@@ -30,7 +30,7 @@ import logoDark from "@/public/logo-dark.svg"
 import {baseUrl} from "@/lib/metadata"
 
 const landingOgImage = `${baseUrl}/og/home/image.png`
-const lendingCDN = "https://strapi-images-data.s3.eu-central-1.amazonaws.com"
+const lendingCDN = "https://cdn.actonscan.com"
 
 export const metadata: Metadata = {
   title: "Acton — a unified toolchain for TON",
