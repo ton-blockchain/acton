@@ -125,3 +125,91 @@ fn test_fix_negated_is_type_can_use_not_is_with_nested_parens() {
         function_name!(),
     );
 }
+
+#[test]
+#[named]
+fn test_fix_negated_is_type_can_use_not_is_keeps_parens_in_ternary_condition() {
+    run_fix_test(
+        r"
+            fun main(a: int?) {
+                val b = !(a is int) ? 1 : 2;
+                b;
+            }
+        ",
+        r"
+            fun main(a: int?) {
+                val b = (a !is int) ? 1 : 2;
+                b;
+            }
+        ",
+        function_name!(),
+    );
+}
+
+#[test]
+#[named]
+fn test_fix_negated_is_type_can_use_not_is_keeps_parens_under_unary_operator() {
+    run_fix_test(
+        r"
+            fun main(a: int?) {
+                val b = !!(a is int);
+                b;
+            }
+        ",
+        r"
+            fun main(a: int?) {
+                val b = !(a !is int);
+                b;
+            }
+        ",
+        function_name!(),
+    );
+}
+
+#[test]
+#[named]
+fn test_fix_negated_is_type_can_use_not_is_keeps_parens_before_bitwise_or() {
+    run_fix_test(
+        r"
+            fun main(a: int?, flag: bool) {
+                val b = !(a is int) | flag;
+                b;
+            }
+        ",
+        r"
+            fun main(a: int?, flag: bool) {
+                val b = (a !is int) | flag;
+                b;
+            }
+        ",
+        function_name!(),
+    );
+}
+
+#[test]
+#[named]
+fn test_fix_negated_is_type_can_use_not_is_drops_parens_in_other_operands() {
+    run_fix_test(
+        r"
+            fun main(a: int?, flag: bool) {
+                val b = !(a is int) && flag;
+                val c = flag | !(a is int);
+                val d = flag ? !(a is int) : false;
+                b;
+                c;
+                d;
+            }
+        ",
+        r"
+            fun main(a: int?, flag: bool) {
+                val b = a !is int && flag;
+                val c = flag | a !is int;
+                val d = flag ? a !is int : false;
+                b;
+                c;
+                d;
+            }
+        ",
+        function_name!(),
+    );
+}

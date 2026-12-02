@@ -43,17 +43,7 @@ pub fn check_unary(checker: &mut Checker, file_id: FileId, node: &Unary) -> Opti
     let file = checker.file_db.get_by_id(file_id)?;
     let source = file.source().source.as_ref();
 
-    if node.operator_name(source) != "!" {
-        return None;
-    }
-
-    let argument = node.argument()?;
-    let is_type = as_is_type(argument)?;
-    if is_type.operator_name(source) != "is" {
-        return None;
-    }
-
-    let replacement = build_not_is_replacement(source, is_type)?;
+    let replacement = not_is_replacement(source, node)?;
 
     let diagnostic = Diagnostic::warning_for(file_id, NegatedIsTypeCanUseNotIs)
         .with_annotations(vec![Annotation {
@@ -76,6 +66,25 @@ pub fn check_unary(checker: &mut Checker, file_id: FileId, node: &Unary) -> Opti
     Some(())
 }
 
+fn not_is_replacement(source: &str, node: &Unary) -> Option<String> {
+    if node.operator_name(source) != "!" {
+        return None;
+    }
+
+    let argument = node.argument()?;
+    let is_type = as_is_type(argument)?;
+    if is_type.operator_name(source) != "is" {
+        return None;
+    }
+
+    let replacement = build_not_is_replacement(source, is_type)?;
+    Some(if needs_parentheses(node, source) {
+        format!("({replacement})")
+    } else {
+        replacement
+    })
+}
+
 fn as_is_type(expr: Expr) -> Option<IsType> {
     match expr {
         Expr::IsType(is_type) => Some(is_type),
@@ -84,6 +93,32 @@ fn as_is_type(expr: Expr) -> Option<IsType> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// Without the `!(...)` wrapper the replacement starts with the checked expression and ends
+/// with a type, so some parents would parse it differently.
+fn needs_parentheses(node: &Unary, source: &str) -> bool {
+    let syntax = node.syntax();
+    let Some(parent) = syntax.parent() else {
+        return false;
+    };
+
+    match parent.kind() {
+        // `!!(a is T)` would become `!a !is T`, negating `a` instead of the type check.
+        "unary_operator" => true,
+        // `!(a is T) ? x : y` would become `a !is T ? x : y`, where `T?` is a nullable type.
+        "ternary_operator" => parent.child_by_field_name("condition") == Some(syntax),
+        // `!(a is T) | b` would become `a !is T | b`, where `T | b` is a union type, and
+        // `<` would start generic arguments of `T`.
+        "binary_operator" => {
+            parent.start_byte() == syntax.start_byte()
+                && parent
+                    .child_by_field_name("operator_name")
+                    .and_then(|operator| operator.utf8_text(source.as_bytes()).ok())
+                    .is_some_and(|operator| matches!(operator, "|" | "<"))
+        }
+        _ => false,
     }
 }
 
@@ -101,4 +136,46 @@ fn build_not_is_replacement(source: &str, is_type: IsType) -> Option<String> {
     let suffix = std::str::from_utf8(bytes.get(end..)?).ok()?;
 
     Some(format!("{prefix}!is{suffix}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::not_is_replacement;
+    use tolk_syntax::{NodeTraversalExt, TryFromNode, Unary, parse};
+
+    fn replacement_for(expr: &str) -> String {
+        let code = format!("fun main(a: int?, flag: bool) {{ val b = {expr}; }}");
+        let file = parse(&code).expect("parse failed");
+        let source = file.source.as_ref();
+        file.root_node()
+            .traverse()
+            .filter_map(|node| Unary::try_from_node(node).ok())
+            .find_map(|unary| not_is_replacement(source, &unary))
+            .expect("negated `is` not found")
+    }
+
+    #[test]
+    fn drops_parentheses_when_the_parent_parses_the_same() {
+        assert_eq!(replacement_for("!(a is int)"), "a !is int");
+        assert_eq!(replacement_for("!(a is int) && flag"), "a !is int");
+        assert_eq!(replacement_for("!(a is int) == flag"), "a !is int");
+        assert_eq!(replacement_for("flag | !(a is int)"), "a !is int");
+        assert_eq!(replacement_for("flag ? !(a is int) : false"), "a !is int");
+    }
+
+    #[test]
+    fn keeps_parentheses_in_ternary_condition() {
+        assert_eq!(replacement_for("!(a is int) ? 1 : 2"), "(a !is int)");
+    }
+
+    #[test]
+    fn keeps_parentheses_under_unary_operator() {
+        assert_eq!(replacement_for("!!(a is int)"), "(a !is int)");
+    }
+
+    #[test]
+    fn keeps_parentheses_before_type_continuation() {
+        assert_eq!(replacement_for("!(a is int) | flag"), "(a !is int)");
+        assert_eq!(replacement_for("!(a is int) < flag"), "(a !is int)");
+    }
 }
