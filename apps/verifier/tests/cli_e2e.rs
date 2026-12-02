@@ -1303,7 +1303,7 @@ fi
         ),
         original
     );
-    assert!(!git(&repo, &["diff", "--cached", "--name-only"]).is_empty());
+    assert_ne!(git(&repo, &["diff", "--cached", "--name-only"]), "");
 }
 
 #[cfg(unix)]
