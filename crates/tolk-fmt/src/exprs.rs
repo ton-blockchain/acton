@@ -746,6 +746,17 @@ pub fn print_generic_instantiation<'a>(
 pub fn print_parenthesized_expression<'a>(ctx: &Context, paren: &Paren) -> Option<RcDoc<'a>> {
     let inner = paren.inner()?;
     let inner_doc = print_expression(ctx, &inner)?;
+
+    // A line comment requires multiline parentheses so it cannot swallow the closing delimiter.
+    if has_inline_line_comment_in_subtree(ctx, inner.syntax()) {
+        return Some(RcDoc::concat([
+            RcDoc::text("("),
+            RcDoc::concat([RcDoc::hardline(), inner_doc]).nest(4),
+            RcDoc::hardline(),
+            RcDoc::text(")"),
+        ]));
+    }
+
     Some(RcDoc::concat([
         RcDoc::text("("),
         inner_doc,
@@ -762,12 +773,7 @@ pub fn print_match_expression<'a>(ctx: &Context, match_expr: &Match) -> Option<R
     let body_doc = print_match_body(ctx, &body)?;
 
     Some(RcDoc::concat([
-        RcDoc::group(RcDoc::concat([
-            RcDoc::text("match ("),
-            RcDoc::concat([RcDoc::line_(), expr_doc]).nest(4),
-            RcDoc::line_(),
-            RcDoc::text(") "),
-        ])),
+        stmts::print_parenthesized_header(ctx, "match (", expr.syntax(), expr_doc, ") "),
         body_doc,
     ]))
 }
