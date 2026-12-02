@@ -6,6 +6,7 @@ use tolk_resolver::AstNodeSpanExt;
 use tolk_resolver::file_index::FileId;
 use tolk_syntax::AstNode;
 use tolk_syntax::ast::expressions::{Expr, IsType, Unary};
+use tree_sitter::Node;
 
 /// ### What it does
 /// Detects negated type checks written as `!(a is T)`.
@@ -78,7 +79,7 @@ fn not_is_replacement(source: &str, node: &Unary) -> Option<String> {
     }
 
     let replacement = build_not_is_replacement(source, is_type)?;
-    Some(if needs_parentheses(node, source) {
+    Some(if needs_parentheses(node) {
         format!("({replacement})")
     } else {
         replacement
@@ -97,28 +98,45 @@ fn as_is_type(expr: Expr) -> Option<IsType> {
 }
 
 /// Without the `!(...)` wrapper the replacement starts with the checked expression and ends
-/// with a type, so some parents would parse it differently.
-fn needs_parentheses(node: &Unary, source: &str) -> bool {
+/// with a type, so the surrounding code may parse it differently.
+fn needs_parentheses(node: &Unary) -> bool {
     let syntax = node.syntax();
-    let Some(parent) = syntax.parent() else {
-        return false;
-    };
 
-    match parent.kind() {
-        // `!!(a is T)` would become `!a !is T`, negating `a` instead of the type check.
-        "unary_operator" => true,
-        // `!(a is T) ? x : y` would become `a !is T ? x : y`, where `T?` is a nullable type.
-        "ternary_operator" => parent.child_by_field_name("condition") == Some(syntax),
-        // `!(a is T) | b` would become `a !is T | b`, where `T | b` is a union type, and
-        // `<` would start generic arguments of `T`.
-        "binary_operator" => {
-            parent.start_byte() == syntax.start_byte()
-                && parent
-                    .child_by_field_name("operator_name")
-                    .and_then(|operator| operator.utf8_text(source.as_bytes()).ok())
-                    .is_some_and(|operator| matches!(operator, "|" | "<"))
+    // `!!(a is T)` would become `!a !is T`, negating `a` instead of the type check.
+    if syntax
+        .parent()
+        .is_some_and(|parent| parent.kind() == "unary_operator")
+    {
+        return true;
+    }
+
+    // The token after the type would continue it: `T?` is a nullable type, `T | b` is a union
+    // type, and `<` starts generic arguments of `T`. The token may belong to any ancestor, as
+    // in `flag && !(a is T) ? x : y`.
+    next_token(syntax).is_some_and(|token| matches!(token.kind(), "?" | "|" | "<"))
+}
+
+/// Returns the first non-comment token after `node`, even if it belongs to an ancestor.
+fn next_token(node: Node<'_>) -> Option<Node<'_>> {
+    let mut next = following_node(node)?;
+    loop {
+        if next.kind() == "comment" {
+            next = following_node(next)?;
+        } else if let Some(child) = next.child(0) {
+            next = child;
+        } else {
+            return Some(next);
         }
-        _ => false,
+    }
+}
+
+fn following_node(node: Node<'_>) -> Option<Node<'_>> {
+    let mut current = node;
+    loop {
+        if let Some(sibling) = current.next_sibling() {
+            return Some(sibling);
+        }
+        current = current.parent()?;
     }
 }
 
@@ -166,6 +184,28 @@ mod tests {
     #[test]
     fn keeps_parentheses_in_ternary_condition() {
         assert_eq!(replacement_for("!(a is int) ? 1 : 2"), "(a !is int)");
+    }
+
+    #[test]
+    fn keeps_parentheses_in_nested_ternary_condition() {
+        assert_eq!(
+            replacement_for("flag && !(a is int) ? 1 : 2"),
+            "(a !is int)"
+        );
+        assert_eq!(replacement_for("flag == !(a is int) | flag"), "(a !is int)");
+        assert_eq!(
+            replacement_for("!(a is int) /* note */ ? 1 : 2"),
+            "(a !is int)"
+        );
+    }
+
+    #[test]
+    fn drops_parentheses_before_other_tokens() {
+        assert_eq!(replacement_for("!(a is int) ?? flag"), "a !is int");
+        assert_eq!(replacement_for("!(a is int) || flag"), "a !is int");
+        assert_eq!(replacement_for("!(a is int) <= flag"), "a !is int");
+        assert_eq!(replacement_for("(!(a is int)) ? 1 : 2"), "a !is int");
+        assert_eq!(replacement_for("[!(a is int), flag]"), "a !is int");
     }
 
     #[test]

@@ -90,8 +90,8 @@ All notable changes to this project will be documented in this file.
 ### Linting
 
 - The S008 (`negated-is-type-can-use-not-is`) fix keeps the parentheses where
-  `a !is T` would parse differently: in a ternary condition, under another
-  unary operator, and before `|` or `<`.
+  `a !is T` would parse differently: under another unary operator and before
+  `?`, `|`, or `<`.
 
 ### Localnet
 

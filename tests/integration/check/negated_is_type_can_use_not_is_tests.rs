@@ -148,6 +148,26 @@ fn test_fix_negated_is_type_can_use_not_is_keeps_parens_in_ternary_condition() {
 
 #[test]
 #[named]
+fn test_fix_negated_is_type_can_use_not_is_keeps_parens_in_nested_ternary_condition() {
+    run_fix_test(
+        r"
+            fun main(a: int?, flag: bool) {
+                val b = flag && !(a is int) ? 1 : 2;
+                b;
+            }
+        ",
+        r"
+            fun main(a: int?, flag: bool) {
+                val b = flag && (a !is int) ? 1 : 2;
+                b;
+            }
+        ",
+        function_name!(),
+    );
+}
+
+#[test]
+#[named]
 fn test_fix_negated_is_type_can_use_not_is_keeps_parens_under_unary_operator() {
     run_fix_test(
         r"
