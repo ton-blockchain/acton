@@ -74,12 +74,21 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
   let stakersFail = options.stakersFailureOffset !== undefined
   const requests: unknown[] = []
   const stakerRequests: URL[] = []
+  const interfacesForAddress = (address: string) => {
+    const parsed = Address.parse(address)
+    if (parsed.equals(Address.parse(poolAddress))) {
+      return ["tonstake_pool"]
+    }
+    if (parsed.equals(Address.parse(tokenAddress))) {
+      return ["jetton_master"]
+    }
+    return []
+  }
   await page.route(
     url => url.pathname.startsWith("/api/"),
     async route => {
       const url = new URL(route.request().url())
       const address = url.searchParams.get("address") ?? poolAddress
-      const isPool = Address.parse(address).equals(Address.parse(poolAddress))
       const state = {
         address,
         balance: "777972702835209",
@@ -91,7 +100,7 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
         status: "active",
         account_state_hash: "03".repeat(32),
         code_hash: "0ab1fc1ade2541a1467af5b71a8d43bc0fce6dde1c6af0b6f9961097faae2df6",
-        interfaces: isPool ? ["tonstake_pool"] : [],
+        interfaces: interfacesForAddress(address),
         contract_methods: [],
         extra_currencies: {},
       }
@@ -111,6 +120,7 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
           jetton_masters: [
             {
               address: tokenAddress,
+              admin_address: poolAddress,
               jetton_content: {
                 name: isKton ? "KTON" : "Tonstakers",
                 symbol: isKton ? "KTON" : "tsTON",
@@ -176,6 +186,61 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
 test.describe("Liquid staking pool", () => {
   test.beforeEach(async ({page}) => {
     await prepareVisualPage(page, {app: "explorer"})
+  })
+
+  for (const implementation of ["tonstakers", "kton"] as const) {
+    test(`links the ${implementation} minter to its verified staking pool`, async ({page}) => {
+      await mockPool(page, {implementation})
+      const tokenAddress = implementation === "kton" ? KTON_TOKEN_ADDRESS : TOKEN_ADDRESS
+      const poolAddress = implementation === "kton" ? KTON_POOL_ADDRESS : POOL_ADDRESS
+      await page.goto(`/address/${tokenAddress}?network=mainnet#history`)
+      const card = page.locator('[data-account-context-card="jetton"]')
+      const poolRow = card.getByText("Staking pool", {exact: true}).locator("..")
+      await expect(poolRow).toBeVisible()
+      await poolRow.getByRole("button").first().click()
+      await expect(page).toHaveURL(new RegExp(`/address/${poolAddress}`))
+      await expect(
+        page.getByRole("heading", {name: "Liquid staking pool", exact: true}),
+      ).toBeVisible()
+    })
+  }
+
+  for (const adminLookup of ["ordinary", "unavailable"] as const) {
+    test(`keeps the minter card usable with an ${adminLookup} pool lookup`, async ({page}) => {
+      const {requests} = await mockPool(page)
+      const isAdminLookup = (url: URL) =>
+        url.pathname.endsWith("/accountStates") && url.searchParams.get("address") === POOL_ADDRESS
+      await page.route(isAdminLookup, async route => {
+        if (adminLookup === "unavailable") {
+          await route.fulfill({status: 503, json: {error: "Index unavailable"}})
+        } else {
+          await route.fulfill({
+            json: {accounts: [{address: POOL_ADDRESS, interfaces: ["wallet_v5r1"]}]},
+          })
+        }
+      })
+      const lookup = page.waitForResponse(response => isAdminLookup(new URL(response.url())))
+      await page.goto(`/address/${TOKEN_ADDRESS}?network=mainnet#history`)
+      await lookup
+      const card = page.locator('[data-account-context-card="jetton"]')
+      await card.getByRole("button", {name: "Metadata", exact: true}).click()
+      await expect(page.getByRole("dialog", {name: "Metadata", exact: true})).toBeVisible()
+      await expect(card.getByText("Staking pool", {exact: true})).toHaveCount(0)
+      expect(requests).toHaveLength(0)
+    })
+  }
+
+  test("keeps the minter's pool link within a narrow card", async ({page}, testInfo) => {
+    await page.setViewportSize({width: 390, height: 844})
+    await mockPool(page)
+    await page.goto(`/address/${TOKEN_ADDRESS}?network=mainnet#history`)
+    const card = page.locator('[data-account-context-card="jetton"]')
+    await expect(card.getByText("Staking pool", {exact: true})).toBeVisible()
+    expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await page.screenshot({
+      path: testInfo.outputPath("minter-staking-pool-mobile.png"),
+      fullPage: true,
+    })
   })
 
   test("renders KTON v2 overview and stakers from its extended getter reply", async ({

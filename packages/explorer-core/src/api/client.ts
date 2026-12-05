@@ -806,6 +806,25 @@ export class TonClient {
     return parseLiquidStakingPool(await this.runGetMethod(address, "get_pool_full_data"))
   }
 
+  /** Resolve a staking pool only when the master and pool both reference each other. */
+  async getJettonStakingPoolAddress(
+    master: Pick<JettonMaster, "address" | "admin_address">,
+  ): Promise<string | undefined> {
+    const adminAddress = master.admin_address
+    if (!adminAddress || addressKey(adminAddress) === addressKey(master.address)) return undefined
+
+    const states = await this.getAccountStates([adminAddress], false)
+    const admin = states.accounts.find(
+      account => addressKey(account.address) === addressKey(adminAddress),
+    )
+    if (!admin?.interfaces?.some(iface => iface.trim().toLowerCase() === "tonstake_pool")) {
+      return undefined
+    }
+
+    const pool = await this.getLiquidStakingPool(adminAddress)
+    return addressKey(pool.jettonMinter) === addressKey(master.address) ? adminAddress : undefined
+  }
+
   async runGetMethod(
     address: string,
     method: string | number,

@@ -68,6 +68,7 @@ import {VestingOverview} from "../components/VestingOverview"
 import {WalletV5PluginsTab} from "../components/WalletV5PluginsTab"
 import {LiquidStakingPoolStakersTab} from "../components/LiquidStakingPoolStakersTab"
 import {useLiquidStakingPool} from "../hooks/useLiquidStakingPool"
+import {useJettonStakingPool} from "../hooks/useJettonStakingPool"
 import {
   LiquidStakingPoolOverview,
   NominatorPoolNominatorsTab,
@@ -424,6 +425,14 @@ export const AccountPage: FC<AccountPageProps> = ({
     accountInterfaces,
     accountTokenInfo,
     "jetton_master",
+  )
+  const jettonStakingPoolAddress = useJettonStakingPool(
+    client,
+    isJettonMasterAccount &&
+      jettonMaster !== undefined &&
+      toRawAddress(jettonMaster.address) === accountAddressKey
+      ? jettonMaster
+      : undefined,
   )
   const isJettonWalletAccount = hasAccountContractHint(
     accountInterfaces,
@@ -2502,6 +2511,7 @@ export const AccountPage: FC<AccountPageProps> = ({
                       imageSources={tokenImageSources}
                       decimals={tokenDecimals}
                       totalSupply={jettonMaster?.total_supply}
+                      stakingPoolAddress={jettonStakingPoolAddress}
                       masterAddress={
                         jettonMaster === undefined && jettonWalletMaster !== undefined
                           ? jettonWalletAccount?.jetton
