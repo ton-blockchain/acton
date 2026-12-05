@@ -6,10 +6,15 @@ import type {JettonWallet} from "../../../explorer-core/src/api/types"
 import mainnetPool from "../../../explorer-core/tests/fixtures/liquid-staking-pool.json" with {
   type: "json",
 }
+import ktonPool from "../../../explorer-core/tests/fixtures/kton-liquid-staking-pool.json" with {
+  type: "json",
+}
 import {prepareVisualPage} from "../support/visual"
 
 const POOL_ADDRESS = "EQCPzr5yEMsRQXs4NJv9rOKPcTuhFHnnRIPWEbyH_2uV8r3f"
 const TOKEN_ADDRESS = "EQBZpoyfKdk6MzJS3R9sb7y5rGvFrJdRR9isfWYsDzDUnc6l"
+const KTON_POOL_ADDRESS = "EQA9HwEZD_tONfVz6lJS0PVKR5viEiEGyj9AuQewGQVnXPg0"
+const KTON_TOKEN_ADDRESS = "EQBuIhXNNkWf9AW9miNGNTSO_uFZ23ejfIWrieXge5f733mw"
 
 function stakerWallet(index: number, balance: string): JettonWallet {
   return {
@@ -26,6 +31,8 @@ function stakerWallet(index: number, balance: string): JettonWallet {
 const STAKERS = [stakerWallet(0, "1000000000000"), stakerWallet(1, "500000000000")]
 
 interface PoolFixtureOptions {
+  readonly implementation?: "tonstakers" | "kton"
+  readonly tokenDecimals?: unknown
   readonly halted?: boolean
   readonly metadataFails?: boolean
   readonly failInitially?: boolean
@@ -38,6 +45,9 @@ interface PoolFixtureOptions {
 }
 
 function poolResponse(options: PoolFixtureOptions) {
+  if (options.implementation === "kton") {
+    return structuredClone(ktonPool)
+  }
   const pool = structuredClone(mainnetPool)
   if (options.halted) {
     pool.stack[1] = {type: "num", value: "-0x1"}
@@ -56,6 +66,10 @@ function poolResponse(options: PoolFixtureOptions) {
 }
 
 async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
+  const isKton = options.implementation === "kton"
+  const poolAddress = isKton ? KTON_POOL_ADDRESS : POOL_ADDRESS
+  const tokenAddress = isKton ? KTON_TOKEN_ADDRESS : TOKEN_ADDRESS
+  const tokenDecimals = options.tokenDecimals === undefined ? "9" : options.tokenDecimals
   let getterFails = options.failInitially ?? false
   let stakersFail = options.stakersFailureOffset !== undefined
   const requests: unknown[] = []
@@ -64,8 +78,8 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
     url => url.pathname.startsWith("/api/"),
     async route => {
       const url = new URL(route.request().url())
-      const address = url.searchParams.get("address") ?? POOL_ADDRESS
-      const isPool = Address.parse(address).equals(Address.parse(POOL_ADDRESS))
+      const address = url.searchParams.get("address") ?? poolAddress
+      const isPool = Address.parse(address).equals(Address.parse(poolAddress))
       const state = {
         address,
         balance: "777972702835209",
@@ -96,9 +110,13 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
         masters: {
           jetton_masters: [
             {
-              address: TOKEN_ADDRESS,
-              jetton_content: {name: "Tonstakers", symbol: "tsTON", decimals: "9"},
-              total_supply: "10355007165855293",
+              address: tokenAddress,
+              jetton_content: {
+                name: isKton ? "KTON" : "Tonstakers",
+                symbol: isKton ? "KTON" : "tsTON",
+                decimals: tokenDecimals,
+              },
+              total_supply: isKton ? "1865400348538323" : "10355007165855293",
               mintable: true,
             },
           ],
@@ -135,7 +153,9 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
       }
       await route.fulfill({
         json: {
-          jetton_wallets: options.stakerPages?.[offset / 50] ?? (offset === 0 ? STAKERS : []),
+          jetton_wallets: (options.stakerPages?.[offset / 50] ?? (offset === 0 ? STAKERS : [])).map(
+            wallet => ({...wallet, jetton: tokenAddress}),
+          ),
           metadata: {},
         },
       })
@@ -157,6 +177,59 @@ test.describe("Liquid staking pool", () => {
   test.beforeEach(async ({page}) => {
     await prepareVisualPage(page, {app: "explorer"})
   })
+
+  test("renders KTON v2 overview and stakers from its extended getter reply", async ({
+    page,
+  }, testInfo) => {
+    const {stakerRequests} = await mockPool(page, {implementation: "kton", tokenDecimals: 9})
+    await page.goto(`/address/${KTON_POOL_ADDRESS}?network=mainnet#stakers`)
+    const pool = page.getByRole("region", {name: "Liquid staking pool", exact: true})
+    await expect(pool.getByText("Active", {exact: true})).toBeVisible()
+    await expect(pool.getByText("2,047,836.17", {exact: false})).toBeVisible()
+    await expect(pool.getByText("1 KTON =", {exact: false})).toBeVisible()
+    await expect(pool.getByText("1,865,400.35 KTON", {exact: false})).toBeVisible()
+    await expect(pool.getByText("16%", {exact: true})).toBeVisible()
+    const row = page
+      .getByRole("table", {name: "Liquid staking pool stakers"})
+      .getByRole("row")
+      .nth(1)
+    await expect(row.getByRole("cell").nth(1)).toHaveText("1,000 KTON")
+    await expect(row.getByRole("cell").nth(2)).toHaveText("1,098.346 GRAM")
+    await expect(row.getByRole("cell").nth(3)).toHaveText("0.053%")
+    expect(stakerRequests[0]?.searchParams.get("jetton_address")).toBe(KTON_TOKEN_ADDRESS)
+    await page.screenshot({path: testInfo.outputPath("kton-pool-stakers.png"), fullPage: true})
+  })
+
+  for (const metadata of [
+    {
+      label: "numeric",
+      decimals: 6,
+      supply: "2,000,000 tsTON",
+      balance: "1,000,000 tsTON",
+      rate: "0.0015 GRAM",
+    },
+    {
+      label: "null",
+      decimals: null,
+      supply: "2,000 tsTON",
+      balance: "1,000 tsTON",
+      rate: "1.5 GRAM",
+    },
+  ]) {
+    test(`handles ${metadata.label} token decimals in the overview and Stakers`, async ({page}) => {
+      await mockPool(page, {simplePoolAccounting: true, tokenDecimals: metadata.decimals})
+      await page.goto(`/address/${POOL_ADDRESS}?network=mainnet#stakers`)
+      const pool = page.getByRole("region", {name: "Liquid staking pool", exact: true})
+      await expect(pool.getByText(metadata.supply, {exact: true})).toBeVisible()
+      await expect(pool.getByText(`1 tsTON = ${metadata.rate}`, {exact: true})).toBeVisible()
+      const row = page
+        .getByRole("table", {name: "Liquid staking pool stakers"})
+        .getByRole("row")
+        .nth(1)
+      await expect(row.getByRole("cell").nth(1)).toHaveText(metadata.balance)
+      await expect(row.getByRole("cell").nth(2)).toHaveText("1,500 GRAM")
+    })
+  }
 
   test("loads on-chain metrics for a pool identified by its interface", async ({
     page,

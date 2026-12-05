@@ -21,6 +21,19 @@ export interface LiquidStakingPoolData {
   readonly projectedSupply: bigint
 }
 
+interface PoolStackLayout {
+  readonly governanceFee: number
+  readonly minter: number
+  readonly projectedBalance: number
+}
+
+// KTON v2 adds an instant withdrawal fee before the rounds and three settings before the minter.
+// Its SDK distinguishes these versions by the getter's 30- or 34-element stack.
+const POOL_STACK_LAYOUTS: Readonly<Record<number, PoolStackLayout | undefined>> = {
+  30: {governanceFee: 11, minter: 12, projectedBalance: 28},
+  34: {governanceFee: 12, minter: 16, projectedBalance: 32},
+}
+
 /** Decode the get_pool_full_data layout shared by TON liquid staking pools. */
 export function parseLiquidStakingPool(response: V3RunGetMethodResponse): LiquidStakingPoolData {
   if (response.exit_code !== 0) {
@@ -28,9 +41,10 @@ export function parseLiquidStakingPool(response: V3RunGetMethodResponse): Liquid
   }
 
   const {stack} = response
-  if (stack.length < 30) throw unexpectedStack()
+  const layout = POOL_STACK_LAYOUTS[stack.length]
+  if (!layout) throw unexpectedStack()
 
-  const minterEntry = stack[12]
+  const minterEntry = stack[layout.minter]
   if (
     (minterEntry?.type !== "cell" && minterEntry?.type !== "slice") ||
     typeof minterEntry.value !== "string"
@@ -51,13 +65,13 @@ export function parseLiquidStakingPool(response: V3RunGetMethodResponse): Liquid
     totalBalance: readAmount(stack[2]),
     interestRate: readBoundedNumber(stack[3], LIQUID_STAKING_SHARE_BASE - 1),
     depositsOpen: readBoolean(stack[5]),
-    governanceFee: readBoundedNumber(stack[11], LIQUID_STAKING_SHARE_BASE - 1),
+    governanceFee: readBoundedNumber(stack[layout.governanceFee], LIQUID_STAKING_SHARE_BASE - 1),
     jettonMinter,
-    supply: readAmount(stack[13]),
-    requestedForDeposit: readAmount(stack[15]),
-    requestedForWithdrawal: readAmount(stack[17]),
-    projectedBalance: readAmount(stack[28]),
-    projectedSupply: readAmount(stack[29]),
+    supply: readAmount(stack[layout.minter + 1]),
+    requestedForDeposit: readAmount(stack[layout.minter + 3]),
+    requestedForWithdrawal: readAmount(stack[layout.minter + 5]),
+    projectedBalance: readAmount(stack[layout.projectedBalance]),
+    projectedSupply: readAmount(stack[layout.projectedBalance + 1]),
   }
 }
 
@@ -79,8 +93,10 @@ export function liquidStakingTokenValue(
   return (amount * pool.projectedBalance) / pool.projectedSupply
 }
 
-export function liquidStakingTokenDecimals(value: string | undefined): number {
-  if (value === undefined || !/^\d+$/.test(value.trim())) return 9
+/** Indexer metadata can encode decimals as either a JSON number or a string. */
+export function liquidStakingTokenDecimals(value: unknown): number {
+  if (typeof value !== "string" && typeof value !== "number") return 9
+  if (typeof value === "string" && !/^\d+$/.test(value.trim())) return 9
   const decimals = Number(value)
   return Number.isInteger(decimals) && decimals >= 0 && decimals <= 36 ? decimals : 9
 }

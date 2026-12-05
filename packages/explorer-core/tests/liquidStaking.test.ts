@@ -8,6 +8,7 @@ import {
 } from "../src/api/liquidStaking"
 import type {V3RunGetMethodResponse} from "../src/api/types"
 import mainnetPool from "./fixtures/liquid-staking-pool.json"
+import ktonPool from "./fixtures/kton-liquid-staking-pool.json"
 
 // Toncenter get_pool_full_data for EQCPzr5y…_2uV8r3f, captured 2026-12-05.
 const response = mainnetPool as V3RunGetMethodResponse
@@ -30,6 +31,51 @@ describe("liquid staking pool", () => {
     })
   })
 
+  test("decodes the extended KTON v2 stack captured from EQA9HwEZ…GQVnXPg0", () => {
+    const pool = parseLiquidStakingPool(ktonPool as V3RunGetMethodResponse)
+    expect(pool).toEqual({
+      state: 0,
+      halted: false,
+      totalBalance: 2_047_836_174_202_587n,
+      interestRate: 10_000,
+      depositsOpen: true,
+      governanceFee: 2_684_355,
+      jettonMinter: "EQBuIhXNNkWf9AW9miNGNTSO_uFZ23ejfIWrieXge5f733mw",
+      supply: 1_865_400_348_538_323n,
+      requestedForDeposit: 0n,
+      requestedForWithdrawal: 0n,
+      projectedBalance: 2_048_854_939_449_749n,
+      projectedSupply: 1_865_400_348_538_323n,
+    })
+    expect(liquidStakingExchangeRate(pool)).toBe(1_098_345_961n)
+    expect(liquidStakingTokenValue(pool, 1_000_000_000_000n)).toBe(1_098_345_961_527n)
+  })
+
+  test("reads KTON v2 payout amounts independently of the extra governance fields", () => {
+    const stack = [...(ktonPool as V3RunGetMethodResponse).stack]
+    stack[13] = {type: "num", value: "999"}
+    stack[15] = {type: "num", value: "123"}
+    stack[19] = {type: "num", value: "2500000000"}
+    stack[21] = {type: "num", value: "1750000000"}
+    const pool = parseLiquidStakingPool({...ktonPool, stack} as V3RunGetMethodResponse)
+    expect(pool.requestedForDeposit).toBe(2_500_000_000n)
+    expect(pool.requestedForWithdrawal).toBe(1_750_000_000n)
+  })
+
+  test("rejects unknown layouts and incomplete KTON v2 replies", () => {
+    const extended = ktonPool as V3RunGetMethodResponse
+    for (const length of [0, 29, 30, 31, 32, 33, 35]) {
+      const stack = Array.from(
+        {length},
+        (_, index) => extended.stack[index] ?? {type: "num", value: "0x0"},
+      )
+      expect(() => parseLiquidStakingPool({...extended, stack})).toThrow("unexpected stack")
+    }
+    const stack = [...extended.stack]
+    stack[16] = {type: "num", value: "0"}
+    expect(() => parseLiquidStakingPool({...extended, stack})).toThrow("unexpected stack")
+  })
+
   test("uses projected accounting for the token exchange rate", () => {
     const pool = parseLiquidStakingPool(response)
     expect(liquidStakingExchangeRate(pool)).toBe(1_002_504_793n)
@@ -47,7 +93,29 @@ describe("liquid staking pool", () => {
   test("normalizes token decimals for both the overview and stakers", () => {
     expect(liquidStakingTokenDecimals("6")).toBe(6)
     expect(liquidStakingTokenDecimals(" 0 ")).toBe(0)
-    for (const decimals of [undefined, "", " ", "37", "-1", "1.5", "invalid"]) {
+    expect(liquidStakingTokenDecimals(6)).toBe(6)
+    expect(liquidStakingTokenDecimals(0)).toBe(0)
+    expect(liquidStakingTokenDecimals(36)).toBe(36)
+    for (const decimals of [
+      undefined,
+      null,
+      "",
+      " ",
+      "37",
+      "-1",
+      "1.5",
+      "invalid",
+      -1,
+      37,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      true,
+      false,
+      {},
+      [],
+      9n,
+    ]) {
       expect(liquidStakingTokenDecimals(decimals)).toBe(9)
     }
   })
