@@ -66,6 +66,8 @@ import {getTelegramGiftFragmentUrl} from "../nfts/telegramGiftFragmentUrl"
 import {SuspendedAccountOverview} from "../components/SuspendedAccountOverview"
 import {VestingOverview} from "../components/VestingOverview"
 import {WalletV5PluginsTab} from "../components/WalletV5PluginsTab"
+import {LiquidStakingPoolStakersTab} from "../components/LiquidStakingPoolStakersTab"
+import {useLiquidStakingPool} from "../hooks/useLiquidStakingPool"
 import {
   LiquidStakingPoolOverview,
   NominatorPoolNominatorsTab,
@@ -137,6 +139,7 @@ type AccountTab =
   | "nfts"
   | "items"
   | "holders"
+  | "stakers"
   | "signers"
   | "orders"
   | "actions"
@@ -407,6 +410,10 @@ export const AccountPage: FC<AccountPageProps> = ({
     hasAccountInterface(accountInterfaces, "tonstake_pool") ||
     compilerAbi?.contract_name === "TonstakersPool" ||
     compilerAbi?.contract_name === "StakeePool"
+  const {state: liquidStakingPoolDetails, onRetry: retryLiquidStakingPool} = useLiquidStakingPool(
+    client,
+    isLiquidStakingPoolAccount ? formattedAddress : undefined,
+  )
   const singleNominatorVersion =
     compilerAbi?.contract_name === "SingleNominatorV10"
       ? "1.0"
@@ -1822,8 +1829,11 @@ export const AccountPage: FC<AccountPageProps> = ({
     }
 
     const hash = tab === "contract" ? "contract-storage" : tab
-    if (location.hash === `#${hash}`) return
-    void navigate(`${location.pathname}${location.search}#${hash}`)
+    // A previous hash change may have reached the URL before React committed its location.
+    // Always navigate so a quick return to the previous tab cannot be discarded.
+    void navigate(`${location.pathname}${location.search}#${hash}`, {
+      replace: location.hash === `#${hash}`,
+    })
   }
 
   useEffect(() => {
@@ -2339,6 +2349,24 @@ export const AccountPage: FC<AccountPageProps> = ({
             },
           ]
         : []),
+      ...(isLiquidStakingPoolAccount
+        ? [
+            {
+              id: "stakers",
+              label: "Stakers",
+              icon: <UsersRound size={18} />,
+              content: (
+                <LiquidStakingPoolStakersTab
+                  key={accountRequestKey}
+                  state={liquidStakingPoolDetails}
+                  client={client}
+                  onRetry={retryLiquidStakingPool}
+                  onAddressClick={handleSearch}
+                />
+              ),
+            },
+          ]
+        : []),
     ],
     [
       accountState?.data,
@@ -2346,6 +2374,10 @@ export const AccountPage: FC<AccountPageProps> = ({
       formattedAddress,
       handleSearch,
       isNominatorPoolAccount,
+      isLiquidStakingPoolAccount,
+      accountRequestKey,
+      liquidStakingPoolDetails,
+      retryLiquidStakingPool,
       isWalletV5Account,
       multisigTabs,
       nominatorPoolDetails,
@@ -2448,9 +2480,8 @@ export const AccountPage: FC<AccountPageProps> = ({
                   )}
                   {isLiquidStakingPoolAccount && (
                     <LiquidStakingPoolOverview
-                      key={accountRequestKey}
-                      address={formattedAddress}
-                      client={client}
+                      state={liquidStakingPoolDetails}
+                      onRetry={retryLiquidStakingPool}
                       onAddressClick={handleSearch}
                     />
                   )}
@@ -2914,6 +2945,7 @@ function isAccountTab(value: string): value is AccountTab {
     value === "nfts" ||
     value === "items" ||
     value === "holders" ||
+    value === "stakers" ||
     value === "signers" ||
     value === "orders" ||
     value === "actions"

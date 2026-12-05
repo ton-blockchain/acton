@@ -1,4 +1,7 @@
 import {expect, test, type Page} from "@playwright/test"
+import {Address} from "@ton/core"
+
+import type {JettonWallet} from "../../../explorer-core/src/api/types"
 
 import mainnetPool from "../../../explorer-core/tests/fixtures/liquid-staking-pool.json" with {
   type: "json",
@@ -8,21 +11,61 @@ import {prepareVisualPage} from "../support/visual"
 const POOL_ADDRESS = "EQCPzr5yEMsRQXs4NJv9rOKPcTuhFHnnRIPWEbyH_2uV8r3f"
 const TOKEN_ADDRESS = "EQBZpoyfKdk6MzJS3R9sb7y5rGvFrJdRR9isfWYsDzDUnc6l"
 
+function stakerWallet(index: number, balance: string): JettonWallet {
+  return {
+    address: `0:${(index + 2000).toString(16).padStart(64, "0")}`,
+    owner: `0:${(index + 1000).toString(16).padStart(64, "0")}`,
+    balance,
+    jetton: TOKEN_ADDRESS,
+    code_hash: "04".repeat(32),
+    data_hash: "05".repeat(32),
+    last_transaction_lt: "100",
+  }
+}
+
+const STAKERS = [stakerWallet(0, "1000000000000"), stakerWallet(1, "500000000000")]
+
 interface PoolFixtureOptions {
   readonly halted?: boolean
   readonly metadataFails?: boolean
   readonly failInitially?: boolean
   readonly ready?: Promise<void>
+  readonly stakerPages?: readonly (readonly JettonWallet[])[]
+  readonly stakersFailureOffset?: number
+  readonly stakersReady?: Promise<void>
+  readonly simplePoolAccounting?: boolean
+  readonly zeroSupply?: boolean
+}
+
+function poolResponse(options: PoolFixtureOptions) {
+  const pool = structuredClone(mainnetPool)
+  if (options.halted) {
+    pool.stack[1] = {type: "num", value: "-0x1"}
+  }
+  if (options.simplePoolAccounting) {
+    pool.stack[2] = {type: "num", value: "3000000000000"}
+    pool.stack[13] = {type: "num", value: "2000000000000"}
+    pool.stack[28] = {type: "num", value: "3000000000000"}
+    pool.stack[29] = {type: "num", value: "2000000000000"}
+  }
+  if (options.zeroSupply) {
+    pool.stack[13] = {type: "num", value: "0"}
+    pool.stack[29] = {type: "num", value: "0"}
+  }
+  return pool
 }
 
 async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
   let getterFails = options.failInitially ?? false
+  let stakersFail = options.stakersFailureOffset !== undefined
   const requests: unknown[] = []
+  const stakerRequests: URL[] = []
   await page.route(
     url => url.pathname.startsWith("/api/"),
     async route => {
       const url = new URL(route.request().url())
       const address = url.searchParams.get("address") ?? POOL_ADDRESS
+      const isPool = Address.parse(address).equals(Address.parse(POOL_ADDRESS))
       const state = {
         address,
         balance: "777972702835209",
@@ -34,23 +77,9 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
         status: "active",
         account_state_hash: "03".repeat(32),
         code_hash: "0ab1fc1ade2541a1467af5b71a8d43bc0fce6dde1c6af0b6f9961097faae2df6",
-        interfaces: ["tonstake_pool"],
+        interfaces: isPool ? ["tonstake_pool"] : [],
         contract_methods: [],
         extra_currencies: {},
-      }
-      if (url.pathname.endsWith("/runGetMethod")) {
-        requests.push(route.request().postDataJSON())
-        await options.ready
-        if (getterFails) {
-          await route.fulfill({json: {...mainnetPool, exit_code: 11}})
-          return
-        }
-        const pool = structuredClone(mainnetPool)
-        if (options.halted) {
-          pool.stack[1] = {type: "num", value: "-0x1"}
-        }
-        await route.fulfill({json: pool})
-        return
       }
       if (url.pathname.endsWith("/masters") && options.metadataFails) {
         await route.fulfill({status: 503, json: {error: "Metadata unavailable"}})
@@ -83,10 +112,43 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
       await route.fulfill({json: response ?? {}})
     },
   )
+  await page.route(
+    url => url.pathname.endsWith("/runGetMethod"),
+    async route => {
+      requests.push(route.request().postDataJSON())
+      await options.ready
+      await route.fulfill({
+        json: getterFails ? {...mainnetPool, exit_code: 11} : poolResponse(options),
+      })
+    },
+  )
+  await page.route(
+    url => url.pathname.endsWith("/wallets") && url.searchParams.has("jetton_address"),
+    async route => {
+      const url = new URL(route.request().url())
+      stakerRequests.push(url)
+      const offset = Number(url.searchParams.get("offset") ?? 0)
+      await options.stakersReady
+      if (stakersFail && offset === options.stakersFailureOffset) {
+        await route.fulfill({status: 503, json: {error: "Stakers temporarily unavailable"}})
+        return
+      }
+      await route.fulfill({
+        json: {
+          jetton_wallets: options.stakerPages?.[offset / 50] ?? (offset === 0 ? STAKERS : []),
+          metadata: {},
+        },
+      })
+    },
+  )
   return {
     requests,
+    stakerRequests,
     allowGetter: () => {
       getterFails = false
+    },
+    allowStakers: () => {
+      stakersFail = false
     },
   }
 }
@@ -141,16 +203,126 @@ test.describe("Liquid staking pool", () => {
     const pool = page.getByRole("region", {name: "Liquid staking pool", exact: true})
     await expect(pool.getByText("1 token =", {exact: false})).toBeVisible()
     await expect(pool.getByText("10,377,941.25", {exact: false})).toBeVisible()
+    await page.getByRole("button", {name: "Stakers", exact: true}).click()
+    await expect(page.getByRole("table", {name: "Liquid staking pool stakers"})).toContainText(
+      "1,000 tokens",
+    )
+  })
+
+  test("loads holders only when Stakers opens and links to owners", async ({page}, testInfo) => {
+    const {requests, stakerRequests} = await mockPool(page, {simplePoolAccounting: true})
+    await page.goto(`/address/${POOL_ADDRESS}?network=mainnet`)
+    await expect(
+      page.getByRole("heading", {name: "Liquid staking pool", exact: true}),
+    ).toBeVisible()
+    const poolRequests = requests.length
+    expect(stakerRequests).toHaveLength(0)
+    await page.getByRole("button", {name: "Stakers", exact: true}).click()
+    await expect(page).toHaveURL(/#stakers$/)
+    const table = page.getByRole("table", {name: "Liquid staking pool stakers"})
+    await expect(table.getByRole("row")).toHaveCount(3)
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Address",
+      "Token balance",
+      "Estimated stake",
+      "Share",
+    ])
+    const first = table.getByRole("row").nth(1)
+    await expect(first.getByRole("cell").nth(1)).toHaveText("1,000 tsTON")
+    await expect(first.getByRole("cell").nth(2)).toHaveText("1,500 GRAM")
+    await expect(first.getByRole("cell").nth(3)).toHaveText("50%")
+    await expect(table.getByRole("row").nth(2).getByRole("cell").nth(3)).toHaveText("25%")
+    expect(requests).toHaveLength(poolRequests)
+    expect(stakerRequests[0]?.searchParams.get("jetton_address")).toBe(TOKEN_ADDRESS)
+    expect(stakerRequests[0]?.searchParams.get("sort")).toBe("desc")
+    expect(stakerRequests[0]?.searchParams.get("exclude_zero_balance")).toBe("true")
+    await page.screenshot({path: testInfo.outputPath("liquid-staking-stakers.png"), fullPage: true})
+    await first.getByRole("button").first().click()
+    await expect(page).toHaveURL(
+      new RegExp(`/address/${Address.parse(STAKERS[0].owner).toString()}`),
+    )
+    await expect(page.getByRole("button", {name: "Stakers", exact: true})).toHaveCount(0)
+  })
+
+  test("keeps loaded stakers on a page error and deduplicates overlapping pages", async ({
+    page,
+  }) => {
+    const firstPage = Array.from({length: 50}, (_, index) =>
+      stakerWallet(index, String(1000 - index)),
+    )
+    const {stakerRequests, allowStakers} = await mockPool(page, {
+      stakerPages: [firstPage, [firstPage[49] as JettonWallet, stakerWallet(50, "1")]],
+      stakersFailureOffset: 50,
+    })
+    await page.goto(`/address/${POOL_ADDRESS}?network=mainnet#stakers`)
+    const table = page.getByRole("table", {name: "Liquid staking pool stakers"})
+    await expect(table.getByRole("row")).toHaveCount(51)
+    await page.getByRole("button", {name: "Load more", exact: true}).click()
+    await expect(page.getByRole("alert")).toHaveText(/Stakers temporarily unavailable/)
+    await expect(table.getByRole("row")).toHaveCount(51)
+    allowStakers()
+    await page.getByRole("button", {name: "Retry", exact: true}).click()
+    await expect(table.getByRole("row")).toHaveCount(52)
+    await expect(page.getByRole("button", {name: "Load more", exact: true})).toHaveCount(0)
+    expect(stakerRequests.map(url => url.searchParams.get("offset") ?? "0")).toEqual([
+      "0",
+      "50",
+      "50",
+    ])
+  })
+
+  test("retries the first holder page and shows the empty state", async ({page}) => {
+    const {allowStakers} = await mockPool(page, {stakerPages: [[]], stakersFailureOffset: 0})
+    await page.goto(`/address/${POOL_ADDRESS}?network=mainnet#stakers`)
+    await expect(page.getByRole("alert")).toHaveText(/Stakers temporarily unavailable/)
+    await expect(page.getByText("No stakers found", {exact: true})).toHaveCount(0)
+    allowStakers()
+    await page.getByRole("button", {name: "Retry", exact: true}).click()
+    await expect(page.getByText("No stakers found", {exact: true})).toBeVisible()
+  })
+
+  test("supports direct Stakers links and zero pool supply", async ({page}) => {
+    await mockPool(page, {zeroSupply: true})
+    await page.goto(`/address/${POOL_ADDRESS}?network=mainnet#stakers`)
+    const table = page.getByRole("table", {name: "Liquid staking pool stakers"})
+    const row = table.getByRole("row").nth(1)
+    await expect(row.getByRole("cell").nth(2)).toHaveText("—")
+    await expect(row.getByRole("cell").nth(3)).toHaveText("—")
+    await page.reload()
+    await expect(row.getByRole("cell").nth(3)).toHaveText("—")
+    await expect(page).toHaveURL(/#stakers$/)
+  })
+
+  test("ignores a late holders response after leaving Stakers", async ({page}) => {
+    let release: (() => void) | undefined
+    const stakersReady = new Promise<void>(resolve => {
+      release = resolve
+    })
+    await mockPool(page, {stakersReady})
+    await page.goto(`/address/${POOL_ADDRESS}?network=mainnet#stakers`)
+    const table = page.getByRole("table", {name: "Liquid staking pool stakers"})
+    await expect(table).toHaveAttribute("aria-busy", "true")
+    await page.getByRole("button", {name: "History", exact: true}).click()
+    await expect(page).toHaveURL(/#history$/)
+    release?.()
+    await expect(table).toHaveCount(0)
+    await page.getByRole("button", {name: "Stakers", exact: true}).click()
+    await expect(page).toHaveURL(/#stakers$/)
+    await expect(table.getByRole("row")).toHaveCount(3)
   })
 
   test("shows halted deposits on mobile without horizontal overflow", async ({page}, testInfo) => {
     await page.setViewportSize({width: 390, height: 844})
     await mockPool(page, {halted: true})
-    await page.goto(`/address/${POOL_ADDRESS}?network=mainnet`)
+    await page.goto(`/address/${POOL_ADDRESS}?network=mainnet#stakers`)
     const pool = page.getByRole("region", {name: "Liquid staking pool", exact: true})
     await expect(pool.getByText("Halted", {exact: true})).toBeVisible()
     await expect(pool.getByText("Closed", {exact: true})).toBeVisible()
     expect(await pool.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await expect(page.getByRole("table", {name: "Liquid staking pool stakers"})).toBeVisible()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
     await page.screenshot({path: testInfo.outputPath("liquid-staking-mobile.png"), fullPage: true})
   })
 })

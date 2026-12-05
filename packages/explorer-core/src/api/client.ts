@@ -193,6 +193,7 @@ interface GetJettonWalletsOptions {
   readonly limit?: number
   readonly offset?: number
   readonly sort?: "asc" | "desc"
+  readonly excludeZeroBalance?: boolean
 }
 
 type JettonWalletMetadata = Record<
@@ -881,6 +882,9 @@ export class TonClient {
         }
         if (options.sort) {
           url.searchParams.append("sort", options.sort)
+        }
+        if (options.excludeZeroBalance !== undefined) {
+          url.searchParams.append("exclude_zero_balance", String(options.excludeZeroBalance))
         }
         const response = await this.request<JettonWalletsResponse>(
           url,

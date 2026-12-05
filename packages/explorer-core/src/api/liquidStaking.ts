@@ -70,6 +70,21 @@ export function liquidStakingExchangeRate(
   return (pool.projectedBalance * 10n ** BigInt(decimals)) / pool.projectedSupply
 }
 
+/** Estimate a holder's stake without rounding the exchange rate first. */
+export function liquidStakingTokenValue(
+  pool: LiquidStakingPoolData,
+  amount: bigint,
+): bigint | undefined {
+  if (pool.projectedSupply === 0n) return undefined
+  return (amount * pool.projectedBalance) / pool.projectedSupply
+}
+
+export function liquidStakingTokenDecimals(value: string | undefined): number {
+  if (value === undefined || !/^\d+$/.test(value.trim())) return 9
+  const decimals = Number(value)
+  return Number.isInteger(decimals) && decimals >= 0 && decimals <= 36 ? decimals : 9
+}
+
 function readInteger(entry: V3RunGetMethodStackEntry | undefined): bigint {
   if (entry?.type !== "num") throw unexpectedStack()
   const {value} = entry

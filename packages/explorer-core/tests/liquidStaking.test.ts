@@ -1,6 +1,11 @@
 import {describe, expect, test} from "bun:test"
 
-import {liquidStakingExchangeRate, parseLiquidStakingPool} from "../src/api/liquidStaking"
+import {
+  liquidStakingExchangeRate,
+  liquidStakingTokenDecimals,
+  liquidStakingTokenValue,
+  parseLiquidStakingPool,
+} from "../src/api/liquidStaking"
 import type {V3RunGetMethodResponse} from "../src/api/types"
 import mainnetPool from "./fixtures/liquid-staking-pool.json"
 
@@ -30,6 +35,21 @@ describe("liquid staking pool", () => {
     expect(liquidStakingExchangeRate(pool)).toBe(1_002_504_793n)
     expect(liquidStakingExchangeRate(pool, 6)).toBe(1_002_504n)
     expect(liquidStakingExchangeRate({...pool, projectedSupply: 0n})).toBeUndefined()
+  })
+
+  test("values a holder's tokens before rounding the exchange rate", () => {
+    const pool = parseLiquidStakingPool(response)
+    expect(liquidStakingTokenValue(pool, 5_400_000_000_000_000n)).toBe(5_413_525_886_160_857n)
+    expect(liquidStakingTokenValue(pool, 0n)).toBe(0n)
+    expect(liquidStakingTokenValue({...pool, projectedSupply: 0n}, 1n)).toBeUndefined()
+  })
+
+  test("normalizes token decimals for both the overview and stakers", () => {
+    expect(liquidStakingTokenDecimals("6")).toBe(6)
+    expect(liquidStakingTokenDecimals(" 0 ")).toBe(0)
+    for (const decimals of [undefined, "", " ", "37", "-1", "1.5", "invalid"]) {
+      expect(liquidStakingTokenDecimals(decimals)).toBe(9)
+    }
   })
 
   test("accepts decimal TVM booleans and keeps withdrawals in jetton units", () => {

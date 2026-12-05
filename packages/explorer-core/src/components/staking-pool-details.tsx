@@ -20,10 +20,11 @@ import type {TonClient} from "../api/client"
 import {
   LIQUID_STAKING_SHARE_BASE,
   liquidStakingExchangeRate,
-  type LiquidStakingPoolData,
+  liquidStakingTokenDecimals,
 } from "../api/liquidStaking"
 import type {SingleNominatorRoles, V3NominatorPool} from "../api/types"
 import {useAddressBook} from "../hooks/useAddressBook"
+import type {LiquidStakingPoolDetailsState} from "../hooks/useLiquidStakingPool"
 import {ExplorerAddressChip} from "./ExplorerAddressChip"
 import styles from "./StakingPoolDetails.module.css"
 
@@ -57,67 +58,19 @@ type SingleNominatorLoadState =
   | {readonly status: "success"; readonly data: SingleNominatorRoles}
   | {readonly status: "error"; readonly message: string}
 
-type LiquidStakingPoolLoadState =
-  | {readonly status: "loading"}
-  | {readonly status: "success"; readonly data: LiquidStakingPoolData}
-  | {readonly status: "error"; readonly message: string}
-
-type LiquidStakingPoolOverviewProps = Omit<SingleNominatorOverviewProps, "version">
+interface LiquidStakingPoolOverviewProps {
+  readonly state: LiquidStakingPoolDetailsState
+  readonly onRetry: () => void
+  readonly onAddressClick?: (address: string, event?: MouseEvent<HTMLElement>) => void
+}
 
 const ONE_GRAM = 1_000_000_000n
 
 export function LiquidStakingPoolOverview({
-  address,
-  client,
+  state,
+  onRetry,
   onAddressClick,
 }: LiquidStakingPoolOverviewProps) {
-  const [state, setState] = useState<LiquidStakingPoolLoadState>({status: "loading"})
-  const [token, setToken] = useState<{symbol?: string; decimals?: string}>()
-  const [reloadKey, setReloadKey] = useState(0)
-
-  useEffect(() => {
-    let active = true
-    setState({status: "loading"})
-    setToken(undefined)
-
-    void client
-      .getLiquidStakingPool(address)
-      .then(data => {
-        if (!active) return
-        setState({status: "success", data})
-      })
-      .catch(error => {
-        if (active) {
-          setState({
-            status: "error",
-            message: error instanceof Error ? error.message : String(error),
-          })
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [address, client, reloadKey])
-
-  const jettonMinter = state.status === "success" ? state.data.jettonMinter : undefined
-  useEffect(() => {
-    if (!jettonMinter) return
-    let active = true
-
-    // Token metadata enriches the amounts, but must not block on-chain pool details.
-    void client
-      .getJettonMasters([jettonMinter])
-      .then(masters => {
-        if (active) setToken(masters[0]?.jetton_content)
-      })
-      .catch(() => {})
-
-    return () => {
-      active = false
-    }
-  }, [client, jettonMinter])
-
   if (state.status === "loading") {
     return <PoolOverviewSkeleton label="Loading liquid staking pool" />
   }
@@ -127,12 +80,12 @@ export function LiquidStakingPoolOverview({
       <PoolLoadError
         title="Liquid staking pool details are unavailable"
         message={state.message}
-        onRetry={() => setReloadKey(key => key + 1)}
+        onRetry={onRetry}
       />
     )
   }
 
-  const {data} = state
+  const {data, token} = state
   const status = data.halted
     ? "Halted"
     : data.state === 0
@@ -141,9 +94,7 @@ export function LiquidStakingPoolOverview({
         ? "Repayment only"
         : `Unknown (${data.state})`
   const statusTone = data.halted ? "Inactive" : data.state === 0 ? "Active" : "Pending"
-  const tokenDecimals = token?.decimals === undefined ? 9 : Number(token.decimals)
-  const decimals =
-    Number.isInteger(tokenDecimals) && tokenDecimals >= 0 && tokenDecimals <= 36 ? tokenDecimals : 9
+  const decimals = liquidStakingTokenDecimals(token?.decimals)
   const exchangeRate = liquidStakingExchangeRate(data, decimals)
 
   return (
