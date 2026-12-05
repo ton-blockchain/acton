@@ -411,6 +411,8 @@ export const AccountPage: FC<AccountPageProps> = ({
     hasAccountInterface(accountInterfaces, "tonstake_pool") ||
     compilerAbi?.contract_name === "TonstakersPool" ||
     compilerAbi?.contract_name === "StakeePool"
+  const isLiquidStakingMinterAccount =
+    compilerAbi?.contract_name === "TsTonMinter" || compilerAbi?.contract_name === "StakeedMinter"
   const {state: liquidStakingPoolDetails, onRetry: retryLiquidStakingPool} = useLiquidStakingPool(
     client,
     isLiquidStakingPoolAccount ? formattedAddress : undefined,
@@ -429,6 +431,7 @@ export const AccountPage: FC<AccountPageProps> = ({
   const jettonStakingPoolAddress = useJettonStakingPool(
     client,
     isJettonMasterAccount &&
+      isLiquidStakingMinterAccount &&
       jettonMaster !== undefined &&
       toRawAddress(jettonMaster.address) === accountAddressKey
       ? jettonMaster

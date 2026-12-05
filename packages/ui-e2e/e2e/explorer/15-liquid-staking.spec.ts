@@ -15,6 +15,7 @@ const POOL_ADDRESS = "EQCPzr5yEMsRQXs4NJv9rOKPcTuhFHnnRIPWEbyH_2uV8r3f"
 const TOKEN_ADDRESS = "EQBZpoyfKdk6MzJS3R9sb7y5rGvFrJdRR9isfWYsDzDUnc6l"
 const KTON_POOL_ADDRESS = "EQA9HwEZD_tONfVz6lJS0PVKR5viEiEGyj9AuQewGQVnXPg0"
 const KTON_TOKEN_ADDRESS = "EQBuIhXNNkWf9AW9miNGNTSO_uFZ23ejfIWrieXge5f733mw"
+const STAKING_MINTER_CODE_HASH = "93b438a335eebb4f152bedc0cf5b0650612b8219b53f23560c47c09f37bccaba"
 
 function stakerWallet(index: number, balance: string): JettonWallet {
   return {
@@ -33,6 +34,7 @@ const STAKERS = [stakerWallet(0, "1000000000000"), stakerWallet(1, "500000000000
 interface PoolFixtureOptions {
   readonly implementation?: "tonstakers" | "kton"
   readonly tokenDecimals?: unknown
+  readonly minterCodeHash?: string
   readonly halted?: boolean
   readonly metadataFails?: boolean
   readonly failInitially?: boolean
@@ -70,10 +72,25 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
   const poolAddress = isKton ? KTON_POOL_ADDRESS : POOL_ADDRESS
   const tokenAddress = isKton ? KTON_TOKEN_ADDRESS : TOKEN_ADDRESS
   const tokenDecimals = options.tokenDecimals === undefined ? "9" : options.tokenDecimals
+  const minterCodeHash = options.minterCodeHash ?? STAKING_MINTER_CODE_HASH
   let getterFails = options.failInitially ?? false
   let stakersFail = options.stakersFailureOffset !== undefined
   const requests: unknown[] = []
   const stakerRequests: URL[] = []
+  const poolAccountRequests: URL[] = []
+  page.on("request", request => {
+    const url = new URL(request.url())
+    if (
+      url.pathname.endsWith("/accountStates") &&
+      url.searchParams.get("address") === poolAddress
+    ) {
+      poolAccountRequests.push(url)
+    }
+  })
+  const codeHashForAddress = (address: string) =>
+    Address.parse(address).equals(Address.parse(tokenAddress))
+      ? minterCodeHash
+      : "0ab1fc1ade2541a1467af5b71a8d43bc0fce6dde1c6af0b6f9961097faae2df6"
   const interfacesForAddress = (address: string) => {
     const parsed = Address.parse(address)
     if (parsed.equals(Address.parse(poolAddress))) {
@@ -99,7 +116,7 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
         last_transaction_lt: "100",
         status: "active",
         account_state_hash: "03".repeat(32),
-        code_hash: "0ab1fc1ade2541a1467af5b71a8d43bc0fce6dde1c6af0b6f9961097faae2df6",
+        code_hash: codeHashForAddress(address),
         interfaces: interfacesForAddress(address),
         contract_methods: [],
         extra_currencies: {},
@@ -174,6 +191,7 @@ async function mockPool(page: Page, options: PoolFixtureOptions = {}) {
   return {
     requests,
     stakerRequests,
+    poolAccountRequests,
     allowGetter: () => {
       getterFails = false
     },
@@ -187,6 +205,30 @@ test.describe("Liquid staking pool", () => {
   test.beforeEach(async ({page}) => {
     await prepareVisualPage(page, {app: "explorer"})
   })
+
+  for (const token of [
+    {
+      label: "ordinary",
+      codeHash: "6bf8f48ca97d3fd9c8e553344efe7af030c322459e2ee2197a052162f1961bfb",
+    },
+    {label: "unknown", codeHash: "01".repeat(32)},
+  ]) {
+    test(`does not probe staking pools for an ${token.label} jetton master`, async ({page}) => {
+      const {requests, poolAccountRequests} = await mockPool(page, {minterCodeHash: token.codeHash})
+      await page.goto(`/address/${TOKEN_ADDRESS}?network=mainnet#history`)
+      const card = page.locator('[data-account-context-card="jetton"]')
+      await expect(card.getByRole("button", {name: "Metadata", exact: true})).toBeVisible()
+      const methods = page.getByRole("button", {name: "Methods", exact: true})
+      await expect(methods).toBeVisible()
+      await methods.click()
+      await expect(page).toHaveURL(/#get-methods$/)
+      await page.getByRole("button", {name: "History", exact: true}).click()
+      await expect(page).toHaveURL(/#history$/)
+      await expect(card.getByText("Staking pool", {exact: true})).toHaveCount(0)
+      expect(poolAccountRequests).toHaveLength(0)
+      expect(requests).toHaveLength(0)
+    })
+  }
 
   for (const implementation of ["tonstakers", "kton"] as const) {
     test(`links the ${implementation} minter to its verified staking pool`, async ({page}) => {
