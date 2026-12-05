@@ -2580,6 +2580,26 @@ fn test_nested_parenthesized_expressions() {
 }
 
 #[test]
+fn test_parenthesized_expression_line_comment_stays_inside() {
+    check(
+        r"
+            fun test() {
+                val a = (x // comment
+                );
+                val b = (x /* comment */);
+            }
+        ",
+        expect![[r"
+            fun test() {
+                val a = (
+                    x // comment
+                );
+                val b = (x /* comment */);
+            }"]],
+    );
+}
+
+#[test]
 fn test_match_in_expressions() {
     check(
         "fun test() { x = process(match (value) { int => value * 2, string => value.len(), else => 0 }); }",

@@ -87,6 +87,10 @@ All notable changes to this project will be documented in this file.
   offline, picks the most recently modified backup, and is a no-op once the
   restored version is current.
 
+- `acton fmt` keeps a `//` comment after the condition of `if`, `while`,
+  `repeat`, `do-while`, or `match`, after `catch` variables, or inside a
+  parenthesized expression from swallowing the closing parenthesis.
+
 ### Localnet
 
 - Optionally add a node from a local copy of genesis blockchain data with

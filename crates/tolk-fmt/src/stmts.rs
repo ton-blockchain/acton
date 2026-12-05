@@ -85,12 +85,7 @@ fn print_if_statement<'a>(ctx: &Context<'_>, if_stmt: &If) -> Option<RcDoc<'a>> 
     let body_doc = print_block_statement(ctx, &body)?;
 
     let mut docs = vec![
-        RcDoc::group(RcDoc::concat([
-            RcDoc::text("if ("),
-            RcDoc::concat([RcDoc::line_(), condition_doc]).nest(4),
-            RcDoc::line_(),
-            RcDoc::text(") "),
-        ])),
+        print_parenthesized_header(ctx, "if (", condition.syntax(), condition_doc, ") "),
         body_doc,
     ];
 
@@ -112,6 +107,29 @@ fn print_if_statement<'a>(ctx: &Context<'_>, if_stmt: &If) -> Option<RcDoc<'a>> 
     }
 
     Some(RcDoc::concat(docs))
+}
+
+/// Prints the `keyword (inner)` header of a statement, breaking inside the parentheses if needed.
+pub(crate) fn print_parenthesized_header<'a>(
+    ctx: &Context<'_>,
+    open: &'static str,
+    inner: tree_sitter::Node<'_>,
+    inner_doc: RcDoc<'a>,
+    close: &'static str,
+) -> RcDoc<'a> {
+    // A line comment requires multiline parentheses so it cannot swallow the closing delimiter.
+    let line = if comments::has_inline_line_comment_in_subtree(ctx, inner) {
+        RcDoc::hardline
+    } else {
+        RcDoc::line_
+    };
+
+    RcDoc::group(RcDoc::concat([
+        RcDoc::text(open),
+        RcDoc::concat([line(), inner_doc]).nest(4),
+        line(),
+        RcDoc::text(close),
+    ]))
 }
 
 fn print_block_continuation<'a>(
@@ -151,12 +169,7 @@ fn print_while_statement<'a>(ctx: &Context<'_>, while_stmt: &While) -> Option<Rc
     let body_doc = print_block_statement(ctx, &body)?;
 
     Some(RcDoc::concat([
-        RcDoc::group(RcDoc::concat([
-            RcDoc::text("while ("),
-            RcDoc::concat([RcDoc::line_(), condition_doc]).nest(4),
-            RcDoc::line_(),
-            RcDoc::text(") "),
-        ])),
+        print_parenthesized_header(ctx, "while (", condition.syntax(), condition_doc, ") "),
         body_doc,
     ]))
 }
@@ -169,12 +182,7 @@ fn print_repeat_statement<'a>(ctx: &Context<'_>, repeat_stmt: &Repeat) -> Option
     let body_doc = print_block_statement(ctx, &body)?;
 
     Some(RcDoc::concat([
-        RcDoc::group(RcDoc::concat([
-            RcDoc::text("repeat ("),
-            RcDoc::concat([RcDoc::line_(), count_doc]).nest(4),
-            RcDoc::line_(),
-            RcDoc::text(") "),
-        ])),
+        print_parenthesized_header(ctx, "repeat (", count.syntax(), count_doc, ") "),
         body_doc,
     ]))
 }
@@ -190,13 +198,8 @@ fn print_do_while_statement<'a>(ctx: &Context<'_>, do_while: &DoWhile) -> Option
         RcDoc::text("do "),
         body_doc,
         print_block_continuation(ctx, &body, None),
-        RcDoc::group(RcDoc::concat([
-            RcDoc::text("while ("),
-            RcDoc::concat([RcDoc::line_(), condition_doc]).nest(4),
-            RcDoc::line_(),
-            RcDoc::text(")"),
-            RcDoc::text(statement_terminator(do_while.0)),
-        ])),
+        print_parenthesized_header(ctx, "while (", condition.syntax(), condition_doc, ")"),
+        RcDoc::text(statement_terminator(do_while.0)),
     ]))
 }
 
@@ -316,6 +319,26 @@ fn print_catch_clause<'a>(ctx: &Context<'_>, catch: &CatchClause) -> Option<RcDo
     let var2 = catch.catch_var2();
 
     let body_doc = print_block_statement(ctx, &body)?;
+
+    // A variable list with line comments owns its comments so delimiters stay outside `//`.
+    let vars: Vec<_> = [var1, var2].into_iter().flatten().collect();
+    if vars
+        .iter()
+        .any(|var| comments::has_inline_line_comments_on_node(ctx, var.0))
+    {
+        let vars_doc = common::print_list(
+            ctx,
+            &vars,
+            |ctx, var| common::print_node_text(ctx, &var.0),
+            |var| var.0,
+            |_| vec![],
+            common::ListOptions {
+                trailing_separator: false,
+                ..Default::default()
+            },
+        )?;
+        return Some(RcDoc::concat([vars_doc, RcDoc::space(), body_doc]));
+    }
 
     let mut vars_doc = RcDoc::nil();
     if let Some(v1) = var1 {
