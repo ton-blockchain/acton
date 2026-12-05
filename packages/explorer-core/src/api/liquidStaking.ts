@@ -1,0 +1,104 @@
+import {Cell} from "@ton/core"
+
+import type {V3RunGetMethodResponse, V3RunGetMethodStackEntry} from "./types"
+
+/** Interest and governance fees are shares of 2^24 in the liquid staking protocol. */
+export const LIQUID_STAKING_SHARE_BASE = 2 ** 24
+
+export interface LiquidStakingPoolData {
+  readonly state: number
+  readonly halted: boolean
+  readonly totalBalance: bigint
+  readonly interestRate: number
+  readonly depositsOpen: boolean
+  readonly governanceFee: number
+  readonly jettonMinter: string
+  readonly supply: bigint
+  readonly requestedForDeposit: bigint
+  /** Withdrawals are denominated in liquid jetton units, not nanograms. */
+  readonly requestedForWithdrawal: bigint
+  readonly projectedBalance: bigint
+  readonly projectedSupply: bigint
+}
+
+/** Decode the get_pool_full_data layout shared by TON liquid staking pools. */
+export function parseLiquidStakingPool(response: V3RunGetMethodResponse): LiquidStakingPoolData {
+  if (response.exit_code !== 0) {
+    throw new Error(`get_pool_full_data failed with exit code ${response.exit_code}`)
+  }
+
+  const {stack} = response
+  if (stack.length < 30) throw unexpectedStack()
+
+  const minterEntry = stack[12]
+  if (
+    (minterEntry?.type !== "cell" && minterEntry?.type !== "slice") ||
+    typeof minterEntry.value !== "string"
+  ) {
+    throw unexpectedStack()
+  }
+
+  let jettonMinter: string
+  try {
+    jettonMinter = Cell.fromBase64(minterEntry.value).beginParse().loadAddress().toString()
+  } catch {
+    throw unexpectedStack()
+  }
+
+  return {
+    state: readBoundedNumber(stack[0], 255),
+    halted: readBoolean(stack[1]),
+    totalBalance: readAmount(stack[2]),
+    interestRate: readBoundedNumber(stack[3], LIQUID_STAKING_SHARE_BASE - 1),
+    depositsOpen: readBoolean(stack[5]),
+    governanceFee: readBoundedNumber(stack[11], LIQUID_STAKING_SHARE_BASE - 1),
+    jettonMinter,
+    supply: readAmount(stack[13]),
+    requestedForDeposit: readAmount(stack[15]),
+    requestedForWithdrawal: readAmount(stack[17]),
+    projectedBalance: readAmount(stack[28]),
+    projectedSupply: readAmount(stack[29]),
+  }
+}
+
+/** Nanograms per whole liquid token, using projected end-of-round accounting. */
+export function liquidStakingExchangeRate(
+  pool: LiquidStakingPoolData,
+  decimals = 9,
+): bigint | undefined {
+  if (pool.projectedSupply === 0n) return undefined
+  return (pool.projectedBalance * 10n ** BigInt(decimals)) / pool.projectedSupply
+}
+
+function readInteger(entry: V3RunGetMethodStackEntry | undefined): bigint {
+  if (entry?.type !== "num") throw unexpectedStack()
+  const {value} = entry
+  if (typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value)
+  if (typeof value === "string" && /^-?(?:0x[\da-f]+|\d+)$/i.test(value)) {
+    // Toncenter encodes TVM true as -0x1, which BigInt cannot parse directly.
+    return value.startsWith("-") ? -BigInt(value.slice(1)) : BigInt(value)
+  }
+  throw unexpectedStack()
+}
+
+function readAmount(entry: V3RunGetMethodStackEntry | undefined): bigint {
+  const value = readInteger(entry)
+  if (value < 0n) throw unexpectedStack()
+  return value
+}
+
+function readBoundedNumber(entry: V3RunGetMethodStackEntry | undefined, maximum: number): number {
+  const value = readAmount(entry)
+  if (value > BigInt(maximum)) throw unexpectedStack()
+  return Number(value)
+}
+
+function readBoolean(entry: V3RunGetMethodStackEntry | undefined): boolean {
+  const value = readInteger(entry)
+  if (value !== 0n && value !== -1n) throw unexpectedStack()
+  return value === -1n
+}
+
+function unexpectedStack(): Error {
+  return new Error("get_pool_full_data returned an unexpected stack")
+}

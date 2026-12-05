@@ -2,6 +2,7 @@ import {Cell} from "@ton/core"
 
 import {addressKey, type ExtendedContractABI} from "./compilerAbi"
 import {parseNetworkConfig, type NetworkConfig} from "./config"
+import {parseLiquidStakingPool, type LiquidStakingPoolData} from "./liquidStaking"
 import {
   parseSuspendedAccountsConfig,
   readSuspendedAccountsConfigCache,
@@ -798,6 +799,10 @@ export class TonClient {
     url.searchParams.append("pool", address)
 
     return this.request(url, "Failed to fetch nominator pool")
+  }
+
+  async getLiquidStakingPool(address: string): Promise<LiquidStakingPoolData> {
+    return parseLiquidStakingPool(await this.runGetMethod(address, "get_pool_full_data"))
   }
 
   async runGetMethod(

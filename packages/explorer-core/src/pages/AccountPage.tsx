@@ -67,6 +67,7 @@ import {SuspendedAccountOverview} from "../components/SuspendedAccountOverview"
 import {VestingOverview} from "../components/VestingOverview"
 import {WalletV5PluginsTab} from "../components/WalletV5PluginsTab"
 import {
+  LiquidStakingPoolOverview,
   NominatorPoolNominatorsTab,
   NominatorPoolOverview,
   SingleNominatorOverview,
@@ -402,6 +403,10 @@ export const AccountPage: FC<AccountPageProps> = ({
   }, [accountState?.code, accountStateV3?.code_hash])
   const compilerAbi = extendedContractAbi?.compiler_abi
   const isNominatorPoolAccount = compilerAbi?.contract_name === "NominatorPool"
+  const isLiquidStakingPoolAccount =
+    hasAccountInterface(accountInterfaces, "tonstake_pool") ||
+    compilerAbi?.contract_name === "TonstakersPool" ||
+    compilerAbi?.contract_name === "StakeePool"
   const singleNominatorVersion =
     compilerAbi?.contract_name === "SingleNominatorV10"
       ? "1.0"
@@ -2043,6 +2048,7 @@ export const AccountPage: FC<AccountPageProps> = ({
       isScheduleAccount ||
       isMultisigAccount ||
       isNominatorPoolAccount ||
+      isLiquidStakingPoolAccount ||
       singleNominatorVersion !== undefined ||
       isTelegramWalletAccount ||
       accountSuspended)
@@ -2053,6 +2059,7 @@ export const AccountPage: FC<AccountPageProps> = ({
       : isScheduleAccount ||
           isMultisigAccount ||
           isNominatorPoolAccount ||
+          isLiquidStakingPoolAccount ||
           singleNominatorVersion !== undefined ||
           accountSuspended
         ? `${styles.topSection} ${styles.topSectionEqual}`
@@ -2437,6 +2444,14 @@ export const AccountPage: FC<AccountPageProps> = ({
                       client={client}
                       onAddressClick={handleSearch}
                       onStateChange={setNominatorPoolDetails}
+                    />
+                  )}
+                  {isLiquidStakingPoolAccount && (
+                    <LiquidStakingPoolOverview
+                      key={accountRequestKey}
+                      address={formattedAddress}
+                      client={client}
+                      onAddressClick={handleSearch}
                     />
                   )}
                   {singleNominatorVersion !== undefined && (
