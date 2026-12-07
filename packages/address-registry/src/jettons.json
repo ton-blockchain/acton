@@ -2546,6 +2546,7 @@
   },
   {
     "address": "0:b90f7e2c42a25e7ab83e5ccdc9dfd8aa6aed87719a390036cb0e863337545cf6",
+    "image": "https://proxy.toncenter.com/LlVDpAnJTzn8yUvIueUO9Ev7uSxU4VrjfSp727_CR8k/pr:small/bG9jYWw6Ly8vZTkvODkvZTk4OTZiNTRjMTEzOTVmNjZhZWE3OGI4YzAyNjIzMjM1YTlhZWQ2MmZkOTg0NWE1N2QzMmQ1MjQwMDZhODIxOA",
     "name": "BURN GRAM",
     "symbol": "BURN"
   },
@@ -4033,6 +4034,12 @@
     "symbol": "CTC"
   },
   {
+    "address": "0:7f17f5fbdbc17bb3e781595f002354e20234cc77ba2024501d9d010dc4764426",
+    "image": "https://proxy.toncenter.com/W7IVxkLSkQH84dyKwRGBxrKH1A8Bwxh4lFQVMAqEwW0/pr:small/bG9jYWw6Ly8vMWIvMDgvMWIwOGVkNGM4ZDBhY2U3MGE2YTUwMTZhZjI2NjJlM2QwNTBjOGNjZTc2ZDI0MDljODc5YzVhMmY1OGIxMGNhOQ",
+    "name": "CyberJoule",
+    "symbol": "CKJ"
+  },
+  {
     "address": "0:48070de617f4c3309a960198a156cc9404c5a95b0fdd79fb592e20b14e6ac250",
     "name": "Cygnus Global USDT",
     "symbol": "cgUSDT"
@@ -4273,6 +4280,12 @@
     "image": "https://proxy.toncenter.com/0GdmvqyKIYsd79I-YTFIg1h3R6XVjDh-lGAVr8hVNf0/pr:small/bG9jYWw6Ly8vNjQvMDcvNjQwNzZhN2VjMGVmZjAzMGU2MDEwZmRhNjRhMGNiNmI2MmRmZmY2ZDNlYTY1YzM3YTE1NGI1OGE2NzliMTAwZQ",
     "name": "Democratic Digital Shekels",
     "symbol": "DILS"
+  },
+  {
+    "address": "0:40ae631d6452aba5f8250af2811efaf7016e21ab1983b0fc5cc3344d9b1a0ce7",
+    "image": "https://proxy.toncenter.com/AtunDoZ1oP6Pi6p5J9VfPTYTzeo7sM2QikJu_IucC0M/pr:small/bG9jYWw6Ly8vOWUvMGUvOWUwZTllMWVlOWY3Nzg2MGQyNDM2ZWU2MjhjOGY4N2UzODI4YmFhNGY5M2U5NTk5MzM2ZTJhNzJkNWY5MTNhYw",
+    "name": "Denaric",
+    "symbol": "DENA"
   },
   {
     "address": "0:5cf8be42cf344a991dfe4dd3b0066e25f97c8977126ddc77c022bfea32229a07",
@@ -4875,11 +4888,6 @@
     "image": "https://proxy.toncenter.com/ffUKu7OwWYLN1ltuOMwkgR0ej-CKOxu2fcX4YLsoiMc/pr:small/bG9jYWw6Ly8vNjEvYjkvNjFiOTI0MTI5OTM1ZDQ5MGYzZTU3MmJjOGI0YmFjY2RmZGZjZGY1MjljNjA0MjIxNGJlOTIyNTA4MGJhZjcyMQ",
     "name": "Durov Girls",
     "symbol": "GIRLS"
-  },
-  {
-    "address": "0:f3ec0b5d5a7c97da18bd14edecbf26e05638b6218a7e39061e56504f469035b3",
-    "name": "DUROV RESISTANCE",
-    "symbol": "VOLYA"
   },
   {
     "address": "0:0e14bcd041fd55f2b1c56609530821db63c99719b65de4d344c6ac3df93dce1a",
@@ -6170,6 +6178,12 @@
     "symbol": "FROMG"
   },
   {
+    "address": "0:138190fe1aa002597c47cfcc3594db2005391cad48b37da32d45f7ccb5f0a055",
+    "image": "https://proxy.toncenter.com/Lb-2MFn-H3oxaT8RPc-Vgf_22gEGCsPx12Tfgij0qJ4/pr:small/bG9jYWw6Ly8vNmUvNzAvNmU3MGY1NDFiMTM1MzI4MTRlNzNkNmYyODFiYzQ4N2EyZTkyMzQ2ZjZjOWQyNmZlOGJhZTQ3NjI2NzVmY2Y5ZQ",
+    "name": "FROST",
+    "symbol": "FROST"
+  },
+  {
     "address": "0:2633b5ad3897bec2b4c3a8ce77de12d268938469717830f9c5e83f26504792b0",
     "name": "FTAI Aviation xStock",
     "symbol": "FTAIx"
@@ -6671,6 +6685,12 @@
     "image": "https://proxy.toncenter.com/egL8VSd8JzByI9LGnisDZjhY7w9PZcUudBYpnonBbz4/pr:small/bG9jYWw6Ly8vNGMvZjUvNGNmNThiMjVhZDBkMzM4ZWQ5MDMzZTlhNTliODU0MTI4YTI2MTE2ZTRhNTExMzEzN2E5YzQ5MDFmOWFhMDI1Ng",
     "name": "GoldAge gold",
     "symbol": "GDA"
+  },
+  {
+    "address": "0:8507e3c5bbb32dea43666f6bd4b9d3beeeff8c398c6f4ed2b342c18a24af802c",
+    "image": "https://proxy.toncenter.com/WhP6LevzqyevXFo74CLz5tKSokb_ZS-_KixANXQ2Xa0/pr:small/bG9jYWw6Ly8vYmQvMjYvYmQyNmU1MTNkYzUyY2QyMDFiZDExNjMxMTkzYTgxOGYwMjQ5MmY4YTkwNjcyMjI1MGEzMDU4ZjQxYmI0NzliMA",
+    "name": "GoldGram",
+    "symbol": "GoldGram"
   },
   {
     "address": "0:ad69fbe84ab27a91a356a4e6b33b530b2d3232512211ff9d822465427085eb88",
@@ -13067,6 +13087,12 @@
     "symbol": "PWJ"
   },
   {
+    "address": "0:a3d5c40a3855222579363513e20ca92941b18b49f733c88d8398286d3b23653f",
+    "image": "https://proxy.toncenter.com/iUGkcgWj45sCbFewGhC7-XD6FzWE3MT9dhIdx8WG-Ww/pr:small/bG9jYWw6Ly8vNWEvMWEvNWExYTVjMTI1ZmE3ZTViODA0M2RhMWY2MmVkM2Q5ZjFhNWRjNDBmYzQ2YWI2NDY0M2NkNmU4ZWE0MWJiMTNiNw",
+    "name": "PULSAR",
+    "symbol": "PLSR"
+  },
+  {
     "address": "0:d0d933595b944849ea30aadb40ec62c3a1e8ab0537a07ef0722228d1791073ec",
     "name": "PulteGroup xStock",
     "symbol": "PHMx"
@@ -18165,6 +18191,11 @@
     "symbol": "VOLT"
   },
   {
+    "address": "0:f3ec0b5d5a7c97da18bd14edecbf26e05638b6218a7e39061e56504f469035b3",
+    "name": "VOLYA",
+    "symbol": "VOLYA"
+  },
+  {
     "address": "0:beab26d1916e2ea4d057842811f1af13c7b5ce5ccd838eedaa0eecd13fc8373e",
     "name": "Vonovia xStock",
     "symbol": "VNAx"
@@ -18230,6 +18261,11 @@
     "image": "https://proxy.toncenter.com/0dKP_8q0zZFa8BH7fxRvScE-roJYAYbM-zZE3Yb7fr8/pr:small/bG9jYWw6Ly8vNDMvNGUvNDM0ZTFlNDQ1M2QyNjAzM2U4Y2U2ZDEwNDljZDgwNzM1OTYwZjZiNGZhZTJkMGUzN2MyODgwMDAyMWEwYmQ0Zg",
     "name": "WAAO",
     "symbol": "WAAO"
+  },
+  {
+    "address": "0:d5da3c743c784d2f335ea9ff8448eb2812c7d6da8fb2461c5945b1bfa13464d0",
+    "name": "WAG",
+    "symbol": "WAG"
   },
   {
     "address": "0:90770914592a2fe38bffc291df9760323041912f2d937d30aa471ed63c1b168f",
@@ -19176,6 +19212,12 @@
     "image": "https://proxy.toncenter.com/wUEQuYTlHacLNqbDqsA8Ogj3SkJI8BUecu1ZHPP13UU/pr:small/bG9jYWw6Ly8vZjAvMDUvZjAwNTNhNDA0OWVhOTc3ZGRkM2YxZGY5ZjlkZTdiM2U4MDQwZjI5YjhjYTU2YjkyYzM5MTlmNWRlMDkyMDBiMw",
     "name": "ZOICH",
     "symbol": "ZOICH"
+  },
+  {
+    "address": "0:98f0b9c07ebd0d320c34486051912ca446e632e5f0a4aefbb84d4c6dfcef8547",
+    "image": "https://proxy.toncenter.com/PeWILS2QkitSyCHg57Dx8SJwHqPar_LG-odTETHCYq8/pr:small/bG9jYWw6Ly8vYjYvM2MvYjYzY2RkMzkwOTExNDgyNzFkM2RkZjJhNDc0YjU0YzU0OTRlZDU5Njk1ODlhOWMwNzJkNDA5MTVhOTQwNmY1ZQ",
+    "name": "ZOM",
+    "symbol": "ZOM"
   },
   {
     "address": "0:1a1279c470b43e9a385bcf5ae7cf7e761b9a4fd188cab6aa93faf4b4daeb7d5a",
