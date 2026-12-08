@@ -1,3 +1,4 @@
+use anyhow::Context;
 use apalis::prelude::Data;
 use faucet_valkey::{
     AmountWindowDecision, AntifraudModule, SentAmountWindowDecision, SuccessfulClaimWindowDecision,
@@ -26,25 +27,34 @@ use super::AppState;
 #[tracing::instrument(
     name = "claim",
     skip_all,
-    fields(request_id = %task.request_id)
+    fields(request_id = %task.request_id, address = %task.address),
+    err(Debug)
 )]
 pub(super) async fn send_claim(task: CreateClaim, state: Data<AppState>) -> anyhow::Result<()> {
     let wallet = state.wallet.as_ref();
     let client = state.client.as_ref();
     let amount = state.config.faucet.amount;
-    let payout_audit = payout_audit(&task, amount)?;
+    let payout_audit = payout_audit(&task, amount).context("Failed to prepare payout audit")?;
 
     info!("Processing claim for address: {}", task.address);
 
-    if !can_process_successful_claim_window(&state, &task).await? {
+    if !can_process_successful_claim_window(&state, &task)
+        .await
+        .context("Failed to check successful claim limits")?
+    {
         return Ok(());
     }
 
-    if !can_process_subnet_amount_window(&state, &task, amount).await? {
+    if !can_process_subnet_amount_window(&state, &task, amount)
+        .await
+        .context("Failed to check subnet amount limit")?
+    {
         return Ok(());
     }
 
-    wait_for_sent_amount_window(&state, &task.address, amount).await?;
+    wait_for_sent_amount_window(&state, &task.address, amount)
+        .await
+        .context("Failed to reserve sent amount window")?;
 
     let max_retries = state.config.worker.max_retries;
 
@@ -77,7 +87,7 @@ pub(super) async fn send_claim(task: CreateClaim, state: Data<AppState>) -> anyh
                         warn!(
                             address = %task.address,
                             amount,
-                            error = %err,
+                            error = ?err,
                             "Failed to record sent amount in Valkey"
                         );
                     }
@@ -94,20 +104,16 @@ pub(super) async fn send_claim(task: CreateClaim, state: Data<AppState>) -> anyh
                         attempt = attempt + 1,
                         max_attempts = max_retries + 1,
                         retry_in_ms = delay.as_millis(),
-                        error = %err,
+                        error = ?err,
                         "Claim send attempt failed, retrying"
                     );
                     tokio::time::sleep(delay).await;
                     continue;
                 }
 
-                error!(
-                    address = %task.address,
-                    attempts = max_retries + 1,
-                    error = %err,
-                    "Failed to send claim after retries"
-                );
-                anyhow::bail!("Failed to send claim: {}", err);
+                return Err(err).with_context(|| {
+                    format!("Failed to send claim after {} attempts", max_retries + 1)
+                });
             }
         }
     }
@@ -142,7 +148,7 @@ async fn record_payout_audit(state: &AppState, payout: &PayoutAudit, paid_at: i6
                 warn!(
                     attempt = attempt.saturating_add(1),
                     retry_in_ms = delay.as_millis(),
-                    error = %err,
+                    error = ?err,
                     "Failed to record successful payout in antifraud audit; retrying without resending"
                 );
                 tokio::time::sleep(delay).await;
@@ -258,7 +264,7 @@ async fn record_sent_subnet_amount(state: &AppState, task: &CreateClaim, amount:
                 address = %task.address,
                 subject,
                 amount,
-                error = %err,
+                error = ?err,
                 "Failed to record sent amount for subnet in Valkey"
             );
         }
@@ -398,7 +404,7 @@ async fn record_successful_claim(state: &AppState, task: &CreateClaim) {
         Err(err) => {
             warn!(
                 address = %task.address,
-                error = %err,
+                error = ?err,
                 "Failed to normalize successful claim address"
             );
             return;
@@ -462,7 +468,7 @@ async fn record_successful_claim_subject(
             warn!(
                 address = %address,
                 subject,
-                error = %err,
+                error = ?err,
                 "Failed to record successful claim in Valkey"
             );
         }

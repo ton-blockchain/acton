@@ -12,13 +12,13 @@ pub(super) async fn health(State(state): State<AppState>) -> StatusCode {
     );
 
     if let Err(error) = &valkey_result {
-        error!(%error, "Valkey health check failed");
+        error!(?error, "Valkey health check failed");
     }
     if let Err(error) = &database_result {
-        error!(%error, "Faucet SQLite health check failed");
+        error!(?error, "Faucet SQLite health check failed");
     }
     if let Err(error) = &antifraud_database_result {
-        error!(%error, "Antifraud SQLite health check failed");
+        error!(?error, "Antifraud SQLite health check failed");
     }
 
     if valkey_result.is_ok() && database_result.is_ok() && antifraud_database_result.is_ok() {

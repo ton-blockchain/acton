@@ -34,7 +34,7 @@ impl AppState {
             warn!(
                 module = module.name(),
                 address,
-                error = %err,
+                error = ?err,
                 "Failed to record antifraud trigger in Valkey"
             );
         }
