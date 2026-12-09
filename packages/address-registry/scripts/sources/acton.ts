@@ -28,6 +28,10 @@ export const ACTON_MAINNET_ADDRESSES = [
     address: "EQCZ-7akCw_dvl_Q5xyriWqCXdWubIPbuN7aDQlzX45paxCU",
     name: "Bybit 11",
   },
+  {
+    address: "UQDrU12Iu-MXm8awLDnglzPm2tKkzorUdnrybPLj6PxLADUz",
+    name: "Gram Foundation",
+  },
 ] as const satisfies readonly SourceAddress[]
 
 export const ACTON_TESTNET_ADDRESSES = [
