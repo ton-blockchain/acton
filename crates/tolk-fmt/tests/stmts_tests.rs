@@ -95,6 +95,95 @@ fn test_binary_condition_comments_use_the_header_indentation() {
 }
 
 #[test]
+fn test_header_line_comments_stay_inside_the_parentheses() {
+    check(
+        r"
+            fun test(x: int?) {
+                if (x == null) // if
+                {
+                    return;
+                } else if (x > 0) // else if
+                {
+                    return;
+                }
+                if (x == 0 // inside
+                ) {}
+                while (x > 0) // while
+                {}
+                repeat (x) // repeat
+                {}
+                do {} while (x > 0 // do while
+                );
+                match (x) // match
+                {
+                    else => return,
+                }
+                try {} catch (e) // catch
+                {}
+                try {} catch (e, // first
+                    arg) // second
+                {}
+            }
+        ",
+        expect![[r"
+            fun test(x: int?) {
+                if (
+                    x == null // if
+                ) {
+                    return;
+                } else if (
+                    x > 0 // else if
+                ) {
+                    return;
+                }
+                if (
+                    x == 0 // inside
+                ) {}
+                while (
+                    x > 0 // while
+                ) {}
+                repeat (
+                    x // repeat
+                ) {}
+                do {} while (
+                    x > 0 // do while
+                );
+                match (
+                    x // match
+                ) {
+                    else => return,
+                }
+                try {} catch (
+                    e // catch
+                ) {}
+                try {} catch (
+                    e,  // first
+                    arg // second
+                ) {}
+            }"]],
+    );
+}
+
+#[test]
+fn test_header_block_comments_keep_the_compact_layout() {
+    check(
+        r"
+            fun test(x: int) {
+                if (x > 0) /* if */ {}
+                while (x > 0) /* while */ {}
+                try {} catch (e) /* catch */ {}
+            }
+        ",
+        expect![[r"
+            fun test(x: int) {
+                if (x > 0 /* if */) {}
+                while (x > 0 /* while */) {}
+                try {} catch (e /* catch */) {}
+            }"]],
+    );
+}
+
+#[test]
 fn test_binary_continuations_outside_headers_keep_their_indentation() {
     check_with_width(
         r"
