@@ -54,11 +54,43 @@ fn public_ton_network_descriptor_by_id(
 
 pub(crate) struct EnvironmentCatalogRuntime {
     managed: Arc<dyn EnvironmentRuntime>,
+    attached: Vec<StudioEnvironment>,
 }
 
 impl EnvironmentCatalogRuntime {
-    pub(crate) fn new(managed: Arc<dyn EnvironmentRuntime>) -> Self {
-        Self { managed }
+    pub(crate) fn new(
+        managed: Arc<dyn EnvironmentRuntime>,
+        attached: Vec<StudioEnvironment>,
+    ) -> Self {
+        Self { managed, attached }
+    }
+
+    fn attached_environment(&self, id: &str) -> Option<&StudioEnvironment> {
+        self.attached
+            .iter()
+            .find(|environment| environment.id == id)
+    }
+
+    fn lifecycle_unavailable<T>(
+        &self,
+        id: &str,
+        action: &'static str,
+    ) -> Option<EnvironmentRuntimeFuture<'static, T>> {
+        let display_name = if let Some(environment) = self.attached_environment(id) {
+            environment.name.clone()
+        } else {
+            public_ton_network_descriptor_by_id(id)?
+                .display_name
+                .to_owned()
+        };
+        Some(Box::pin(async move {
+            Err(EnvironmentRuntimeError::Conflict {
+                code: "environment_lifecycle_unavailable",
+                message: format!(
+                    "{display_name} is an external environment and cannot be {action} by Studio"
+                ),
+            })
+        }))
     }
 }
 
@@ -68,11 +100,13 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
             let mut environments = self.managed.list().await?;
             environments.retain(|environment| {
                 public_ton_network_descriptor_by_id(&environment.id).is_none()
+                    && self.attached_environment(&environment.id).is_none()
             });
             let mut catalog = PUBLIC_TON_NETWORKS
                 .iter()
                 .map(public_environment)
                 .collect::<Vec<_>>();
+            catalog.extend(self.attached.clone());
             catalog.append(&mut environments);
             Ok(catalog)
         })
@@ -81,6 +115,9 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
     fn get(&self, environment_id: &str) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
         if let Some(descriptor) = public_ton_network_descriptor_by_id(environment_id) {
             let environment = public_environment(descriptor);
+            return Box::pin(async move { Ok(environment) });
+        }
+        if let Some(environment) = self.attached_environment(environment_id).cloned() {
             return Box::pin(async move { Ok(environment) });
         }
         self.managed.get(environment_id)
@@ -98,28 +135,28 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         request: UpdateEnvironmentRequest,
     ) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "updated") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "updated") {
             return error;
         }
         self.managed.update(environment_id, request)
     }
 
     fn delete(&self, environment_id: &str) -> EnvironmentRuntimeFuture<'_, ()> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "deleted") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "deleted") {
             return error;
         }
         self.managed.delete(environment_id)
     }
 
     fn stop(&self, environment_id: &str) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "stopped") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "stopped") {
             return error;
         }
         self.managed.stop(environment_id)
     }
 
     fn restart(&self, environment_id: &str) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "restarted") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "restarted") {
             return error;
         }
         self.managed.restart(environment_id)
@@ -147,7 +184,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         tail: usize,
     ) -> EnvironmentRuntimeFuture<'_, EnvironmentStartupState> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "inspected") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "inspected") {
             return error;
         }
 
@@ -159,7 +196,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         request: acton_localnet::UpdateNetworkConfig,
     ) -> EnvironmentRuntimeFuture<'_, NetworkConfigUpdate> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "configured") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "configured") {
             return error;
         }
 
@@ -171,7 +208,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         command: Option<acton_localnet::activity::ActivityCommand>,
     ) -> EnvironmentRuntimeFuture<'_, acton_localnet::activity::ActivityState> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "configured") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "configured") {
             return error;
         }
 
@@ -183,7 +220,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         operation_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, acton_localnet::Operation> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "configured") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "configured") {
             return error;
         }
 
@@ -196,7 +233,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         request: CreateFullTonNodeRequest,
     ) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "expanded") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "expanded") {
             return error;
         }
         self.managed.add_full_ton_node(environment_id, request)
@@ -208,7 +245,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         node_id: &str,
         running: bool,
     ) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "changed") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "changed") {
             return error;
         }
         self.managed
@@ -221,7 +258,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         node_id: &str,
         request: RemoveFullTonNodeRequest,
     ) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "contracted") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "contracted") {
             return error;
         }
         self.managed
@@ -233,7 +270,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         node_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "changed") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "changed") {
             return error;
         }
         self.managed
@@ -245,7 +282,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         node_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, StudioEnvironment> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "changed") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "changed") {
             return error;
         }
         self.managed
@@ -288,7 +325,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         &self,
         environment_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, Vec<EnvironmentSnapshot>> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "snapshotted") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "snapshotted") {
             return error;
         }
         self.managed.list_snapshots(environment_id)
@@ -299,7 +336,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         request: CreateEnvironmentSnapshotRequest,
     ) -> EnvironmentRuntimeFuture<'_, EnvironmentSnapshotOperation> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "snapshotted") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "snapshotted") {
             return error;
         }
         self.managed.create_snapshot(environment_id, request)
@@ -310,7 +347,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         snapshot_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, EnvironmentSnapshotOperation> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "restored") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "restored") {
             return error;
         }
         self.managed.restore_snapshot(environment_id, snapshot_id)
@@ -321,7 +358,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         snapshot_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, ()> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "changed") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "changed") {
             return error;
         }
         self.managed.delete_snapshot(environment_id, snapshot_id)
@@ -333,7 +370,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         name: Option<String>,
         json: Vec<u8>,
     ) -> EnvironmentRuntimeFuture<'_, EnvironmentSnapshot> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "changed") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "changed") {
             return error;
         }
 
@@ -345,7 +382,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         environment_id: &str,
         snapshot_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, Vec<u8>> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "snapshotted") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "snapshotted") {
             return error;
         }
 
@@ -356,7 +393,7 @@ impl EnvironmentRuntime for EnvironmentCatalogRuntime {
         &self,
         environment_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, Option<EnvironmentSnapshotOperation>> {
-        if let Some(error) = lifecycle_unavailable(environment_id, "snapshotted") {
+        if let Some(error) = self.lifecycle_unavailable(environment_id, "snapshotted") {
             return error;
         }
         self.managed.snapshot_operation(environment_id)
@@ -383,20 +420,4 @@ fn public_environment(descriptor: &PublicTonNetworkDescriptor) -> StudioEnvironm
             observability: None,
         },
     )
-}
-
-fn lifecycle_unavailable<T>(
-    environment_id: &str,
-    action: &'static str,
-) -> Option<EnvironmentRuntimeFuture<'static, T>> {
-    let descriptor = public_ton_network_descriptor_by_id(environment_id)?;
-    let display_name = descriptor.display_name;
-    Some(Box::pin(async move {
-        Err(EnvironmentRuntimeError::Conflict {
-            code: "environment_lifecycle_unavailable",
-            message: format!(
-                "{display_name} is an external environment and cannot be {action} by Studio"
-            ),
-        })
-    }))
 }

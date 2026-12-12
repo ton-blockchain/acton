@@ -47,7 +47,8 @@ function getEnvironmentValueIcon(
 
   if (
     environment.config.kind === "fullTonNetwork" ||
-    environment.config.kind === "remoteTonNetwork"
+    environment.config.kind === "remoteTonNetwork" ||
+    environment.config.kind === "attachedTonNetwork"
   ) {
     return Network
   }
@@ -66,6 +67,10 @@ function getEnvironmentTypeDescription(environment: StudioEnvironment): string {
     return `This environment connects Studio directly to the public TON ${environment.network.label} without starting a local network`
   }
 
+  if (config.kind === "attachedTonNetwork") {
+    return "Studio connects to an existing local network whose lifecycle is managed outside Studio"
+  }
+
   if (config.forkNetwork) {
     return "This environment starts quickly, pins a remote TON block, resolves account state as needed, and executes new blocks locally using Acton's simplified implementation"
   }
@@ -80,7 +85,7 @@ function getEnvironmentNetworkDescription(environment: StudioEnvironment): strin
     return `This environment uses the public TON ${environment.network.label}`
   }
 
-  if (config.kind === "actonSimulatedLocalnet" && config.forkNetwork) {
+  if (config.kind === "actonSimulatedLocalnet" && (config.kind === "actonSimulatedLocalnet" ? config.forkNetwork : undefined)) {
     const sourceNetwork = environment.network.label.replace(/ fork$/i, "")
 
     return `This environment pins a ${sourceNetwork} block, resolves account state from ${sourceNetwork} as needed, and executes new blocks locally`

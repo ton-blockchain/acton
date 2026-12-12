@@ -11,6 +11,7 @@ export const environmentStatusLabels = {
 export function formatEnvironmentType(config: EnvironmentConfig) {
   if (config.kind === "actonSimulatedLocalnet") return "Simulator"
   if (config.kind === "fullTonNetwork") return "Localnet"
+  if (config.kind === "attachedTonNetwork") return "Localnet"
   return config.network === "mainnet" ? "Mainnet" : "Testnet"
 }
 

@@ -1364,7 +1364,8 @@ async fn reserved_environment_ports(runtime: &LocalProcessRuntimeInner) -> Vec<u
                 ports.push(*config_port);
                 ports.push(*observability_port);
             }
-            EnvironmentConfig::RemoteTonNetwork { .. } => {}
+            EnvironmentConfig::RemoteTonNetwork { .. }
+            | EnvironmentConfig::AttachedTonNetwork { .. } => {}
         }
     }
     ports
@@ -1396,7 +1397,8 @@ fn runtime_endpoints(config: &EnvironmentConfig) -> EnvironmentEndpoints {
             control: Some(format!("http://127.0.0.1:{admin_port}")),
             observability: Some(format!("http://127.0.0.1:{observability_port}")),
         },
-        EnvironmentConfig::RemoteTonNetwork { .. } => EnvironmentEndpoints::default(),
+        EnvironmentConfig::RemoteTonNetwork { .. }
+        | EnvironmentConfig::AttachedTonNetwork { .. } => EnvironmentEndpoints::default(),
     }
 }
 
@@ -1521,7 +1523,8 @@ impl EnvironmentDriver {
                     network,
                 ))))
             }
-            EnvironmentConfig::RemoteTonNetwork { .. } => {
+            EnvironmentConfig::RemoteTonNetwork { .. }
+            | EnvironmentConfig::AttachedTonNetwork { .. } => {
                 Err(EnvironmentRuntimeError::InvalidRequest {
                     code: "external_environment_not_managed",
                     message: "External TON networks are not managed by the local process runtime"

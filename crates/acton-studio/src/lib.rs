@@ -154,6 +154,7 @@ impl StudioWorkspace {
 pub struct StudioServerConfig {
     server_version: String,
     workspace: Option<StudioWorkspace>,
+    attached_environments: Vec<StudioEnvironment>,
     toncenter_api_keys: PublicToncenterApiKeys,
     testnet_faucet_url: reqwest::Url,
 }
@@ -163,6 +164,7 @@ impl StudioServerConfig {
         Self {
             server_version: server_version.into(),
             workspace: None,
+            attached_environments: Vec::new(),
             toncenter_api_keys: PublicToncenterApiKeys::from_environment(),
             testnet_faucet_url: reqwest::Url::parse(DEFAULT_TESTNET_FAUCET_URL)
                 .expect("default Testnet faucet URL must be valid"),
@@ -172,6 +174,14 @@ impl StudioServerConfig {
     #[must_use]
     pub fn with_workspace(mut self, workspace: StudioWorkspace) -> Self {
         self.workspace = Some(workspace);
+        self
+    }
+
+    /// Attach operator-configured networks without taking ownership of their lifecycle.
+    /// IDs must be unique and reserved from the managed runtime's namespace.
+    #[must_use]
+    pub fn with_attached_environments(mut self, environments: Vec<StudioEnvironment>) -> Self {
+        self.attached_environments = environments;
         self
     }
 
@@ -266,12 +276,14 @@ impl StudioServer {
     pub fn new(config: StudioServerConfig) -> Self {
         let managed_environment_runtime: Arc<dyn EnvironmentRuntime> =
             Arc::new(environment::EmptyEnvironmentRuntime);
+        let attached_environments = config.attached_environments.clone();
         Self {
             config,
             contract_registry: ContractRegistryStore::ephemeral(),
             api_calls: api_calls::ApiCallLog::default(),
             environment_runtime: Arc::new(environment_catalog::EnvironmentCatalogRuntime::new(
                 managed_environment_runtime,
+                attached_environments,
             )),
             test_run_runtime: Arc::new(test_runtime::EmptyTestRunRuntime::new()),
             wallet_runtime: Arc::new(wallet::EmptyWalletRuntime),
@@ -300,6 +312,7 @@ impl StudioServer {
     {
         self.environment_runtime = Arc::new(environment_catalog::EnvironmentCatalogRuntime::new(
             Arc::new(environment_runtime),
+            self.config.attached_environments.clone(),
         ));
         self
     }
@@ -2177,7 +2190,8 @@ fn public_ton_network(environment: &StudioEnvironment) -> Option<PublicTonNetwor
     match &environment.config {
         EnvironmentConfig::RemoteTonNetwork { network } => Some(*network),
         EnvironmentConfig::ActonSimulatedLocalnet { .. }
-        | EnvironmentConfig::FullTonNetwork { .. } => None,
+        | EnvironmentConfig::FullTonNetwork { .. }
+        | EnvironmentConfig::AttachedTonNetwork { .. } => None,
     }
 }
 

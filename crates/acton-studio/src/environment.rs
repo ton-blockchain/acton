@@ -292,6 +292,10 @@ pub enum EnvironmentConfig {
         accounts: Vec<String>,
         nodes: Vec<FullTonNode>,
     },
+    /// An existing local network. Studio owns its connection, never its processes.
+    AttachedTonNetwork {
+        global_id: i32,
+    },
     RemoteTonNetwork {
         network: PublicTonNetwork,
     },
@@ -490,6 +494,16 @@ impl EnvironmentConfig {
                 EnvironmentCapability::Observability,
                 EnvironmentCapability::Health,
             ],
+            Self::AttachedTonNetwork { .. } => vec![
+                EnvironmentCapability::ApiV2,
+                EnvironmentCapability::ApiV3,
+                EnvironmentCapability::Explorer,
+                EnvironmentCapability::Integration,
+                EnvironmentCapability::Wallets,
+                EnvironmentCapability::Simulator,
+                EnvironmentCapability::Contracts,
+                EnvironmentCapability::ApiCalls,
+            ],
             Self::RemoteTonNetwork { network } => {
                 let mut capabilities = vec![
                     EnvironmentCapability::ApiV2,
@@ -535,6 +549,13 @@ impl EnvironmentConfig {
             },
             Self::FullTonNetwork { global_id, .. } => EnvironmentNetwork {
                 id: "full-ton-network".to_owned(),
+                label: "Localnet".to_owned(),
+                chain_id: *global_id,
+                test_only: true,
+                supports_actions: true,
+            },
+            Self::AttachedTonNetwork { global_id } => EnvironmentNetwork {
+                id: "attached-localnet".to_owned(),
                 label: "Localnet".to_owned(),
                 chain_id: *global_id,
                 test_only: true,

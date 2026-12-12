@@ -7,8 +7,9 @@ use acton_config::config::{
     ActonConfig, manifest_path as configured_manifest_path, project_root as configured_project_root,
 };
 use acton_studio::{
-    ContractRegistryStore, LocalProcessEnvironmentRuntime, LocalProcessTestRunRuntime,
-    PUBLIC_TON_ENVIRONMENT_IDS, STUDIO_API_VERSION, StudioDaemonDescriptor, StudioServer,
+    ContractRegistryStore, EnvironmentConfig, EnvironmentEndpoints, EnvironmentStatus,
+    LocalProcessEnvironmentRuntime, LocalProcessTestRunRuntime, PUBLIC_TON_ENVIRONMENT_IDS,
+    STUDIO_API_VERSION, StudioDaemonDescriptor, StudioEnvironment, StudioServer,
     StudioServerConfig, StudioWorkspace, persist_studio_daemon_descriptor,
     remove_studio_daemon_descriptor, studio_daemon_descriptor_path,
 };
@@ -53,15 +54,19 @@ pub async fn studio_start_cmd(
     let acton_executable =
         std::env::current_exe().context("Failed to locate the Acton executable")?;
     let project_root = configured_project_root().to_path_buf();
+    let attached = attached_networks(&project_root)?;
+    let reserved_ids = PUBLIC_TON_ENVIRONMENT_IDS
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .chain(attached.iter().map(|environment| environment.id.clone()))
+        .collect();
+    config = config.with_attached_environments(attached);
     let contract_registry = ContractRegistryStore::for_project(&project_root);
     let environment_runtime = LocalProcessEnvironmentRuntime::open(
         acton_executable.clone(),
         &project_root,
         contract_registry.clone(),
-        PUBLIC_TON_ENVIRONMENT_IDS
-            .into_iter()
-            .map(ToOwned::to_owned)
-            .collect(),
+        reserved_ids,
     )
     .await?;
     let reporter_url = local_reporter_url(address);
@@ -176,6 +181,77 @@ fn configured_project() -> anyhow::Result<Option<(StudioWorkspace, ProjectWallet
         );
     let wallet_runtime = ProjectWalletRuntime::new(&config)?;
     Ok(Some((workspace, wallet_runtime)))
+}
+
+/// Saved connections leave network lifecycle and credentials with the local operator.
+fn attached_networks(project_root: &Path) -> anyhow::Result<Vec<StudioEnvironment>> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Connection {
+        id: String,
+        name: String,
+        global_id: i32,
+        api_v2: String,
+        api_v3: String,
+    }
+
+    let path = project_root.join(".studio/attached-networks.json");
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(error).with_context(|| format!("Failed to read {}", path.display()));
+        }
+    };
+    let connections: Vec<Connection> = serde_json::from_slice(&bytes)
+        .with_context(|| format!("Invalid network connections in {}", path.display()))?;
+    let mut ids = std::collections::BTreeSet::new();
+    let mut environments = Vec::new();
+    for connection in connections {
+        anyhow::ensure!(
+            connection.id.starts_with("attached-")
+                && connection
+                    .id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                && ids.insert(connection.id.clone()),
+            "Attached network IDs must be unique and start with attached-"
+        );
+        anyhow::ensure!(
+            !connection.name.trim().is_empty(),
+            "Attached network needs a name"
+        );
+        for endpoint in [&connection.api_v2, &connection.api_v3] {
+            let url = reqwest::Url::parse(endpoint).context("Invalid attached network RPC URL")?;
+            let local = url
+                .host_str()
+                .and_then(|host| host.parse::<IpAddr>().ok())
+                .is_some_and(|ip| ip.is_loopback());
+            anyhow::ensure!(
+                url.scheme() == "http"
+                    && local
+                    && url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none(),
+                "Attached network RPC must be an HTTP loopback endpoint without credentials"
+            );
+        }
+        environments.push(StudioEnvironment::new_external(
+            connection.id,
+            connection.name,
+            EnvironmentStatus::Running,
+            EnvironmentConfig::AttachedTonNetwork {
+                global_id: connection.global_id,
+            },
+            EnvironmentEndpoints {
+                api_v2: Some(connection.api_v2),
+                api_v3: Some(connection.api_v3),
+                ..EnvironmentEndpoints::default()
+            },
+        ));
+    }
+    Ok(environments)
 }
 
 async fn shutdown_signal() {

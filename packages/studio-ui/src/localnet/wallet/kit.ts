@@ -20,9 +20,9 @@ import type {ProjectWalletRecord} from "./types"
 
 const TON_CONNECT_BRIDGE_URL =
   import.meta.env.VITE_TON_CONNECT_BRIDGE_URL?.trim() || "https://bridge.tonapi.io/bridge"
-const TONKEEPER_WALLET_NAME = "Tonkeeper"
-const TONKEEPER_WALLET_APP_NAME = "tonkeeper"
-const TONKEEPER_WALLET_JS_BRIDGE_KEY = "tonkeeper"
+const STUDIO_WALLET_NAME = "Acton Studio"
+const STUDIO_WALLET_APP_NAME = "actonstudio"
+const STUDIO_WALLET_JS_BRIDGE_KEY = "actonstudio"
 
 function getWalletOrigin(): string {
   if (globalThis.location === undefined) {
@@ -101,7 +101,7 @@ export function createWalletKit(
 
   return new TonWalletKit({
     deviceInfo: createDeviceInfo({
-      appName: TONKEEPER_WALLET_APP_NAME,
+      appName: STUDIO_WALLET_APP_NAME,
       appVersion: "0.1.0",
       features: [
         "SendTransaction",
@@ -110,13 +110,13 @@ export function createWalletKit(
       ],
     }),
     walletManifest: createWalletManifest({
-      name: TONKEEPER_WALLET_NAME,
-      appName: TONKEEPER_WALLET_APP_NAME,
+      name: STUDIO_WALLET_NAME,
+      appName: STUDIO_WALLET_APP_NAME,
       imageUrl: walletIconUrl,
       aboutUrl: origin,
       universalLink: walletUrl,
       bridgeUrl: TON_CONNECT_BRIDGE_URL,
-      jsBridgeKey: TONKEEPER_WALLET_JS_BRIDGE_KEY,
+      jsBridgeKey: STUDIO_WALLET_JS_BRIDGE_KEY,
       injected: false,
       embedded: false,
       platforms: ["chrome", "firefox", "safari", "android", "ios", "windows", "macos", "linux"],

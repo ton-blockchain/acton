@@ -49,7 +49,9 @@ impl ProjectWalletRuntime {
         &self,
         environment: &StudioEnvironment,
     ) -> Result<Cow<'_, BTreeMap<String, Wallet>>, WalletRuntimeError> {
-        if let EnvironmentConfig::FullTonNetwork { global_id, .. } = &environment.config {
+        if let EnvironmentConfig::FullTonNetwork { global_id, .. }
+        | EnvironmentConfig::AttachedTonNetwork { global_id } = &environment.config
+        {
             if *global_id == acton_config::config::TESTNET_GLOBAL_ID {
                 return Ok(Cow::Borrowed(&self.localnet_wallets));
             }
@@ -64,6 +66,7 @@ impl ProjectWalletRuntime {
         Ok(Cow::Borrowed(match &environment.config {
             EnvironmentConfig::ActonSimulatedLocalnet { .. }
             | EnvironmentConfig::FullTonNetwork { .. }
+            | EnvironmentConfig::AttachedTonNetwork { .. }
             | EnvironmentConfig::RemoteTonNetwork {
                 network: PublicTonNetwork::Testnet,
             } => &self.localnet_wallets,

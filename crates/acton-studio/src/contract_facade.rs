@@ -531,9 +531,9 @@ fn compiler_abi_name(abi: &Value) -> Option<String> {
 
 const fn registered_source_kind(environment: &StudioEnvironment) -> ContractSourceKind {
     match &environment.config {
-        EnvironmentConfig::FullTonNetwork { .. } | EnvironmentConfig::RemoteTonNetwork { .. } => {
-            ContractSourceKind::Network
-        }
+        EnvironmentConfig::FullTonNetwork { .. }
+        | EnvironmentConfig::RemoteTonNetwork { .. }
+        | EnvironmentConfig::AttachedTonNetwork { .. } => ContractSourceKind::Network,
         EnvironmentConfig::ActonSimulatedLocalnet {
             fork_network: Some(_),
             ..

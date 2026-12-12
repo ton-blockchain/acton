@@ -78,6 +78,7 @@ export const WalletRuntimeProvider: FC<WalletRuntimeProviderProps> = ({
   const [walletBalances, setWalletBalances] = useState<Record<string, WalletBalanceState>>({})
   const [copiedAddress, setCopiedAddress] = useState<string>()
   const [tonConnectUrl, setTonConnectUrl] = useState("")
+  const handledConnectLink = useRef<string | undefined>(undefined)
   const [selectedConnectWalletId, setSelectedConnectWalletId] = useState<string>()
   const [pendingConnectRequest, setPendingConnectRequest] = useState<ConnectionRequestEvent>()
   const [pendingTransactionRequest, setPendingTransactionRequest] =
@@ -505,6 +506,19 @@ export const WalletRuntimeProvider: FC<WalletRuntimeProviderProps> = ({
   )
 
   useTonConnectPasteHandler(handleConnectUrl)
+
+  // A dApp can open this environment directly. Wait until its project wallets are
+  // ready, then consume the link once; approvals remain explicit in the dialog.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (!walletKit || runtimeWallets.length === 0 || isInitializing || isSyncingWallets) return
+    if (!url.searchParams.has("v") || !url.searchParams.has("id") || !url.searchParams.has("r")) return
+    if (handledConnectLink.current === url.href) return
+    handledConnectLink.current = url.href
+    void handleConnectUrl(url.href)
+    for (const key of ["v", "id", "r", "ret"]) url.searchParams.delete(key)
+    window.history.replaceState(window.history.state, "", url)
+  }, [walletKit, runtimeWallets.length, isInitializing, isSyncingWallets, handleConnectUrl])
 
   const handleApproveConnect = useCallback(async () => {
     if (!walletKit || !pendingConnectRequest || !selectedConnectWallet) {

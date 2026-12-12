@@ -69,6 +69,7 @@ export type EnvironmentConfig =
   | ActonSimulatedLocalnetEnvironmentConfig
   | FullTonNetworkEnvironmentConfig
   | RemoteTonNetworkEnvironmentConfig
+  | {readonly kind: "attachedTonNetwork"; readonly globalId: number}
 
 export interface CreateActonSimulatedLocalnetEnvironmentConfig {
   readonly kind: "actonSimulatedLocalnet"

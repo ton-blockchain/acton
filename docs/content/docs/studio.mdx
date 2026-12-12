@@ -140,6 +140,34 @@ For a **Localnet**, open **Genesis configuration** in the creation dialog to cha
 
 ![Virtual environments with running and stopped localnet networks](imgs/environments-dark.png)
 
+### Attach an existing local network
+
+<AvailabilityBadge since="trunk" />
+
+To use project wallets on a network started outside Studio, create
+`.studio/attached-networks.json` in your Acton project:
+
+```json
+[
+  {
+    "id": "attached-market",
+    "name": "Local market",
+    "globalId": -3,
+    "apiV2": "http://127.0.0.1:18112/api/v2",
+    "apiV3": "http://127.0.0.1:18113/api/v3"
+  }
+]
+```
+
+Use the network's actual global ID and RPC endpoints. IDs must be unique and start with
+`attached-`. RPC URLs must use HTTP and a loopback IP, without credentials, query strings
+or fragments. Restart Studio after changing the file.
+
+Open the network's **Wallets** page and connect your dApp through TON Connect. Studio
+uses your configured project wallets and sends transactions to the attached network.
+It does not create a genesis, fund wallets or control the network's processes. Start,
+stop and restart the network with its own tools.
+
 ### Real networks
 
 Open <kbd>Real networks</kbd> → <kbd>Testnet</kbd> or <kbd>Mainnet</kbd> to inspect accounts, transactions, tokens, and NFTs, run get-methods, emulate messages, and interact through wallets.

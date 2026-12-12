@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Studio
+
+- Attach existing local TON networks through project connection profiles and use project wallets without transferring network lifecycle ownership to Studio.
+
 ### Build Artifacts
 
 - `cargo xtask sync-artifacts` downloads artifacts from `ton-blockchain/acton`, regardless of the local Git remote.
