@@ -2,8 +2,8 @@ name: Update ABI Catalog
 
 on:
   schedule:
-    # 00:00 Europe/Moscow (21:00 UTC)
-    - cron: "0 21 * * *"
+    # 08:00 Europe/Moscow every Monday (05:00 UTC)
+    - cron: "0 5 * * 1"
   workflow_dispatch:
 
 concurrency:
