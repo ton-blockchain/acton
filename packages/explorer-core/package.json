@@ -99,7 +99,7 @@
     "punycode": "2.3.1",
     "react": "^19.2.8",
     "react-icons": "^5.5.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "ton-source-map": "^0.2.2",
     "uqr": "0.1.3",
     "valibot": "^1.5.0"
