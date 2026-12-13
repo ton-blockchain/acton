@@ -22,8 +22,7 @@ type ContractStateName = 'active' | 'uninitialized' | 'frozen';
 const UINT64_MAX = (1n << 64n) - 1n;
 
 export type ExtensionExternalAction =
-  | 'collectPaymentFromWallet'
-  | 'withdrawExtensionBalance';
+  'collectPaymentFromWallet' | 'withdrawExtensionBalance';
 
 export const EXTENSION_EXTERNAL_ACTION_LABELS: Record<
   ExtensionExternalAction,
