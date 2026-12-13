@@ -39,3 +39,5 @@ The simulator exposes TON Center v2/v3, Streaming, Emulate, and optional LiteAPI
 Message simulation in <kbd>Transaction emulator</kbd> previews execution without committing it. Sending a message to the simulator network changes its local blockchain.
 
 The simulator does not model validator elections, consensus, or shard splitting or merging. Use a [localnet](/docs/environments/localnet/overview) for tests that depend on validator or indexer infrastructure.
+
+It can, however, reproduce the observable cost of cross-shard routing. With `--shard-prefix-bits`, accounts whose `account_id` differ in the leading bits are treated as living in different shards, and internal messages between them wait `--cross-shard-delay` blocks instead of executing in the sender's block. This is off by default; see [`acton simulator`](/docs/commands/simulator).

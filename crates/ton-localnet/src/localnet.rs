@@ -1,7 +1,7 @@
 use crate::LocalnetError;
 use crate::executor::TvmEmulatorAdapter;
 use crate::jetton_faucet;
-use crate::node::{Node, NodeClockInfo, StateSource};
+use crate::node::{CrossShardDelay, Node, NodeClockInfo, StateSource};
 use crate::remote::{
     RemoteProvider, fetch_remote_block_header_v2, fetch_remote_block_transactions_ext_v2,
     fetch_remote_block_transactions_v2, fetch_remote_block_v2, fetch_remote_blocks_v3,
@@ -756,6 +756,7 @@ impl Localnet {
         block_time: Duration,
         auto_mining: bool,
         mining_mode: LocalnetMiningMode,
+        cross_shard_delay: Option<CrossShardDelay>,
     ) -> anyhow::Result<Self> {
         let (tx, rx) = mpsc::channel(100);
         let (events_tx, _) = broadcast::channel(1024);
@@ -777,6 +778,7 @@ impl Localnet {
                     block_time,
                     auto_mining,
                     mining_mode,
+                    cross_shard_delay,
                 );
             })
             .context("Failed to start simulator node thread")?;
@@ -1892,6 +1894,7 @@ fn run_node_loop(
     block_time: Duration,
     auto_mining: bool,
     mut mining_mode: LocalnetMiningMode,
+    cross_shard_delay: Option<CrossShardDelay>,
 ) {
     // The non-Send executor must be created and used on this worker thread.
     // Both state loading and runtime creation must succeed before acknowledging startup.
@@ -1916,6 +1919,7 @@ fn run_node_loop(
             return;
         }
     };
+    node.cross_shard_delay = cross_shard_delay;
 
     if ready_tx.send(Ok(())).is_err() {
         return;

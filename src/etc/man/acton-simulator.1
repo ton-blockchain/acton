@@ -86,6 +86,24 @@ Produce blocks even when no messages are pending, including during manual mining
 the project default is \fB[localnet].mine\-empty\-blocks\fR\&.
 .RE
 .sp
+\fB\-\-shard\-prefix\-bits\fR \fIbits\fR
+.RS 4
+Number of leading \fBaccount_id\fR bits that identify a virtual shard. Accounts whose
+\fBaccount_id\fR differ within those bits are treated as living in different shards, and
+internal messages between them are held back by \fB\-\-cross\-shard\-delay\fR\&.
+.sp
+Requires \fB\-\-cross\-shard\-delay\fR\&.
+.RE
+.sp
+\fB\-\-cross\-shard\-delay\fR \fIblocks\fR
+.RS 4
+Blocks an internal message waits before it can be executed when its sender and
+destination sit in different virtual shards.
+.sp
+Requires \fB\-\-shard\-prefix\-bits\fR\&. Cross\-shard latency is off when neither option is
+given, which is the default.
+.RE
+.sp
 \fB\-\-snapshots\-dir\fR \fIpath\fR
 .RS 4
 Directory for persistent JSON snapshots. Defaults to a \fB\&.snapshots\fR directory
@@ -380,6 +398,13 @@ messages are queued
 \h'-04'\(bu\h'+03'\fB\-\-no\-mining\fR or \fB[localnet].no\-mining = true\fR disables automatic block
 production; use \fBacton simulator mine [N]\fR or \fBPOST /acton_mine\fR to create
 blocks manually
+.RE
+.sp
+.RS 4
+\h'-04'\(bu\h'+03'\fB\-\-shard\-prefix\-bits\fR adds virtual cross\-shard latency: internal messages whose
+sender and destination differ in the leading \fBaccount_id\fR bits wait
+\fB\-\-cross\-shard\-delay\fR blocks instead of running in the sender\[cq]s block. Disabled by
+default
 .RE
 .sp
 .RS 4
