@@ -1908,6 +1908,11 @@
     "symbol": "BSYx"
   },
   {
+    "address": "0:7cfd03e6446592660f8c2704c8a3fdc65742e6241e4e9c560fb89fc83b54fb4c",
+    "name": "BeOne Medicines xStock",
+    "symbol": "BEONEx"
+  },
+  {
     "address": "0:7f2bd4cc4bd8e563515351f5b786904279da98b0c77e81c8db5a89307b7e6d09",
     "name": "BER THE BEAR",
     "symbol": "BER"
@@ -3114,6 +3119,12 @@
     "symbol": "CMERPx"
   },
   {
+    "address": "0:764fe0b8f8c922d6c33b97d8b9f6200d041d730035d0f58dc6500215e2d2622f",
+    "image": "https://proxy.toncenter.com/AVQPRW7QLBTDcMv4QaKKVhUGJxBlBY3rRnz_2_96cfo/pr:small/bG9jYWw6Ly8vZTkvMGEvZTkwYTk5MGUxNzViNDRmN2E4MWI2YmYxNjQ1ODUxNzczYWYxNGExM2M0MTFmOTEwZDE3ODZkZjk3YmRmZDVkOQ",
+    "name": "China Mobile xStock",
+    "symbol": "CMOBIx"
+  },
+  {
     "address": "0:394cc98be0aefb66112326fec4de0c8779b49a5da3be87ef85f6f1da9b97d8a4",
     "image": "https://proxy.toncenter.com/Yn7KhWwrxukxR346D5_YZnwpop8gTxGwC13MnDdxW3E/pr:small/bG9jYWw6Ly8vMmYvYWYvMmZhZmYwMjIzOGEwNGM0ZDJlMTc3N2VkMjE1YzczNGVjMDhhNmVhMzRiNDE1YTMxNjg4ZGIyYWUyMTVkODA3MQ",
     "name": "China Overseas Land & Investment xStock",
@@ -3416,6 +3427,11 @@
     "address": "0:b44ba9b098b97234f37ccf589ea2df616c31b7f82be44af504172ab5edd8f3b2",
     "name": "CNH Industrial xStock",
     "symbol": "CNHx"
+  },
+  {
+    "address": "0:c098c5657f80c39decdc601a04f79e4adda4013c586387a63eb56f4a3271c6ed",
+    "name": "CNOOC xStock",
+    "symbol": "CNOOCx"
   },
   {
     "address": "0:227f7b42fdf93d25ef2695a6ada855ef25a271c52f474f3ba15decdc3d37edbf",
@@ -7117,9 +7133,20 @@
     "symbol": "BATYA"
   },
   {
+    "address": "0:8b1363983046d39b43f03b70ee40ae5b125d29920424349cb0722836bd7ffc76",
+    "name": "HANMI Semiconductor xStock",
+    "symbol": "HANMSx"
+  },
+  {
     "address": "0:81d517767efad5b75bcb741a61b2e5652e9cd1aa73944073fbab34774dfe5a4c",
     "name": "Hannover Rueck xStock",
     "symbol": "HNR1x"
+  },
+  {
+    "address": "0:a4375930e0e6ed67eecc9cc89dd260f9bd1be3396c41b908ca7a1c9b66a1805f",
+    "image": "https://proxy.toncenter.com/ED-gR97pUDM9J3GluTIOcO8X1vCjjw-Qp7U9CP6-bjk/pr:small/bG9jYWw6Ly8vNTEvYjYvNTFiNjRjMzMwM2U5NDE1ZTZhOGQyMzliZjM0YzdjYzNkMzVlZGNlYzc5MTY0ZjBmNjEwYjNhY2IyNDFkZmEwZQ",
+    "name": "Hanwha Systems xStock",
+    "symbol": "HANWHAx"
   },
   {
     "address": "0:9ed70fe73b45bf01bb18369db2888578b2b2c663eff06ebf45573c1b2d2964c2",
@@ -7204,6 +7231,12 @@
     "image": "https://proxy.toncenter.com/GwgHL8KmuNqUAQXQKID5Q8GBCeld3NnUSkoQ5yAi1u8/pr:small/bG9jYWw6Ly8vYzcvOWQvYzc5ZGQzOGU5YmQxMjgyMWRiMTY3Y2VkYTVhMDM0NGZhNjhmOTczNjU5ZDkwNzYzZWE3YWIyYjIyOWE1N2JjYg",
     "name": "HCA Healthcare xStock",
     "symbol": "HCAx"
+  },
+  {
+    "address": "0:86b99fbdbd0315893b2ae38112d136c04c62358ba70267c2a89eb2e21a2048dd",
+    "image": "https://proxy.toncenter.com/pfGY_K_ZzsTcOg05Kyes2EfhrPjJ7TfkE_LjtzT-lZ0/pr:small/bG9jYWw6Ly8vOGMvMTgvOGMxODA1MTU4ZjgxYTY3YzkwYTExZTQ0NDNmZDRkZjc2MGY3M2YwMGE1Njk0NTUzNTRiZTYzOTExYmI2YTA5Zg",
+    "name": "HD Korea Shipbuilding & Offshore Engineering xStock",
+    "symbol": "HDKSOx"
   },
   {
     "address": "0:8dd9d92f6a8b158e96bd5e8cf3374c26d4c05c23619337bd425af47322c487ec",
@@ -7626,6 +7659,12 @@
     "address": "0:b0aef912e792a2325e1829298cab54d4ed25c40f8f649a2d8053890d69440f59",
     "name": "Hyperliquid Strategies xStock",
     "symbol": "PURRx"
+  },
+  {
+    "address": "0:0216e57a1b616d4c14519e76f1ad6c327bffdec3623b32d2762a1976851fec48",
+    "image": "https://proxy.toncenter.com/yj8qWbecD_nqRQ8nyNUAVwdZYNJKySDZhVWd8CZWsT4/pr:small/bG9jYWw6Ly8vZTQvZmMvZTRmYzNiZDE2NDMzZDUzMzg4ZjJiYTJlZDRmMTQ5MzAyYWQ2YzdhOGIwY2I2MTZjODdmNjgwYWU2N2QwNGEyZg",
+    "name": "Hyundai Motor xStock",
+    "symbol": "HYUNDx"
   },
   {
     "address": "0:2ec85a94481abebb67988897cd093a66a3e0d5ce3b196b85656eb2a5dc8efeb0",
@@ -8452,6 +8491,12 @@
     "symbol": "KAIF"
   },
   {
+    "address": "0:a570ced859d709a7ac75626977d81408314263d3fdee4d18d5aa770c51510483",
+    "image": "https://proxy.toncenter.com/m2JcZZO-PlDqygXPNMBVBrUzTWnA-re-1zMknLvbDcs/pr:small/bG9jYWw6Ly8vYzUvMmYvYzUyZjcyNjE2ZGY3Mzk1Yzk4ZTYyYWY4ZDU1NDM0NGVkNDIzYjU0OGFiMzM1M2IzYzYyNTkzZDBlMWZjMDBlNw",
+    "name": "Kakao xStock",
+    "symbol": "KAKAOx"
+  },
+  {
     "address": "0:eacfb2d3c208f4d7a9224e24a8a0cfdfb7c92f78bd8fe298f87e4266b1457f6a",
     "image": "https://proxy.toncenter.com/QUHqDEtXkzcatz-K3yEkJNaMyCp4AP3l5S2P5Hur_xE/pr:small/bG9jYWw6Ly8vMTUvNDEvMTU0MTI4NTliODYzYTlmNTJkNjYwZGViODRjNWNmNjk4M2JjYWE4MGE4YWViNDJjNGY5ODU5ZDU1M2Q5NDIyYQ",
     "name": "KAKAXA",
@@ -8595,6 +8640,11 @@
     "address": "0:93b3a788f7f498a19d813d8d2e9e458dcbbb2518631afb029df92a0a64e3679f",
     "name": "KING OF REFERRAL COIN",
     "symbol": "KORC"
+  },
+  {
+    "address": "0:27f5a42780e5162ca60841f8550e2c2e6ed5398fa59981348917a66f8e0f752f",
+    "name": "Kingboard Laminates xStock",
+    "symbol": "KBLAMx"
   },
   {
     "address": "0:d11854d1066b552ccb47730d5729e0257d080e34b2c0bb0851846cef4f413c3e",
@@ -8995,6 +9045,28 @@
     "image": "https://proxy.toncenter.com/d6KoHBvAC2UhVwgGX-DJfN9G8K24CdAzVtnk1ji7euc/pr:small/bG9jYWw6Ly8vZDkvNTcvZDk1N2Y2YzczMjRmMGZjNGI0NjFkODk1NTQ4MjY2ODNlOTYxZTBjNmZlNTBjODQwNWU3M2I5ZjgxYWViYjBlMw",
     "name": "LEVY",
     "symbol": "LEVY"
+  },
+  {
+    "address": "0:b6a60dc61e7287b07e26e24f10eee95160d47ba122539461b646d66753755563",
+    "image": "https://proxy.toncenter.com/k4aKzGn1DjMERnGSILTmi-3BXO0dy6IDOyfscyt_CUY/pr:small/bG9jYWw6Ly8vMDkvNWQvMDk1ZDY3NTIzZDg1OGIxOGZkYWMyNjRjNDQwMTEyOWRkZWJjOGMzYzYzOWYxOGEzYTc0OTMwMWQzODdmZGRmYQ",
+    "name": "LG Chem xStock",
+    "symbol": "LGCHEx"
+  },
+  {
+    "address": "0:6e109acd17195a7693d9cd5a67aaf504736ed168cd9b2e9af6513032404815fd",
+    "image": "https://proxy.toncenter.com/k4aKzGn1DjMERnGSILTmi-3BXO0dy6IDOyfscyt_CUY/pr:small/bG9jYWw6Ly8vMDkvNWQvMDk1ZDY3NTIzZDg1OGIxOGZkYWMyNjRjNDQwMTEyOWRkZWJjOGMzYzYzOWYxOGEzYTc0OTMwMWQzODdmZGRmYQ",
+    "name": "LG Electronics xStock",
+    "symbol": "LGELCx"
+  },
+  {
+    "address": "0:e0526eaf1d0256131a726d00048bc29767da4a0b9923ceed86e5c82f45259226",
+    "name": "LG Energy Solution xStock",
+    "symbol": "LGESLx"
+  },
+  {
+    "address": "0:99507e2edf8c4573e7935be77b15e21ff61bd2aabe371143a5af4179e89dbbc3",
+    "name": "Li Auto xStock",
+    "symbol": "LIAUTOx"
   },
   {
     "address": "0:03fdc24e01d66c6236de4958151218f90cff56cb0d5f3023e19d52d88ad867d3",
@@ -10988,6 +11060,11 @@
     "symbol": "NOTY"
   },
   {
+    "address": "0:d54cb9560b435c6312886b1e628812b1afeb669bcad329489f3ff325af26d151",
+    "name": "NAVER xStock",
+    "symbol": "NAVERx"
+  },
+  {
     "address": "0:93e212d82784314f53abcf85f5ffe3465a6e76bb470bd3d799c11bdd77ad9234",
     "image": "https://proxy.toncenter.com/tqPapXobY_4hIfN_u9_hvrpriGxrOn6crv-a_eJKuQw/pr:small/bG9jYWw6Ly8vMTgvNjcvMTg2N2JmMGZkM2Q5ZWQ2ODE1ZTg4NjMxZjliMWQ1M2I1NmJjYjA1NDdkMzhmNDQzNDgxMWZlMDIwODdhZWMyOA",
     "name": "Nebius xStock",
@@ -12236,6 +12313,11 @@
     "address": "0:49389d9e2ff094153ff4afd99ea2a8ca53046db42ffe354272bd6431b335567b",
     "name": "Petcoin",
     "symbol": "PET"
+  },
+  {
+    "address": "0:f9f2b186ee53245b978b25d5fb850428ef0a8d738a6d80c4a988089be93c4a04",
+    "name": "PetroChina xStock",
+    "symbol": "PETRCHx"
   },
   {
     "address": "0:3ebb001ff040ff689197d8126f7b8fc46aab87805890c942a8a508ee70bc98fc",
@@ -14183,6 +14265,17 @@
     "symbol": "IOTx"
   },
   {
+    "address": "0:ef5990052f112c69c39afcdf713fed60f7c2f0b53c413ebfbc1df26a53aa6d5c",
+    "name": "Samsung Electro-Mechanics xStock",
+    "symbol": "SMEMCx"
+  },
+  {
+    "address": "0:f11a109abe0d7bcf66606fde29d01ad9bf66126280abd034fa06a24b102304b7",
+    "image": "https://proxy.toncenter.com/XNExsFSJO1JjTrffEw7hPwzW_WMXRUcn2jf1gzjUjjc/pr:small/bG9jYWw6Ly8vM2IvODIvM2I4MjdiNzc4NDc4MjdlYTQ2N2U5OGQ2YjlhMWFhMGE4OWEyMmI3MGVjMGM1NGU2YzEyMjdhN2ViYmJjMWRmMw",
+    "name": "Samsung Electronics xStock",
+    "symbol": "SMSNGx"
+  },
+  {
     "address": "0:ecf91dbb29bbaf16bfab58beb93b25b31b32569128514d237340e7c5dde8617a",
     "name": "Samurai Ket",
     "symbol": "SKET"
@@ -14706,6 +14799,11 @@
     "image": "https://proxy.toncenter.com/yeJxwp4IGSif2MiqWCLXHIXLovYGPMTQ8f0l4ByKv7o/pr:small/bG9jYWw6Ly8vYWQvZjcvYWRmNzRlOTE3Zjg5NWRmZjU5MDE4YzIxYzI2MjM4M2JlMDExNTkyNWJhMDY1NjgyNWVjYTI1MTQxZTBhYTMxZA",
     "name": "SK hynix xStock",
     "symbol": "SKHYx"
+  },
+  {
+    "address": "0:7709c2cfdfc456b0b105f975b3181b0505056cf7257355062df3b61efad2c0a9",
+    "name": "SK xStock",
+    "symbol": "SKINCx"
   },
   {
     "address": "0:504c5fc01443793ccf2b620deb70d6c01fceb335b2172a1663330de3abcca3f9",
@@ -18790,6 +18888,12 @@
     "image": "https://proxy.toncenter.com/gQLJj3-dkfJd0KRS9rOnncT7Ok_kaFKCmba-PDDuOhA/pr:small/bG9jYWw6Ly8vMzQvMGEvMzQwYTIyZjEzZTc5NzVkMmVhZWUzZjc3NjJmYmZkNDlhMzM0OTIxYzNhNWIyOWM4M2QyZjE0OWIzMDQ4NDkzMw",
     "name": "Wuffi",
     "symbol": "WUF"
+  },
+  {
+    "address": "0:f19c9302f6faa2ea235fce991393ddc597fb80f6771f9ff69cb51f490085c3fd",
+    "image": "https://proxy.toncenter.com/Wsew_mDzA4Re9iVrcDNIOgUtckXPmuxFwIqMTzrC-ns/pr:small/bG9jYWw6Ly8vZjgvMjUvZjgyNTNjOGQ2NmQ2ZWY4NmFjMjlhZjY2Zjk2YjJhODM4MjZhYTRmNjNlY2UwM2I1MThhNmU2OTczOTBiZGRhNA",
+    "name": "WuXi AppTec xStock",
+    "symbol": "WXAPTx"
   },
   {
     "address": "0:91fb1173e11caefc12dcabd36c492c299f7ab2e49dd19c1b907b1144b7b5f43a",
