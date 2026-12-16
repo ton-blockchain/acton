@@ -1233,6 +1233,22 @@ pub enum SimulatorCommand {
         mine_empty_blocks: bool,
         #[arg(
             long,
+            value_name = "BITS",
+            requires = "cross_shard_delay",
+            value_parser = clap::value_parser!(u8).range(1..),
+            help = "Leading account_id bits that identify a virtual shard"
+        )]
+        shard_prefix_bits: Option<u8>,
+        #[arg(
+            long,
+            value_name = "BLOCKS",
+            requires = "shard_prefix_bits",
+            value_parser = clap::value_parser!(u32).range(1..),
+            help = "Blocks a cross-shard message waits before delivery"
+        )]
+        cross_shard_delay: Option<u32>,
+        #[arg(
+            long,
             value_name = "PATH",
             help = "Snapshot directory (defaults to a directory next to the database, or .acton/simulator/<port>/snapshots)"
         )]
@@ -2622,6 +2638,8 @@ fn main() {
                 block_time_ms,
                 no_mining,
                 mine_empty_blocks,
+                shard_prefix_bits,
+                cross_shard_delay,
                 snapshots_dir,
                 require_auth,
                 liteapi,
@@ -2639,6 +2657,15 @@ fn main() {
                     no_mining,
                     mine_empty_blocks,
                 );
+                let cross_shard_delay =
+                    shard_prefix_bits
+                        .zip(cross_shard_delay)
+                        .map(
+                            |(prefix_bits, delay_blocks)| ton_localnet::CrossShardDelay {
+                                prefix_bits,
+                                delay_blocks,
+                            },
+                        );
                 let rt = tokio::runtime::Builder::new_multi_thread()
                     .enable_all()
                     .build()
@@ -2655,6 +2682,7 @@ fn main() {
                         resolved_localnet.block_time_ms,
                         resolved_localnet.no_mining,
                         resolved_localnet.mine_empty_blocks,
+                        cross_shard_delay,
                         snapshots_dir,
                         require_auth,
                         liteapi,

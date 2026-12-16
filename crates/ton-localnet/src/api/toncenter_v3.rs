@@ -1393,15 +1393,17 @@ fn map_trace(
     emulated: bool,
 ) -> response::Trace {
     let transaction_count = transactions.len();
+    let pending_messages = tn.total_pending_messages();
     response::Trace {
         trace_id: tn.transaction.meta.tx_hash.to_base64(),
         external_hash: tn.external_hash.as_ref().map(Hash256::to_base64),
         mc_seqno_start: tn.transaction.meta.block_seqno.to_string(),
-        mc_seqno_end: tn.transaction.meta.block_seqno.to_string(),
+        mc_seqno_end: tn.max_block_seqno().to_string(),
         start_lt: tn.transaction.meta.lt.to_string(),
         start_utime: tn.transaction.meta.now,
         end_lt: Some(tn.max_lt().to_string()),
         end_utime: Some(tn.max_utime()),
+        // Marks truncated traces only; in-flight messages are reported in `trace_info`.
         is_incomplete: false,
         trace: Some(map_trace_node(tn, emulated)),
         transactions,
@@ -1410,8 +1412,13 @@ fn map_trace(
         trace_info: response::TraceInfo {
             transactions: transaction_count,
             messages: transaction_count.saturating_sub(1) + tn.children.len(),
-            pending_messages: 0,
-            trace_state: "complete".to_owned(),
+            pending_messages,
+            trace_state: if pending_messages == 0 {
+                "complete"
+            } else {
+                "pending"
+            }
+            .to_owned(),
             classification_state: "classified".to_owned(),
         },
         warning: None,
