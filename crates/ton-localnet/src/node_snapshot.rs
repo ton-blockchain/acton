@@ -531,6 +531,7 @@ impl Node {
             .pool_external
             .iter()
             .chain(snapshot.pool_internal.iter())
+            .chain(snapshot.delayed_cross_shard.iter().map(|(_, hash)| hash))
         {
             let meta = messages
                 .get(hash)

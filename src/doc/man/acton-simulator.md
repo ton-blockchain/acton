@@ -98,6 +98,9 @@ Requires `--cross-shard-delay`.
 Blocks an internal message waits before it can be executed when its sender and
 destination sit in different virtual shards.
 
+Messages still waiting are saved in snapshots but not in the `--db-path` database,
+so restarting the simulator drops them.
+
 Requires `--shard-prefix-bits`. Cross-shard latency is off when neither option is
 given, which is the default.
 {{/option}}

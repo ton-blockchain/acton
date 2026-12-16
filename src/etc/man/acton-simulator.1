@@ -100,6 +100,9 @@ Requires \fB\-\-cross\-shard\-delay\fR\&.
 Blocks an internal message waits before it can be executed when its sender and
 destination sit in different virtual shards.
 .sp
+Messages still waiting are saved in snapshots but not in the \fB\-\-db\-path\fR database,
+so restarting the simulator drops them.
+.sp
 Requires \fB\-\-shard\-prefix\-bits\fR\&. Cross\-shard latency is off when neither option is
 given, which is the default.
 .RE
