@@ -107,6 +107,8 @@ pub(super) fn config(pow_enabled: bool) -> Config {
             amount: 1_000_000,
             message: "Testnet faucet".to_string(),
             read_only: false,
+            web_enabled: true,
+            cli_enabled: true,
         },
         pow: PowConfig {
             enabled: pow_enabled,
