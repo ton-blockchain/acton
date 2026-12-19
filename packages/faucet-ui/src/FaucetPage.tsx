@@ -318,7 +318,7 @@ export const FaucetPage: FC<FaucetPageProps> = props => {
     cancelActiveRun()
   }
 
-  const handleConnectGitHub = () => {
+  const handleConnectGitHub = async () => {
     if (running || authBusy) return
 
     clearFaucetSession()
@@ -334,7 +334,7 @@ export const FaucetPage: FC<FaucetPageProps> = props => {
       searchParams.get("network") ?? (isTestnetSelected ? "testnet" : "mainnet"),
     )
     setAuthBusy(true)
-    globalThis.location.assign(githubAuthorizationUrl(props.faucetBaseUrl))
+    globalThis.location.assign(await githubAuthorizationUrl(props.faucetBaseUrl))
   }
 
   const handleDisconnectGitHub = async () => {
@@ -585,7 +585,7 @@ export const FaucetPage: FC<FaucetPageProps> = props => {
             requestWindowMs={requestWindowMs}
             busy={authBusy}
             disabled={running}
-            onConnect={handleConnectGitHub}
+            onConnect={() => void handleConnectGitHub()}
             onDisconnect={() => void handleDisconnectGitHub()}
           />
         )}

@@ -23,6 +23,7 @@
     "@acton/ui": "workspace:*",
     "@ton/core": "0.63.1",
     "buffer": "^6.0.3",
+    "idb": "8.0.3",
     "lucide-react": "^0.474.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
