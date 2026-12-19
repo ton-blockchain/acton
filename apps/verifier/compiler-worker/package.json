@@ -24,7 +24,7 @@
     "func-0.4.5": "npm:@ton-community/func-js-bin@0.4.5",
     "func-0.4.6": "npm:@ton-community/func-js-bin@0.4.6",
     "func-0.4.6-wasmfix.0": "npm:@ton-community/func-js-bin@0.4.6-wasmfix.0",
-    "semver": "7.7.2",
+    "semver": "7.8.6",
     "tolk-0.6.0": "npm:@ton/tolk-js@0.6.0",
     "tolk-0.7.0": "npm:@ton/tolk-js@0.7.0",
     "tolk-0.8.0": "npm:@ton/tolk-js@0.8.0",
