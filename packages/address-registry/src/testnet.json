@@ -33,7 +33,7 @@
   },
   {
     "address": "0:2ecf5e47d591eb67fa6c56b02b6bb1de6a530855e16ad3082eaa59859e8d5fdc",
-    "name": "Telegram Team"
+    "name": "Telegram Development"
   },
   {
     "address": "0:310569f85cd583d93c98c59de87d28c6965f5412eb43a4d4e80313226f8bd4c7",
@@ -57,7 +57,7 @@
   },
   {
     "address": "0:53191a57801de242aef8a4735c9cacc553f4b88f85869ee6ce89860b53924538",
-    "name": "Marketapp Deployer"
+    "name": "Marketapp Listing"
   },
   {
     "address": "0:5f0564fb5f604783db57031ce1cf668a88d4d4d6da6de4db222b4b920d6fd800",
@@ -92,6 +92,10 @@
     "name": "StonFi Router"
   },
   {
+    "address": "0:9c25fd8a1651fdc48c77773b72b71c51164dca419284601afe7f49c520ed61dd",
+    "name": "Omniston Fee Vault 4"
+  },
+  {
     "address": "0:9da971af38d2f03abdf308d5f91636a97e5a2b07a66c39d71d7cbae3b032eddc",
     "name": "Anatoly Makosov"
   },
@@ -112,6 +116,10 @@
     "name": "MyTonWallet Swap Fees 2"
   },
   {
+    "address": "0:c03f27bb1c03c0025e165e9cf98ce09d85fd87f61f50924cd143ee8ae6eb22b9",
+    "name": "StonFi DEX 35"
+  },
+  {
     "address": "0:c21fabd3d0cbd5a746c160d8e838da6481be7534c3cd3895c54161b9e17a0802",
     "name": "CAT Services"
   },
@@ -129,7 +137,7 @@
   },
   {
     "address": "0:ed1691307050047117b998b561d8de82d31fbf84910ced6eb5fc92e7485ef8a7",
-    "name": "TON Believers Fund"
+    "name": "The Locker"
   },
   {
     "address": "0:ff3b559e33e89c318f092281b383248443c8afbe84a9812a20954b1ab9ae980c",

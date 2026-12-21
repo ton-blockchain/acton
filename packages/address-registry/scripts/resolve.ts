@@ -1,5 +1,18 @@
-import type {AddressConflict} from "./merge.ts"
+import type {AddressCandidate, AddressConflict} from "./merge.ts"
 import type {AddressSourceId, SourceAddress} from "./sources/shared.ts"
+
+const SOURCE_PRIORITY: readonly AddressSourceId[] = ["acton", "address-book", "ton-assets"]
+
+const preferredCandidate = ({candidates}: AddressConflict): AddressCandidate | undefined => {
+  for (const source of SOURCE_PRIORITY) {
+    const matches = candidates.filter(candidate => candidate.source === source)
+    if (matches.length > 0) {
+      // Multiple names from the preferred source require an explicit choice.
+      return matches.length === 1 ? matches[0] : undefined
+    }
+  }
+  return undefined
+}
 
 export interface ConflictResolution {
   readonly address: string
@@ -57,7 +70,7 @@ export const resolveConflicts = (
   const unresolved: AddressConflict[] = []
 
   for (const conflict of conflicts) {
-    const resolution = resolutionsByAddress.get(conflict.address)
+    const resolution = resolutionsByAddress.get(conflict.address) ?? preferredCandidate(conflict)
     if (resolution) {
       addresses.push({address: conflict.address, name: resolution.name})
     } else {

@@ -89,7 +89,7 @@
   },
   {
     "address": "-1:0ebd7ff9ca70e06e9e22a8922f5ae75211a9d6a34a8094e8e1587b606bdbb662",
-    "name": "BSC Bridge Governance"
+    "name": "BSC Toncoin Bridge Governance"
   },
   {
     "address": "-1:0fcff47cab40be2659ce57351d48605a218a7f49a2682f3061baae36b801c311",
@@ -292,6 +292,10 @@
     "name": "Log tests Contract"
   },
   {
+    "address": "-1:35147761e4bb41af1f71db4222b7b07f2fe82515f9f3396378d5b1c324b340e3",
+    "name": "DG Pool 1"
+  },
+  {
     "address": "-1:377f37e01826fdc98e050570c23e6dfa93625628106f31ecce79eddaad678584",
     "name": "Stakee Validator 13"
   },
@@ -333,7 +337,7 @@
   },
   {
     "address": "-1:3b9bbfd0ad5338b9700f0833380ee17d463e51c1ae671ee6f08901bde899b202",
-    "name": "ETH Bridge Governance"
+    "name": "ETH Toncoin Bridge Governance"
   },
   {
     "address": "-1:3bc0437839f6334c56c50db53bebea6a9b540eb09768802ac913300145f1b46d",
@@ -354,6 +358,10 @@
   {
     "address": "-1:3f1d49a84c0d9e4785820b4dc6819562dd7145d659b84507287678dc34d7b3f7",
     "name": "TON Strategy Pool 12"
+  },
+  {
+    "address": "-1:3fe9e48249e27209e2cceee0b16237a2aed438668f0e129d16e07258258e080b",
+    "name": "Fastnet Pool B 1"
   },
   {
     "address": "-1:4174139ce56a4ed69f9e25125f382479a7a6994280ae442fad260881604cf42a",
@@ -400,6 +408,10 @@
     "name": "Telegram Validator 2"
   },
   {
+    "address": "-1:482567e7d2a0eb8784bc08126c654cc03ebc50907dc2fc96a756b4168ce6792e",
+    "name": "Fastnet Pool A 1"
+  },
+  {
     "address": "-1:492cbaa51893ec79f7c9cf569c2cac0e91286daa1af79ef45354e81c5d077dfe",
     "name": "TON Strategy Validator 16"
   },
@@ -413,7 +425,7 @@
   },
   {
     "address": "-1:4d5c0210b35daddaa219fac459dba0fdefb1fae4e97a0d0797739fe050d694ca",
-    "name": "BSC Bridge"
+    "name": "BSC Toncoin Bridge"
   },
   {
     "address": "-1:4deced6e7364ba77f18fdb0420326025af7de496aad9454bb3de5c80fafc9bfe",
@@ -430,6 +442,14 @@
   {
     "address": "-1:4fa7923a72ddcdbd0b4c02232ccf56f99f6e61e6da46186f3d7fb5ea56b85dc3",
     "name": "Pavel Pool 2"
+  },
+  {
+    "address": "-1:5003d3b6cc19b32b8af83d1e7bef89fbbb766e453c8d012dfba867dcb8ae7f8c",
+    "name": "KoreaTON Pool 1"
+  },
+  {
+    "address": "-1:508627eefe8e96892dc9cc911a8a532e0ed943aa6cb9e5e0860c9e5c6124c60f",
+    "name": "Global Net AC Pool 1"
   },
   {
     "address": "-1:516c7f39243cb8b8880ce816f5af7395e5dfe1862799c397d6129bb3bbe262f6",
@@ -752,6 +772,10 @@
     "name": "Telegram Validator 10"
   },
   {
+    "address": "-1:9608d4bd6d2a71eb037d72eb0d6f268156919ab6399a51759c762565c70ef0cf",
+    "name": "KoreaTON Pool 2"
+  },
+  {
     "address": "-1:965c0e025f896ac9594de2a22d9504963c5232d3436f3b6040c9d802e024de21",
     "name": "Large Giver 3"
   },
@@ -838,6 +862,10 @@
   {
     "address": "-1:a8ce6c36aa8ba536b2a5a833098a6c18f9ae3523dcb443f0ac38717dadd8c411",
     "name": "Ethereum Bridge V2 Multisig"
+  },
+  {
+    "address": "-1:a97069032f8aa37f8e2f37c883f3ecab8ecfb05563a2e4b550b9d6c329bba41d",
+    "name": "Global Net AC Pool 2"
   },
   {
     "address": "-1:a9e0def090141c71edc0c1c9b4e9ad4457656c14f611ec6b517339583f41b60b",
@@ -1117,7 +1145,7 @@
   },
   {
     "address": "-1:dd24c4a1f2b88f8b7053513b5cc6c5a31bc44b2a72dcb4d8c0338af0f0d37ec5",
-    "name": "ETH Bridge"
+    "name": "ETH Toncoin Bridge"
   },
   {
     "address": "-1:dda1d87623c063a6fc4922b286e68c28e7f0b5459973919b570b71c62ee35913",
@@ -1174,6 +1202,10 @@
   {
     "address": "-1:e7183e24aca728a1abe6d2f1e3e14ed028eaf281d7daf27ca400a55b76425c6c",
     "name": "Telegram Pool 51"
+  },
+  {
+    "address": "-1:e71d1e4850a0817ffa879488c2b145aea3a6dbae1d7be1ffda25f37acc802704",
+    "name": "Fastnet Pool B 2"
   },
   {
     "address": "-1:e90ff26a5e346e60d138fb1272f93d16c1a71eec4aef01f48fab6fc65bd43642",
@@ -1288,6 +1320,10 @@
     "name": "Telegram Validator 39"
   },
   {
+    "address": "-1:fcce4666e24e1f8efdc869d76875f056070324fb44e02ee5864047da10c9b4c4",
+    "name": "DG Pool 2"
+  },
+  {
     "address": "-1:fd7f678bf2957af2613810c7a1697ae027cb9bf67cd6b0ae5f0767636d43fd1e",
     "name": "TON Strategy Validator 27"
   },
@@ -1298,6 +1334,10 @@
   {
     "address": "-1:fdd5515124b7d024d332cb84060d3ad9b465e7382a3b60da434f0a4997e3e9f0",
     "name": "pKTON Validator 3"
+  },
+  {
+    "address": "-1:ffdfcce6f8cfe44e7e8e808b390ca550cb6aa78c9205e74c59db4deb7a05ab23",
+    "name": "Fastnet Pool A 2"
   },
   {
     "address": "-1:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
@@ -1328,6 +1368,18 @@
     "name": "Telegram Wallet Relayer 1"
   },
   {
+    "address": "0:00a32bb40be68c6063d512831fb8081edbe99e25678ee4a2c92ab29624024029",
+    "name": "Omniston Fee Vault 2"
+  },
+  {
+    "address": "0:00b402b789e5626e1c61b50c5dbe2024426e92f16c0c2fb735396df96046b5fa",
+    "name": "BIT 1"
+  },
+  {
+    "address": "0:00e2df8f19abe058e0b1e56c9df79bcd85cc934010d11e5920ffbafb94555e96",
+    "name": "DeDust POK Vault"
+  },
+  {
     "address": "0:00ee6a13ad700d2ac02bfa34ef5e37e4d4dc4d4ec6230ecfabba9702c12b744d",
     "name": "BIT 2"
   },
@@ -1346,6 +1398,10 @@
   {
     "address": "0:0130c77346e9ed82df677d107ad6a775c11f9c18f6a05c0dd17906b355850dad",
     "name": "EXMO Deposit"
+  },
+  {
+    "address": "0:014fd182c8323ad026c2e1ceae4b7dc7143c1aa9de8c75d8b0208c3b0974e035",
+    "name": "StonFi DEX 3"
   },
   {
     "address": "0:0195b813c0d5d976ce1f9df7439d0f461bebd4ade6ce45a03885b46695e64fe4",
@@ -1380,12 +1436,20 @@
     "name": "TAC Jetton Proxy"
   },
   {
+    "address": "0:029f5ea6f4ead9fa6c35f3a33836522954ff136f7aba495f5a5fc3634a055f25",
+    "name": "StonFi DEX 4"
+  },
+  {
     "address": "0:02b858e1c22cce1a3ad9ed50e9495070321f308dc4b08924f1ddbdd81e2237df",
     "name": "MEXC 4"
   },
   {
     "address": "0:02bc67445cfa0673004ae9145d619af035834d50decebd34551488549304828a",
     "name": "ByBit 20"
+  },
+  {
+    "address": "0:031053133270be82ee6fd94d1963c0186868403a4f537040a0d533aab805b7af",
+    "name": "StonFi DEX 5"
   },
   {
     "address": "0:0338def34b84c6ee9134a04ab1601450be446340a37ae259de57cb37bdb590cd",
@@ -1436,6 +1500,14 @@
     "name": "TON Foundation"
   },
   {
+    "address": "0:06476e580e250d0abec5c365a711833483c581d57b908be37d56bdb0e338c312",
+    "name": "Bitget Withdrawal 11"
+  },
+  {
+    "address": "0:0657dbf0d75b4a5b640e09809712621dcae7ccde9e427dc807718f4d8a204b7d",
+    "name": "StonFi DEX 6"
+  },
+  {
     "address": "0:067cd8fc820d536631a856962e1b1ea91218c3f492c5a2ebdc67081eca82340d",
     "name": "Paribu 2"
   },
@@ -1445,7 +1517,7 @@
   },
   {
     "address": "0:07235bc6bb0edde161be0ad7c3ad6a843cdb6652e2a32851057899996aaa9f59",
-    "name": "BSC Bridge Collector"
+    "name": "BSC Toncoin Bridge Collector"
   },
   {
     "address": "0:073d452304402af59b517373add4b52812fbb7711776d8107eed18692eb5d51c",
@@ -1480,6 +1552,10 @@
     "name": "Rare Birds"
   },
   {
+    "address": "0:091b9a7264f58489088c54975fedb0d18112f383a411e7ba8a791b0eacc3be9d",
+    "name": "StonFi DEX 7"
+  },
+  {
     "address": "0:0949f6a3f2c062690ec6bb015f1fc9a82b1eebf03f3bc2ac8b1215a87e77dfc7",
     "name": "MEXC 6"
   },
@@ -1494,6 +1570,10 @@
   {
     "address": "0:09bfcc27f4052b5938684bba28844077fd9d91e2a539fda26f6fe0974985ad03",
     "name": "Indodax Withdrawal 3"
+  },
+  {
+    "address": "0:09c5b9b0870270f85a26165b75458ba475e4e5b620a65a5b2ead0b1031126165",
+    "name": "DeDust NOT Vault"
   },
   {
     "address": "0:0aa7f2af349460304f3936dfd2b8890e28b423a776d2292ca4b38402ad2b3160",
@@ -1552,8 +1632,16 @@
     "name": "HashKey Gas Funder"
   },
   {
+    "address": "0:0da59a50690b0bbdd76c6c980a73e686b7b6e78a1c0fc8bbea8835e9d1df57c3",
+    "name": "DeDust Major Vault"
+  },
+  {
     "address": "0:0dbd0ae165d9c5bb0dc32ac61e4307dfc674dd111f534d9fdbaf6793fe54eefe",
     "name": "Spend.tg Rewards"
+  },
+  {
+    "address": "0:0dc09ed193e47757057ed6eee7fb0677719f31bd8828113ed52d47abf23447da",
+    "name": "TonAPI Gas Proxy 18"
   },
   {
     "address": "0:0e08deca9601b34e9e988d6e9dfdf9bf89b24451ed15c05c8a367655ce52f825",
@@ -1648,12 +1736,20 @@
     "name": "Scared Cats"
   },
   {
+    "address": "0:13bcefc15df905a1c397865bded351197ec8b2163a15fb493d08b9a9830b7356",
+    "name": "StonFi DEX 8"
+  },
+  {
     "address": "0:13c75b319b581ff512edb2865c9d3ac20d199c31e594dd6436bee9590cd04b15",
     "name": "KuCoin 16"
   },
   {
     "address": "0:146eb30cc6bee555d3676492285826ad58d720aae3cd86eea3ef9cd9dccac64d",
     "name": "ByBit 62"
+  },
+  {
+    "address": "0:147cb558f69a4d95d99f76a6d600e839172eecbf4c06d1a2695f430274fa956f",
+    "name": "TonAPI Gas Proxy 21"
   },
   {
     "address": "0:147df416974f7fca15c34e9f28375dcfc7cca03e6d317323468473a238d57ec7",
@@ -1666,6 +1762,10 @@
   {
     "address": "0:14dc367ff89be34cc53b466bc28b1eab1cf373e10ab2023aed40da9b7473e5f6",
     "name": "Predict with Polymarket"
+  },
+  {
+    "address": "0:14de4b02647941779108b7b99be85596260ccde813351000055d744dd8aba04c",
+    "name": "CoinEx 2"
   },
   {
     "address": "0:150645746e25be5486eb3b2f5d98b44c6b324697c48d495d059f96fc9d3ec368",
@@ -1702,6 +1802,10 @@
   {
     "address": "0:178894267496cdff89d9b4fe0e0431854ea6a871f18157059d1b041aa8ddcd00",
     "name": "OKX 89"
+  },
+  {
+    "address": "0:1797a5c4c50a2b312ce9927ff6f12efd3b0b58ff311445118c2d2e64312b5d79",
+    "name": "Bitget Withdrawal 1"
   },
   {
     "address": "0:17aba11df0a6c34321713523b07e92487c2c8816c7e6c8c7a6ceafe5092129ad",
@@ -1860,8 +1964,16 @@
     "name": "TON Station Stars Cashout"
   },
   {
+    "address": "0:1f5806c73d03bbc96eb7eebf16067f1f2e8e270cfa16d57001aa9eaf7456f008",
+    "name": "Walt 13"
+  },
+  {
     "address": "0:1fabc058c96ccc632f7a64574e7c5db9aa8d67b2ce1e6959a5535e6dc80afd3c",
     "name": "Chorus One Root Deployer"
+  },
+  {
+    "address": "0:20111179b6facd9f400cd91aebbe4f8cbad18feb464bef46c93eeaaf093198fb",
+    "name": "StonFi DEX 9"
   },
   {
     "address": "0:20a5698ef27054ae67ce3a57481264642c4c15f8821f540949b29858b309ee2f",
@@ -1880,8 +1992,20 @@
     "name": "Bithumb 2"
   },
   {
+    "address": "0:21137b0bc47669b3267f1de70cbb0cef5c728b8d8c7890451e8613b2d8998270",
+    "name": "Old Ecosystem Reserve"
+  },
+  {
     "address": "0:2135d74c144db11e053966c20d7ed80e33e6cd9dbbf770ec22251d7752660237",
     "name": "Crypto.com 6"
+  },
+  {
+    "address": "0:213b6804c2082135a4a803da8e3b30cfed51aee9af2ad2100334b7f4711d3bcc",
+    "name": "Bitget Withdrawal 12"
+  },
+  {
+    "address": "0:222d5ebbec1807357114b832770b0f0ae563a22523bceb187c610ab62ed84912",
+    "name": "StonFi DEX 10"
   },
   {
     "address": "0:22743ce9eafe287bebca156bec57c310cd8fb855a79416718cdc89ab28825422",
@@ -1910,6 +2034,10 @@
   {
     "address": "0:23df7cbfb11a78629bb3f3375219fae161d4e05b5b8b863547b943413719ce03",
     "name": "Orbit Bridge WEMIX Governance"
+  },
+  {
+    "address": "0:23eef28b6da5a368d6c0b8028fd5ed47c26758676bc9db1b5653caaadc969f91",
+    "name": "Cwallet Deposit"
   },
   {
     "address": "0:23fa979918f1fe702db9100bf843e87c7015eccd39a4721e9b6bac170bc04ce3",
@@ -1954,6 +2082,10 @@
   {
     "address": "0:2544ea639b5935996df4afad6a471de5607b1991329755289a1c42213a59d803",
     "name": "Heroic Helmets"
+  },
+  {
+    "address": "0:26361fa7cb81ae8058afdca9adc29431537ea6cf03b6524302be1372cee07d1c",
+    "name": "Omniston Escrow Minter 3"
   },
   {
     "address": "0:26ab8ae763a3a7c3067d882b7b01cd5d37254cb8768f57b6a47c00028effc7b8",
@@ -2024,8 +2156,28 @@
     "name": "Gem Signets"
   },
   {
+    "address": "0:2ae6b1f8033693865134e098f0380b9580c00169b412d2c5be85abf5001753f1",
+    "name": "TonAPI Gas Proxy 30"
+  },
+  {
+    "address": "0:2aea715c8e8efa6561197c07a3ab9f3d9f498cd3fa75cdcf76ccec16424c9b6c",
+    "name": "Omniston DEX Bridge 2"
+  },
+  {
+    "address": "0:2b6f3cda567c385f0645486f3c665a451f56b2969d1be57d86eb77c6077a81d1",
+    "name": "BitTime Deposit"
+  },
+  {
     "address": "0:2b9663fe4615481b6c801466723d97ccde6d1871cc66a6fa118bab204735a700",
     "name": "Notcoin Voucher Swap 2"
+  },
+  {
+    "address": "0:2c54797319837b4c6d014fc991c1a8d4294dfd4d6cec4937e370f1f27db0423f",
+    "name": "BitForex"
+  },
+  {
+    "address": "0:2c6b9a7f516c540da53d9fd6e8dc202fdb144dacd16369d866ef425001eb1d56",
+    "name": "StonFi DEX 11"
   },
   {
     "address": "0:2c711f3e9fbe7d9e0c5550e98f0cecee7bb09f06dff122bf9b8bb91ec7fc9de4",
@@ -2053,7 +2205,7 @@
   },
   {
     "address": "0:2ecf5e47d591eb67fa6c56b02b6bb1de6a530855e16ad3082eaa59859e8d5fdc",
-    "name": "Telegram Team"
+    "name": "Telegram Development"
   },
   {
     "address": "0:2ef40b4072dfab14e32e99b521df32da13d1503279985918b40befbb5083837b",
@@ -2132,12 +2284,28 @@
     "name": "Fragment USDT"
   },
   {
+    "address": "0:320fb3bc0af55d47c00425cafde9f1c8d627c5ab6d52f1032dd5cce2e487c93f",
+    "name": "StonFi DEX 12"
+  },
+  {
     "address": "0:322e2980997a0bbe0b18e380c48518cc1b5c2d5a877acd93bb6da3a920046d91",
     "name": "xRocket Gas Funder 3"
   },
   {
+    "address": "0:3263694143a46c55ef3c08a4e6787dc1596b14096bbbba040d69fe64c0b0d802",
+    "name": "StonFi DEX 13"
+  },
+  {
     "address": "0:3349ddd903d5ff139df8f3f471855a86858de47cde9f992d108be5c58216e926",
-    "name": "Omniston Escrow Minter"
+    "name": "xStocks Escrow"
+  },
+  {
+    "address": "0:336502faf83ef5b532d315ba71450b661c90e83fce64d8bc1fd2bf642f3555d9",
+    "name": "Bitget Withdrawal 2"
+  },
+  {
+    "address": "0:33d43d195221bff570b28eb275fb14f1f829e69d0dc9dcb30a43bb194ebf9794",
+    "name": "StonFi DEX 14"
   },
   {
     "address": "0:33dbafd8737b09b74d09561b5559d154d1a00da45439cb5df705e2152a97406b",
@@ -2337,7 +2505,7 @@
   },
   {
     "address": "0:3d2cb74e041df056045d3ba4bef650f938c553db86d1dab1f80bc9c238fe3ffe",
-    "name": "Rapira"
+    "name": "Rapira Exchange 1"
   },
   {
     "address": "0:3d7ee4917dc75c195b975a17b8fb7d367978fdc30bd9649200aa1255a93a3e57",
@@ -2346,6 +2514,18 @@
   {
     "address": "0:3d9196f5d83b21b24d064828d2af1ac3e5ad50878f9219bf65d4d16d0402cbbb",
     "name": "Adsgram 4"
+  },
+  {
+    "address": "0:3da40403e1e387c49e1370f47cc83aed6b5d16911495942788c6eff94ceec39d",
+    "name": "TonAPI Gas Proxy 22"
+  },
+  {
+    "address": "0:3e07c6dc0c47a0470a7f708aeb5ab1631f108649c9faf61ed758f824a1719222",
+    "name": "BC.Game"
+  },
+  {
+    "address": "0:3e5ffca8ddfcf36c36c9ff46f31562aab51b9914845ad6c26cbde649d58a5588",
+    "name": "DeDust TON/USDT Pool"
   },
   {
     "address": "0:3f71ce6d210e2168d6cc545503d5dd1b351b75ed2ef081612a7cfff111a4c008",
@@ -2372,6 +2552,10 @@
     "name": "StonFi Farming Rewards"
   },
   {
+    "address": "0:407a1a5774ed6dc0cb50aa5d300e951eb1ab097281b2d1890d96baf5894f3416",
+    "name": "TonAPI Gas Proxy 27"
+  },
+  {
     "address": "0:408da3b28b6c065a593e10391269baaa9c5f8caebc0c69d9f0aabbab2a99256b",
     "name": "Fragment"
   },
@@ -2393,11 +2577,15 @@
   },
   {
     "address": "0:419712bc541c4489d6f1c38a105722d293b8847fd54f2717ad69142911b8be5c",
-    "name": "Bitfinex 2"
+    "name": "Bitfinex"
   },
   {
     "address": "0:41a177b62a5629a900a57b1585323b86f0f74fc45b4643dee86b95cea63f4405",
     "name": "Upbit 2"
+  },
+  {
+    "address": "0:420147ef30c4a7f961cfd1b283b38c1454e2b5af9e4eb87248ab6e7f42754508",
+    "name": "Omniston Fee Vault 1"
   },
   {
     "address": "0:427bbe46d00863a82eb807b1ff0473f4c207ce357ff1f7caecce6b04c2774354",
@@ -2406,6 +2594,14 @@
   {
     "address": "0:4283f81cca62e256b54ab72338025d65d80add1b99f932da6e3db3a74399a640",
     "name": "OKX 123"
+  },
+  {
+    "address": "0:429752403644e932927d37795992d3cca69d9bb517b6bd5c07a27d256bc89b46",
+    "name": "StonFi DEX 15"
+  },
+  {
+    "address": "0:42b6537b672f7aab1fb7c87d188b857448db50fbc45b85868db3ae4c0b81f07e",
+    "name": "StonFi DEX 16"
   },
   {
     "address": "0:4311c5217bcf65b378773d5183d51978127fd4b74130b056ac3caa39d688aa8a",
@@ -2417,11 +2613,15 @@
   },
   {
     "address": "0:436a76c2794a88e3fbfec6b9c0374fc8db046f10868b835420d9937973a665d4",
-    "name": "Wallet Bot 2"
+    "name": "Old Walt Storage 1"
   },
   {
     "address": "0:437aaeb00ee4c10e429495749f50175bc73d73e2fd67357f2f04e120cf6200f8",
     "name": "Kiln Pool 1"
+  },
+  {
+    "address": "0:43960e970e99380d320f1ddd74c7328cc087d6cb41b2e518136fc56e9abd8ea1",
+    "name": "Marketapp 2"
   },
   {
     "address": "0:43f1a04a0b836c9d832ab6409f3d09361159e27b29c9429d54819572c7556647",
@@ -2436,6 +2636,10 @@
     "name": "Bitpin Withdrawal 9"
   },
   {
+    "address": "0:4483994e05102418850e57a99952731d55bbe2820683f7680e9266af7752ba1d",
+    "name": "Marketapp 4"
+  },
+  {
     "address": "0:44c516cfb5756478c8164f345b3a521f7d91293ff30357f4f5b3ecefb105b0ad",
     "name": "OKX 116"
   },
@@ -2444,12 +2648,20 @@
     "name": "MoonPay 7"
   },
   {
+    "address": "0:4532d5bcdfb05d3275cbf255bc91c3635cd48d63b719441581c5542a4750fdf5",
+    "name": "Nobitex 1"
+  },
+  {
     "address": "0:455024810caef5d106159c1a1c7decc336f3bbc7198bac97409cb13cc1c88c17",
     "name": "Pavel Durov 1"
   },
   {
     "address": "0:4559416d2891e9aac864832926d093ca79c9947857956f05b53788adfc2a3f1c",
     "name": "Coinone Withdrawal 2"
+  },
+  {
+    "address": "0:45614fee399c43d77bb597558791831bc0ee31754cbb2b5b1fbf5a3488ed9940",
+    "name": "xRocket Cold Storage"
   },
   {
     "address": "0:456db482ac09d7d9758e8d2ab6aa7031fc645dc76c19205aab964f43d3ed66c4",
@@ -2632,6 +2844,10 @@
     "name": "DigiFinex 3"
   },
   {
+    "address": "0:4de6e3329e03c1286da6c1799faa3deb6563f6b4b31a63d36c9943a2254677af",
+    "name": "TON Pool Withdraw 2"
+  },
+  {
     "address": "0:4df1dd88076997b80c2d33474e48905e477ce32e7d5b0e6a8dff2d3b230528df",
     "name": "OKX 61"
   },
@@ -2666,6 +2882,10 @@
   {
     "address": "0:500064a716a2f1bcc57e3d7ccf1f5fe198f0c38c6e66871a7864004404acff72",
     "name": "OKX 130"
+  },
+  {
+    "address": "0:5012b262d031e0298b1e207b6b424e0de4240b0abdd7630910204c341cdb38ef",
+    "name": "StonFi DEX 17"
   },
   {
     "address": "0:50765f5261424f4709806edb18b12da69205530adfd5f981ea4fe155eb4383af",
@@ -2704,6 +2924,10 @@
     "name": "Input Keys"
   },
   {
+    "address": "0:52357ff99928a4055b6d5a121a21bd1ff23254edf2fa92fcb2155a6977b75644",
+    "name": "StonFi DEX 18"
+  },
+  {
     "address": "0:5257fbb634f34dca6159817d15a91c2edafe9c4c9a3bb329a0a8a170cdc359ee",
     "name": "Mr. FreeMan"
   },
@@ -2713,7 +2937,7 @@
   },
   {
     "address": "0:53191a57801de242aef8a4735c9cacc553f4b88f85869ee6ce89860b53924538",
-    "name": "Marketapp Deployer"
+    "name": "Marketapp Listing"
   },
   {
     "address": "0:532c811d4e48c458563a45735c6351e490438a0a7a3ed6a67be27029a552a2ec",
@@ -2744,6 +2968,10 @@
     "name": "ByBit 44"
   },
   {
+    "address": "0:5478e701260a66e2c6edbda56debed37d149609681d1b8cdbb4276eb9fa755a7",
+    "name": "DeDust Mittens Vault"
+  },
+  {
     "address": "0:54ae04d3fbbb514d7a4bcfbbd7fdd381573e7ccb5d06dbfabe7f2d0d2563af1a",
     "name": "ByBit 48"
   },
@@ -2765,7 +2993,7 @@
   },
   {
     "address": "0:555f3053e257130374bb831ae0e219e5e5f9ec0ca8f8a0d133369d3d690c64c2",
-    "name": "Huobi Deposit"
+    "name": "HTX Deposit"
   },
   {
     "address": "0:55b7223f04dd1f2e1b3f28e4ad628fe6cab60004f280fb0a58cd27fc590b2eac",
@@ -2778,6 +3006,10 @@
   {
     "address": "0:5691bb16d415f3c11a0b2864415c605eb0f12a17456ca9bbedfce51008aaf2b9",
     "name": "Crypto Bot Gas Funder 1"
+  },
+  {
+    "address": "0:573dfe99490a041703e977e4724135c5b8bea0bea67839612247451ca9d5c4cb",
+    "name": "Bitget Withdrawal 7"
   },
   {
     "address": "0:576253dc320b2ce9bb6a920d863dd40f7c71341016070d8b7efe4f3509636f43",
@@ -2820,6 +3052,14 @@
     "name": "Symbiosis Bridge"
   },
   {
+    "address": "0:598fb9e15cd841e0ef6b4429f8a864bcd8365a3d43e5c8cda4e99adbbd0d63dc",
+    "name": "StonFi DEX 19"
+  },
+  {
+    "address": "0:59b065c5d66261a5317660e96eee476aa6a11b749bdcbe8c0d1f3dbf24200d1c",
+    "name": "OMPFinex Deposit"
+  },
+  {
     "address": "0:59b357b68790b09b143198024b18da843dc43d894dc10838f4352cdbc138866b",
     "name": "Tonnel Market Deposit"
   },
@@ -2842,6 +3082,10 @@
   {
     "address": "0:5a38bf261f9632c245e3929b3ae57d4e2cf347ee99ece1871f2e6695a456a834",
     "name": "Skull Flowers"
+  },
+  {
+    "address": "0:5a3a8cb244414663d8669f0f3716b9892127dfd16a8b9daac48ea34386261bca",
+    "name": "TonAPI Gas Proxy 29"
   },
   {
     "address": "0:5a6882d598cadf0f270a11df1bfbaa50b59562a3952740b87fdde956fba61a4f",
@@ -2880,6 +3124,10 @@
     "name": "ByBit 17"
   },
   {
+    "address": "0:5d5a830e48214791f4ab5352900c624d3bff3c5efd630196b180158eb789990f",
+    "name": "Nobitex 4"
+  },
+  {
     "address": "0:5d94a84bcdecd814c0964964c29e1a4a0b5bb273368150e8f712d3e371ab54b1",
     "name": "Mad Pumpkins"
   },
@@ -2892,12 +3140,20 @@
     "name": "Subscriptions"
   },
   {
+    "address": "0:5df6f7d67e7e8c3aa0581046057b216a962398967d739c59257e9f01d36ce54b",
+    "name": "StonFi DEX 20"
+  },
+  {
     "address": "0:5e37041286e90bc8e5a32966743b1a1ee54dc44fe029408598782e152d9e2d99",
     "name": "Whales Withdraw 1"
   },
   {
     "address": "0:5e58eb716792965165546ceb64945d75fde1b50171edc71ae50b1a4de5959689",
     "name": "Binance 10"
+  },
+  {
+    "address": "0:5e59ddbfef51dc3e60284d7da2f61d0759e840dff1bbea5c64f74cb25e6297ba",
+    "name": "DeDust JetToN Vault"
   },
   {
     "address": "0:5e64e6b940c504bcc75bdc6292badb49824418ef3d3e0dd9bfed61be6f035701",
@@ -2940,6 +3196,10 @@
     "name": "Telegram Wallet Relayer 13"
   },
   {
+    "address": "0:6083005b354ab1c4785aa8ce8293ee5c9c182e9248f27e9c9074f35c16342083",
+    "name": "Bitget Withdrawal 3"
+  },
+  {
     "address": "0:60def37fb0e6f41b18a73c2496d96b25442344864ca0ed97189a6f37e2439c56",
     "name": "Richamster"
   },
@@ -2948,12 +3208,28 @@
     "name": "Mercuryo 2"
   },
   {
+    "address": "0:60ff0b28e2b3839bef250a81be9f2e78a6265b980ec5d24df4e44bbff2c3fb25",
+    "name": "Tidex"
+  },
+  {
     "address": "0:61513017507c629555aee8610f1454b888c11531a4752f8bce35ace59088545f",
     "name": "Getgems Listing"
   },
   {
     "address": "0:61b26c333345fdff5023ddd0965175983488e3d0900fa01ddeda25e256b3932a",
     "name": "Nobitex Withdrawal 2"
+  },
+  {
+    "address": "0:6280c9db638354d6ec1dbf37abb55e66bffc88ef6f3647e7df5bb5d91563c455",
+    "name": "StonFi DEX 21"
+  },
+  {
+    "address": "0:632bf92363947f0e8c9345f7f5d3d57316b4a5285082fe038e58832dc84bc272",
+    "name": "StonFi DEX 22"
+  },
+  {
+    "address": "0:6333b0763ca6bcd883caad415b30568a7900c51933119ebbd8d539a9b42ecac7",
+    "name": "StonFi DEX 23"
   },
   {
     "address": "0:63cdd8b6ed923e45ef7738e2226b49bb626514f1df2e6c936c4ad65373ba8d26",
@@ -2988,6 +3264,10 @@
     "name": "Max Crown"
   },
   {
+    "address": "0:651fce7150d484a87867287cee91d5a1fc58f85b19e5a8bba4893de0e6adb068",
+    "name": "Omniston DEX Bridge 4"
+  },
+  {
     "address": "0:654c663a1e7b7069dfc31d9675f138ad7cdcb3ef75ead33efdeec65cd1f6daad",
     "name": "Bitvavo 1"
   },
@@ -3006,6 +3286,10 @@
   {
     "address": "0:6632818be3fadbbd24f67af27aaa2126ceb43a8a22cd0b93824d4a9477a0bacc",
     "name": "OKX 19"
+  },
+  {
+    "address": "0:667d0669b79fba2b4252c42dfe8485dfadf1470c69ade92dcea4387ffbb518a6",
+    "name": "Omniston Escrow Minter 4"
   },
   {
     "address": "0:66a1e72196d64d6faf48fa4b2ea861f67b0484d2d14a59caf701d8c286ce44e5",
@@ -3080,8 +3364,16 @@
     "name": "Bitfinex"
   },
   {
+    "address": "0:6a8024ddaed4a877be94adc39e00b4a22c2a775ae348150050bf28e395032fc0",
+    "name": "StonFi DEX 24"
+  },
+  {
     "address": "0:6af2b9e386db21e8b27b3624648d969f58f1b241655ec8ce571295f473a322ba",
     "name": "ByBit 61"
+  },
+  {
+    "address": "0:6b2bcd8f945e64994818a4ca3fd79caba83d8a41edc102f8ff4d93d31d47815e",
+    "name": "TonAPI Gas Proxy 26"
   },
   {
     "address": "0:6b2f0693a7b3455c6c329e85df243c3f675b9e45238798cbc02edd362064ecdd",
@@ -3110,6 +3402,14 @@
   {
     "address": "0:6c2e9fa026975b1e0988e89d82a841a0709daffd113dadf10d93aa4371b15cc9",
     "name": "Gift Fest"
+  },
+  {
+    "address": "0:6c53cd87cc0d33486db42c1c7fc03dfaeb2f7b815afc368ab1aee567edda3f72",
+    "name": "CoinSpot"
+  },
+  {
+    "address": "0:6cb01e7df63f7da1c428d4bb460891b1bbcc5d7a6f91805c82036ccf967a5474",
+    "name": "AvanChange 3"
   },
   {
     "address": "0:6cb88829c4927de0b9b9d5ba3ae682f1f434bd683f744c4b15feadb497881fb3",
@@ -3145,7 +3445,7 @@
   },
   {
     "address": "0:6e814e6450e8c578067bb656298fb4d01397dd15018d7f34dc369eaba4c2111c",
-    "name": "Wallet Bot 3"
+    "name": "Old Walt Storage 3"
   },
   {
     "address": "0:6ef45d51be63674e64c206cf582bb815353731fea3d20ca825469f7a7ec50411",
@@ -3154,6 +3454,10 @@
   {
     "address": "0:6f53ca637d384ddb7b3e38e1195d7aded8f78d06cbc96e7959dd169ccc165135",
     "name": "KuCoin 10"
+  },
+  {
+    "address": "0:6f7d004e411ba20c4a87383c5e35e46ce51d9961dec72e8f7dd136898ed5473f",
+    "name": "DeDust HYDRA Vault"
   },
   {
     "address": "0:6f849052c649a9004908a107eaced08f19140d68239b215ba8cbf473ee84db58",
@@ -3177,7 +3481,7 @@
   },
   {
     "address": "0:708545cef8fc0118022596a056044a61833e923613bf70fd1e25f033fefd8a3c",
-    "name": "Rapira"
+    "name": "Rapira Exchange 2"
   },
   {
     "address": "0:70a4118401bf8d823531a66011020565f02e05ff91ac5f1677769b00d6acd07a",
@@ -3186,6 +3490,10 @@
   {
     "address": "0:70dad3b951a27873f617b7723ccb9283d24dfbb2d699c5e755d8ee479abca22b",
     "name": "Sharp Tongues"
+  },
+  {
+    "address": "0:720032f945ad9d95dacc48172d81f4a6d97d96d4feb53555b64580dbf1e24d24",
+    "name": "StonFi DEX 25"
   },
   {
     "address": "0:7251e83282040cfd2387cf677b2864f7f021720fa040cda543a9194119442cea",
@@ -3204,6 +3512,10 @@
     "name": "KuCoin 9"
   },
   {
+    "address": "0:736118ab10bedfb4031dc904ec9d7c9061a905f6efa5d8f55d684233b715b57b",
+    "name": "TonAPI Gas Proxy 19"
+  },
+  {
     "address": "0:7364b348af89627b4a537eb6d1b003493ad158c18e609a78117ecf3845ab39f9",
     "name": "Eternal Candles"
   },
@@ -3212,12 +3524,20 @@
     "name": "TonAPI Gas Proxy 6"
   },
   {
+    "address": "0:7392a00de15898752db8943d9f14f7bca1d1e7dab5247cc61b109f3c10128101",
+    "name": "StonFi DEX 26"
+  },
+  {
     "address": "0:73cbca7c85fb9c97f8db36cffd95980d29b8e4bbe3a579dacbfc4b7ed43c8da0",
     "name": "OKX 43"
   },
   {
     "address": "0:73d4cade940c63e535de14228cab79ee44a540da5c8cef5ce29c638337845b7d",
     "name": "OKX 119"
+  },
+  {
+    "address": "0:740a95ba1cd4ca6d1a0ce2ef00b22a55f15ab66176b6e4ef00eae7fc99d15678",
+    "name": "Marketapp 5"
   },
   {
     "address": "0:743d9702d66d83495f33f08891a24e165ea0a7932d96754f2c179f443783c2a4",
@@ -3236,12 +3556,20 @@
     "name": "Kraken 2"
   },
   {
+    "address": "0:7460e3f28fb3e77effbae948fcc8e369fcfcfb9e411784859b36b524009ca824",
+    "name": "DeDust Tonio Vault"
+  },
+  {
     "address": "0:7501368a18d624e93e51d9c035f01385f8a07f89d68a2a2830608da3b635ae2e",
     "name": "Happy Brownies"
   },
   {
     "address": "0:75123f090e1c7ea8bc1fd12b8b8c07fac750da75ecc454f317a85760b2c8cc8f",
     "name": "Grm Foundation"
+  },
+  {
+    "address": "0:75726a716f747e60b0371cb0d5d35471e8e1e931003fecc3a0961a8bd82c09c7",
+    "name": "xRocket 2"
   },
   {
     "address": "0:75a4ff2852b63221264ff7123c68bab3b3faf34949f9ee5bb7d07b29927663db",
@@ -3324,6 +3652,10 @@
     "name": "Hex Pots"
   },
   {
+    "address": "0:7a0dc94da9f48b968dfb87be38d4fab7286288db7a04d3081feee177376d9089",
+    "name": "Bitget Withdrawal 8"
+  },
+  {
     "address": "0:7a46aac3cc849bdad29533c3e111243fb9ce3d1b599317352efeafddb0ba8f98",
     "name": "WOO X 1"
   },
@@ -3334,6 +3666,10 @@
   {
     "address": "0:7a94bbb34b96c40d3aec17374d980e71726687e55db459f3dde80edcbdd140c5",
     "name": "OKX 82"
+  },
+  {
+    "address": "0:7ae5056c3fd9406f9bbbe7c7089cd4c40801d9075486cbedb7ce12df119eacf1",
+    "name": "TonAPI Main Gas Proxy"
   },
   {
     "address": "0:7b53098cbc01cf9e7a9d88d74e5572768821e17526ee41c94eaab9e79a3c2a38",
@@ -3378,6 +3714,10 @@
   {
     "address": "0:7e0f980a07cdf29c909fdb8ca183f95c5aaed7eed8cd43a8d7cf4b97b6490f4a",
     "name": "Toobit 1"
+  },
+  {
+    "address": "0:7e1eb9affa42c13c75a50d33b3db049cae2089ba0a80dc6c3048652610851f1a",
+    "name": "Thermos 2"
   },
   {
     "address": "0:7e30fc2b7751ba58a3642f3fd59d5e96a810ddd78d8a310bfe8353bef10500df",
@@ -3437,7 +3777,7 @@
   },
   {
     "address": "0:817438e5b0e6eb113ab74d73fc95f7ec19247dbe6ee27a42c3d0164d614c3ca1",
-    "name": "Ourbit"
+    "name": "OURBIT"
   },
   {
     "address": "0:81f046ed92741494ed3422e2950a9783729bb92aaa23967cf21e379a0d230d1c",
@@ -3454,6 +3794,10 @@
   {
     "address": "0:825cb8ce67fe6db19e5af0910b8c86d858481014b3be19d042a62ab773721cdf",
     "name": "OKX 112"
+  },
+  {
+    "address": "0:8274d9a3e106cd8eb83f3ccf89244f81f5ffdccd72e4626aceecff54900eadb7",
+    "name": "StonFi DEX 28"
   },
   {
     "address": "0:82fe6147f7870396fe3ae3a5e7730404b9be015b3b46e7b0286a6d48ca708b06",
@@ -3473,7 +3817,7 @@
   },
   {
     "address": "0:83dfd552e63729b472fcbcc8c45ebcc6691702558b68ec7527e1ba403a0f31a8",
-    "name": "TON Foundation (OLD)"
+    "name": "Old TON Foundation"
   },
   {
     "address": "0:8429f6f9065d222839e2f9b2331504f62a47d080c22d457d395fc90026089e18",
@@ -3513,7 +3857,7 @@
   },
   {
     "address": "0:85af78e8d035e920117cda654615cdf371d464480b629e110d3c5310d85ab362",
-    "name": "Huobi"
+    "name": "HTX Withdrawal"
   },
   {
     "address": "0:85ee65df26a7293a8a768111d642f1d20512e2e788dfb67e743338e6bda15e9b",
@@ -3556,8 +3900,16 @@
     "name": "TonAPI Gas Proxy 15"
   },
   {
+    "address": "0:873dc12df46c54ad0dc824ee9df946047b84375aae5162c1e2106b18a3a237bf",
+    "name": "Omniston DEX Bridge 1"
+  },
+  {
     "address": "0:87562451dd370f0b345d9f74bb6b48026ec092a6573cc02c2e40bb6c4e4db753",
     "name": "ByBit 54"
+  },
+  {
+    "address": "0:8785ef5ebb0fd24c6911d10f43c00961e9748fa54297a1ac517e3c5fe76bb0be",
+    "name": "Bitget Withdrawal 9"
   },
   {
     "address": "0:8796e4948b74449e7db86f22b4ea457875e3b626cc0c43b83976c23ecaea01b2",
@@ -3578,6 +3930,10 @@
   {
     "address": "0:88e632de88b56c1441d3c71bb601d79d75b783efaa2c8f2174327f157c5f0225",
     "name": "Telegram Wallet Relayer 18"
+  },
+  {
+    "address": "0:89009a16daa89aa2f9969ba0a6c98a7a692e94731d34fcb530fc25c5857a5d7b",
+    "name": "TonAPI Gas Proxy 32"
   },
   {
     "address": "0:893f22ae8e84da4a27355d8b8e5a40639e086c8c1491b30442da43c7b4671746",
@@ -3716,6 +4072,10 @@
     "name": "TON Earth"
   },
   {
+    "address": "0:91830b856cf451ed31a87642706e3881b4db5bd217f324896257ee6463a94aaf",
+    "name": "StonFi DEX 29"
+  },
+  {
     "address": "0:91887059ba56a03790b0696d7a402ac0691dff62fcd398e813f97d3b2736fa58",
     "name": "Walt 2"
   },
@@ -3756,12 +4116,16 @@
     "name": "OKX 32"
   },
   {
+    "address": "0:93b37955923cf99faeb772929fa75d92bf00db01aa92fd66174d904852a1bf90",
+    "name": "TonAPI Gas Proxy 31"
+  },
+  {
     "address": "0:9435339c1cfedb03fa5975f759a5dea0db288a67ef42b39fac5d5312a09910aa",
     "name": "Coinbase 3"
   },
   {
     "address": "0:94a7cf34ef6a4b5063500975d70c524cdc2e6ff465d38d5ee8bb7dcc8f7af45e",
-    "name": "TON Coin Pool Withdraw 1"
+    "name": "TON Coin Pool Rewards"
   },
   {
     "address": "0:9520ff4741df664f18cc57ff72f00f6540de07bcd5f45e7292594cb4b9debf5d",
@@ -3816,6 +4180,10 @@
     "name": "OKX Wallet Bot"
   },
   {
+    "address": "0:98080fb8ee500ba6cf74c6814520f5739ceb221e5595285ddc1030a12a03f725",
+    "name": "Marketapp 3"
+  },
+  {
     "address": "0:9809ff54d6e624e09797d02cb8ebd5f8a7e9f678b74fc040522a1fe4ba6c4f29",
     "name": "Adsgram 1"
   },
@@ -3856,8 +4224,12 @@
     "name": "ByBit 11"
   },
   {
+    "address": "0:9a582c23266b8ea47eb71118a3c040d42b230b2266fecffe2d3cd390c0922c35",
+    "name": "BigONE"
+  },
+  {
     "address": "0:9a9cb80adfbd1662f5108766d73355ac2c03304fda1d25a479670e34efcd72b3",
-    "name": "Marketapp Marketplace"
+    "name": "MarketApp"
   },
   {
     "address": "0:9ad48d3d7c4f54a1357a6b033a402f7e7e4bf9d61a228b6e30d6d26815f8a01b",
@@ -3882,6 +4254,10 @@
   {
     "address": "0:9b9b739de2527ae72d21083f5198d710c7288453b4733e57ecadb2e189ac829c",
     "name": "OKX 129"
+  },
+  {
+    "address": "0:9c25fd8a1651fdc48c77773b72b71c51164dca419284601afe7f49c520ed61dd",
+    "name": "Omniston Fee Vault 4"
   },
   {
     "address": "0:9c2bf7b66ceef01f8fcf6fbe32d9d26d7df035bfe9225df217725cefe7ec6fa3",
@@ -3961,11 +4337,19 @@
   },
   {
     "address": "0:a1376e8bf9f266ec7c6b11ce6e5cd02a9bda363b9ea888a2e239d2383572bc9a",
-    "name": "AvanChange 2"
+    "name": "AvanChange"
+  },
+  {
+    "address": "0:a14b1f452385b2bb984ad2c4441e1d23cae071fdfc096dfba53ebba3b6ff1d10",
+    "name": "LBank"
   },
   {
     "address": "0:a1809e9a6f64adde7f0f485742968433a621a4f3b5e1c5920a7077d7b63c3411",
     "name": "TonAPI Gas Proxy 8"
+  },
+  {
+    "address": "0:a1a113a9b9433872937a211cea353ae43fd8956476281e0c4c0010d5536f2f95",
+    "name": "StonFi DEX 30"
   },
   {
     "address": "0:a1c7d40d508fb33949be5eff1357978a0221bd5ad743bd7de0d891edee74261a",
@@ -3992,8 +4376,20 @@
     "name": "StonFi Router"
   },
   {
+    "address": "0:a2cfbe05095da5625bc53c46212f726a97c5b020eed0bdbbd84fe2d01f44a6b4",
+    "name": "StonFi DEX 31"
+  },
+  {
+    "address": "0:a2faca7adfebd5c5970108d1f79065cef32b0c143fb13489066b684cdd7ee95c",
+    "name": "BitMart Deposit"
+  },
+  {
     "address": "0:a30a49ec725e9f57244b66af4c2da7ab76004b4fce80d3a34b1cd0c37762abce",
     "name": "OKX 5"
+  },
+  {
+    "address": "0:a32d52ced80a23fe4fe90ba94593ef686de03f9fbdaa069e642826a95234b982",
+    "name": "Nobitex 2"
   },
   {
     "address": "0:a355d7c7de45bb6845a5dd525798cca23cd518ca601b9c6a932493ae82292b79",
@@ -4060,6 +4456,10 @@
     "name": "WEEX 3"
   },
   {
+    "address": "0:a789a4a5558edaf38d827f422c1628f9df5d9b901d573b0eb6a1e37754b84d55",
+    "name": "DeDust GOMINING Vault"
+  },
+  {
     "address": "0:a7a99f7bf2f42683ebad69dd427ebea9b13f410900d17c8b6b51785bf14ac04e",
     "name": "OKX 147"
   },
@@ -4080,6 +4480,10 @@
     "name": "Telegram Wallet Relayer 22"
   },
   {
+    "address": "0:a8ddb23c8ffd94fa844cfe0fbce907f4ccf01e24ab0b135929079edc50f43e4b",
+    "name": "TonAPI Gas Proxy 23"
+  },
+  {
     "address": "0:a90a3422830176eca439f3c56142ff639bf0d4b8bfd92d8dc709fffdc995b9fd",
     "name": "Whales ePN Pool 2"
   },
@@ -4094,6 +4498,10 @@
   {
     "address": "0:a9ac3c04bb18c23c2309143a3837faf6be3de4791adf3d8e5ba9bffea721e5b4",
     "name": "OKX 70"
+  },
+  {
+    "address": "0:a9b98b6ae799e193060398be0e5a3b2b758cbcde08f9ff8f673514390ab3cecd",
+    "name": "StonFi DEX 32"
   },
   {
     "address": "0:a9bc094e3b3a9c23f354c7007476ac3fcddd12af6aed4b4168337e47692c5323",
@@ -4173,7 +4581,7 @@
   },
   {
     "address": "0:ad8afecfacc248996885d8be6824280f9f3a7e54c2f6080b7971b9f556c280c4",
-    "name": "Crypto Bot"
+    "name": "Old Crypto Bot"
   },
   {
     "address": "0:ad906ef919b1dc0f037f02ba409330f543e934a2eea0a02ce90569d93f86632d",
@@ -4201,7 +4609,7 @@
   },
   {
     "address": "0:aecef20e5cb8c7dadbf7e60638b73848bd70aa6560ee2bd91484519728b22683",
-    "name": "ETH Bridge Collector"
+    "name": "ETH Toncoin Bridge Collector"
   },
   {
     "address": "0:af3261e14984ad12d500103ae9577f53d865a5fb42be8aa0b149267b23de8be3",
@@ -4214,6 +4622,10 @@
   {
     "address": "0:b0303713f10ff04b48b2af7659b3c65af22035a64008c73b9b21c93d0af09ef6",
     "name": "Telegram Wallet Relayer 23"
+  },
+  {
+    "address": "0:b0432c98c9b2998f9fa75613ada5c33806e98b55264915e118d849a6a0ced5a8",
+    "name": "DeDust GIFTSTR Vault"
   },
   {
     "address": "0:b04876fcf01e6631b31a04afe5c706db53ca69355ebebd3c60b596cb7f18297d",
@@ -4232,6 +4644,14 @@
     "name": "MoonPay 6"
   },
   {
+    "address": "0:b191855071f5cac3db89f8c32dbadbd1d82bb40d509915f2cd069e8dc1780ef2",
+    "name": "StonFi DEX 33"
+  },
+  {
+    "address": "0:b19d154e5d4e12a73decbd99bfc924f56c167939e43d4db3589d0636eaaaaf66",
+    "name": "DeDust MY Vault"
+  },
+  {
     "address": "0:b1d070c9fc3c4bc43490c9fb04a8723c46ceb99f282f766783f516bbad8d7939",
     "name": "StonFi Router"
   },
@@ -4246,6 +4666,10 @@
   {
     "address": "0:b213aef5c7bfba6b54bc00ff94413d0185b4f2ea8d3d5d7c7272519159ac2c99",
     "name": "Triple-A"
+  },
+  {
+    "address": "0:b308c7f9b4f596f6250175885972549871b05c70ed3619fd5a939401eea972e4",
+    "name": "Bitget Withdrawal 5"
   },
   {
     "address": "0:b31535e934db05bbc220267467903c8108bdabcbc2a06588838b726ddf589ef0",
@@ -4308,6 +4732,10 @@
     "name": "Toy Bears"
   },
   {
+    "address": "0:b58c73481f25a280f9705ab3424be850614d823256263ecfa049fa9fb917720d",
+    "name": "Qmall"
+  },
+  {
     "address": "0:b5a802b3615f7cc077307abe24f960baebdb22314a7cff09607563193182c1d1",
     "name": "TON Station Check-in"
   },
@@ -4322,6 +4750,10 @@
   {
     "address": "0:b66d1924b5cf9901357f54af01d5d98ddca5d944a89b94c8b2bc55bf694ccd4f",
     "name": "HTX 2"
+  },
+  {
+    "address": "0:b6938cd48e97ada4aeec9703180713f8486a9b5bc4bd9be841fd9c1cc48aef2d",
+    "name": "StonFi STON/USD₮ Farm"
   },
   {
     "address": "0:b696c532d522b1244241c23e5909f5672cfbc0a83ab2e5cdba5e0f314bfa434d",
@@ -4400,6 +4832,10 @@
     "name": "Hypno Lollipops"
   },
   {
+    "address": "0:baee8dbed94cd1d5c245ad418be4cece0272e01bca18fed1da4e01a647adcb40",
+    "name": "StonFi DEX 27"
+  },
+  {
     "address": "0:bb30f018b3d576e1de465fdd367ef68266c49e13ce28cf83c48ab482f23006ec",
     "name": "Mercuryo 1"
   },
@@ -4440,8 +4876,16 @@
     "name": "OKX 111"
   },
   {
+    "address": "0:bc8db25f47b32eecae687b2888a070b78162e67428eeda9501b9c5ea9900a507",
+    "name": "DeDust Tonnel Vault"
+  },
+  {
     "address": "0:bcad466a47fa565750729565253cd073ca24d856804499090c2100d95c809f9e",
     "name": "EVAA Master"
+  },
+  {
+    "address": "0:bd2c0a589c6b68eae98c90c6e9517d2357041693bd6eca2c24aa9ffac9f7a51d",
+    "name": "TonAPI Gas Proxy 25"
   },
   {
     "address": "0:bd37904afb8e287b28b0842d2ae1aa6746b4ecc275c38531136e18602c02ef5d",
@@ -4461,7 +4905,7 @@
   },
   {
     "address": "0:bdf3fa8098d129b54b4f73b5bac5d1e1fd91eb054169c3916dfc8ccd536d1000",
-    "name": "Tonstakers master"
+    "name": "Tonstakers Master"
   },
   {
     "address": "0:be65db28b8553ec4c6b9d3dc8ff24cca71e667195ee5490b24c6299ad4caf788",
@@ -4496,12 +4940,20 @@
     "name": "OKX 106"
   },
   {
+    "address": "0:c03f27bb1c03c0025e165e9cf98ce09d85fd87f61f50924cd143ee8ae6eb22b9",
+    "name": "StonFi DEX 35"
+  },
+  {
     "address": "0:c05c794913829d4529282bc5354bfc10c604476c9b1ecd29ae462e5fc9efd85b",
     "name": "ChangeNOW"
   },
   {
     "address": "0:c06ceace8b8542e9b8c545b2bf0b1d2444f2a662d3b2baa5a160fcde6486b11a",
     "name": "Telegram Wallet Relayer 25"
+  },
+  {
+    "address": "0:c07e51e5b694937758f45f4003071c84f4c4a68bdb168a22c3d6c8b89cd6186f",
+    "name": "Bitget Gas Funder"
   },
   {
     "address": "0:c09032e0b01c7aa6ef5f61fb5638d5c130e267b10d5a66394ce0ed877c90051c",
@@ -4514,6 +4966,14 @@
   {
     "address": "0:c0f2beffd5ca669ea9a21bf590c9c900c020fbbf104dc657e234bb75e3f3813a",
     "name": "CoinW 2"
+  },
+  {
+    "address": "0:c14ce5d772539be26fde315a505a1e0514104e76eef776f0b845e57df0557ddb",
+    "name": "Bitpin 3"
+  },
+  {
+    "address": "0:c16148f92843d442b6e3edd6bbe36518248793f505390b674ab22d7649d437ca",
+    "name": "StonFi DEX 36"
   },
   {
     "address": "0:c1951ff5efd701a91b014505f6ed22c3c5a27bf96d2c2c512bbfe155d7d76e7d",
@@ -4530,6 +4990,10 @@
   {
     "address": "0:c1cf21aad4786e9a5205c3b6c13c31a9ccdfdaf207e024df9ed5b9497befd1b7",
     "name": "OKX 160"
+  },
+  {
+    "address": "0:c1d82b71f1a5cccfb520313f2d8689950b6deeb24c9a43eeb5d5fe851390008e",
+    "name": "TonAPI Gas Proxy 28"
   },
   {
     "address": "0:c1dc654b598ab84cda4f12372efed8907cedf0901865a58649087373e01b1c24",
@@ -4600,6 +5064,10 @@
     "name": "ETH Token Bridge Collector"
   },
   {
+    "address": "0:c61d67a1dbd45f591e10edab79d0493ed54598de7cfafc2dd309d49892541d7e",
+    "name": "AvanChange 2"
+  },
+  {
     "address": "0:c63f59d6a7e578526e1d977e150922d841427735eadc697e100468e9b3685d4b",
     "name": "ByBit 78"
   },
@@ -4660,6 +5128,10 @@
     "name": "OKX 55"
   },
   {
+    "address": "0:c9959a997e1d4e4383d8db37b86d2101ce78dcf1f1b3904d9888fe572ef0efd4",
+    "name": "Bitget 2"
+  },
+  {
     "address": "0:c9b0df4e24184a199a16656b64129ce409f22ed7a67d5334d66d88de2e9b8775",
     "name": "Perfume Bottles"
   },
@@ -4686,6 +5158,14 @@
   {
     "address": "0:cac2740395162f4ad0346dcbe37083a49e1d81f9a75a20c02d590b02ce84cb4e",
     "name": "OKX 62"
+  },
+  {
+    "address": "0:cad898b200a0934ee416c2039bbf3f5d7f1a323172875b3c19d378a6f540f7b1",
+    "name": "Nobitex 3"
+  },
+  {
+    "address": "0:caec65d0a002f9b28fe45217bea6397b1aa5ccd92ffeac972710e3d722f8d1bb",
+    "name": "DeDust DOGS Vault"
   },
   {
     "address": "0:caed86b81ee91370f6c814b560e9bb96f3fee35c940735e80b3b76c893f79b10",
@@ -4720,6 +5200,10 @@
     "name": "Ion Gems"
   },
   {
+    "address": "0:cc040478fb333180d8a15b7d7ebf744e5ee9889a3128a8e3224b0911763cc861",
+    "name": "DeDust COCOON Vault"
+  },
+  {
     "address": "0:cc71e13cf3c4e64d001a5224e5bba880022f55582106ad77813ccd373935ffe2",
     "name": "Binance 20"
   },
@@ -4742,6 +5226,10 @@
   {
     "address": "0:cd872fa7c5816052acdf5332260443faec9aacc8c21cca4d92e7f47034d11892",
     "name": "bemo Staking"
+  },
+  {
+    "address": "0:cdf7f0d7c09036f064272e3c429ed570be49ef29eb3a735b64bbc17915073732",
+    "name": "Bitget 4"
   },
   {
     "address": "0:ce3cdcf95089b75ee5ce9824a4ff506f40b75090c4be96637c2b8d38b1097224",
@@ -4800,6 +5288,10 @@
     "name": "Evil Eyes"
   },
   {
+    "address": "0:d0ea3e77ab6d47b99b70ea87259bbcf82d4d9c1ba4b638abe9492307e78f1dee",
+    "name": "StonFi DEX 37"
+  },
+  {
     "address": "0:d0eb0b97a4c314cb87fe90d9030f25b4e55e44c71edde3439aa2955dd75bb390",
     "name": "Bitunix"
   },
@@ -4826,6 +5318,10 @@
   {
     "address": "0:d21afa24b682114cbe9f0442bfcac4bc62f2e8ab772a5b64f107fc47be22f7dd",
     "name": "GRM Small Giver 1"
+  },
+  {
+    "address": "0:d36f5c354c2a2116a9cd7323ebadb6c1250740c303e7f036c2a1a4947744b94f",
+    "name": "StonFi DEX 38"
   },
   {
     "address": "0:d38d6b899b00f9489f25f0bd33a0dcbc9893f8689fe4e9be04836be6f3c942a4",
@@ -4884,6 +5380,10 @@
     "name": "MEXC 3"
   },
   {
+    "address": "0:d8a041801857f7132d1dc9b9dba617836a87cf3914aebbe3d7415ebe925f40cb",
+    "name": "TonAPI Gas Proxy 20"
+  },
+  {
     "address": "0:d8cd999fb2b1b384e6ca254c3883375e23111a8b78c015b886286c31bf11e29d",
     "name": "Pavel Durov 2"
   },
@@ -4904,8 +5404,16 @@
     "name": "GRM Extra Small Giver 6"
   },
   {
+    "address": "0:d97b2d516119119b9ab138a03a8bf37af818f1cd5d71c17c24c6b54b9312e4ef",
+    "name": "DeDust VIRUS Vault"
+  },
+  {
     "address": "0:d9cc7268d7abe73104473668d361fb857632716560d2b98d9158381602da2b01",
     "name": "OKX 153"
+  },
+  {
+    "address": "0:d9e323f038378d8b6dbf423ab1f472a43394af057e2a1c14f4975f553ea06ece",
+    "name": "DeDust PX Vault"
   },
   {
     "address": "0:da8f5f1c77ad552d91c21ec33bb0a6dfc41b9d0f781a49f70dd36a2556743704",
@@ -4960,6 +5468,10 @@
     "name": "Indodax Withdrawal 2"
   },
   {
+    "address": "0:dd36441bf4aa8a6a6ecfd763efde1eb82dd86bdcfb1456b45ff4b73f87657184",
+    "name": "Bitpin 1"
+  },
+  {
     "address": "0:dd528505af15c6e5206bdd8f6c9a3b541f80ca98ae8a5066ab3ff8de1ff5e678",
     "name": "Farhad Exchange"
   },
@@ -4977,7 +5489,11 @@
   },
   {
     "address": "0:dddcd3cdad60af4c0d69389f567ad51d0c263fa4968d655ab424c69aadaf9322",
-    "name": "Wallet Bot 1"
+    "name": "Old Walt Storage 2"
+  },
+  {
+    "address": "0:de2519a527de7e1d4c1028bdb74e022b28a6e370e4fec3fc27d8d971308f99bb",
+    "name": "Bitget Withdrawal 10"
   },
   {
     "address": "0:de5f4175183ba0363b7190546286ef59c8516e981bf68d8179025d6d871d800c",
@@ -5014,6 +5530,14 @@
   {
     "address": "0:e047b8d9cbd0fcf08042ddd2b8a842636fd0fc5a67c26cbf6ffb8163b23ce6ed",
     "name": "NFTStore Usernames"
+  },
+  {
+    "address": "0:e065d735fc349ad0d8674033798b99af76f8dce671a9c49d4fe9164e644a6a52",
+    "name": "TonAPI Gas Proxy 17"
+  },
+  {
+    "address": "0:e079b10c03acab888ed231f7c4eb90c8540f6bcd24667c657f832df294884b89",
+    "name": "StonFi DEX 39"
   },
   {
     "address": "0:e0960de123cf5dc9296bf8547f77519008c8ab90b647e933c5f8d7a88cff836d",
@@ -5064,6 +5588,14 @@
     "name": "OKX 107"
   },
   {
+    "address": "0:e2d1df206b372db1f3b890e60d185b67aa0c9f1b6b6ff60a05091c8c01b40ac4",
+    "name": "Bitget Withdrawal 4"
+  },
+  {
+    "address": "0:e2d5e594dc7596b2df28c18f0e32ad83cfd9c92441d444ecdaf11fbfc0419bf3",
+    "name": "StonFi DEX 40"
+  },
+  {
     "address": "0:e2dd7976a955076cf38bd2e9035cab4deb7b303fede2f0ac2737c36e406bbf7d",
     "name": "OKX 74"
   },
@@ -5108,6 +5640,10 @@
     "name": "MoonPay 1"
   },
   {
+    "address": "0:e49dcb89dbaecfcb71262f65c037b62c48d40c52ef2ef861ec5bd8d5963707f1",
+    "name": "StonFi DEX 41"
+  },
+  {
     "address": "0:e4b52647f759ae1f955aeb5dfe3a6eed7b3072c9d12d2a843efa3880aace53fa",
     "name": "MoonPay 2"
   },
@@ -5117,7 +5653,7 @@
   },
   {
     "address": "0:e58d0685ac8e90a05c34bef9fa18375bb7ea090b7834197061a2cfaf4b6aa0e4",
-    "name": "Marketapp Gift Sender"
+    "name": "MarketApp Gift Sender"
   },
   {
     "address": "0:e6f3d8824f46b1efbab9afc684793428c55fed69b46a15a49be69a29bc49e530",
@@ -5138,6 +5674,10 @@
   {
     "address": "0:e796c95723646d2355a12e6b5e9646f8095406c6bf04ff14888e5d0783bf6336",
     "name": "Cocoon Withdrawals"
+  },
+  {
+    "address": "0:e7a0127fb4bb658c4bcad2ed15e746a9c8cf146cf60fdc1c8159cdde80e88c75",
+    "name": "AvanChange 4"
   },
   {
     "address": "0:e7b4f1b28759bc1cc67a8bc2d2b950a1d61c9387b10d5db44c694364f21e9bc7",
@@ -5204,6 +5744,10 @@
     "name": "MoonPay 3"
   },
   {
+    "address": "0:e9c0a24ffaa6aa4f228890e71ae9550bfc53a6c57e643bc31c240e18727ac1ce",
+    "name": "Bitget Withdrawal 6"
+  },
+  {
     "address": "0:e9c49e95030500fad5fac3c0029e80092eb3f784a5a689e065ef5bafd7fa8a44",
     "name": "Bow Ties"
   },
@@ -5240,6 +5784,10 @@
     "name": "Pionex 1"
   },
   {
+    "address": "0:ec1ff042e23e319ef9e8d5868270fd306d25fec531759ba25716df20003c5ce2",
+    "name": "DeDust TCAPY Vault"
+  },
+  {
     "address": "0:ec2ee998b4a33c03095dee9632ff4c361dbf93e4c6d174a928e6058063cdb89d",
     "name": "@push"
   },
@@ -5256,8 +5804,12 @@
     "name": "Crypto Bot 2"
   },
   {
+    "address": "0:ec899ba58909ff15351ec8255a561a2396363b2e68a6754b492b54a7b464f37d",
+    "name": "Khabib's Papakhas"
+  },
+  {
     "address": "0:ed1691307050047117b998b561d8de82d31fbf84910ced6eb5fc92e7485ef8a7",
-    "name": "TON Believers Fund"
+    "name": "The Locker"
   },
   {
     "address": "0:ed32c2c1f8518ca46209703743fee03a0b8d103c7e8232646c76462eed60df1a",
@@ -5269,7 +5821,7 @@
   },
   {
     "address": "0:ed53bc999e5a4af69a3f9c3de5376f7d90c487e1528f331e716dbe85903d5112",
-    "name": "Notcoin Royalty"
+    "name": "Notcoin"
   },
   {
     "address": "0:ed6df64f71a80ffd242a4b6fdd9609ac291f9019f00978e1ff100da950109e29",
@@ -5341,15 +5893,27 @@
   },
   {
     "address": "0:f069c060822b0443e87e1d6eb752223d9ad200fa54404f5ba95cf8a88b284290",
-    "name": "Merchant WebMoney"
+    "name": "WebMoney Merchant"
   },
   {
     "address": "0:f088ea330db949df29b0e3d5e7d5f2ffb73870701a09954edff61aa7f72329c9",
     "name": "ByBit 60"
   },
   {
+    "address": "0:f0ca38239d35c954f8d78e2dce3ed52295c0a371e19540e2c6c2bf7fb112e322",
+    "name": "StonFi DEX 42"
+  },
+  {
     "address": "0:f0dfff1364492c61f39a4352690cfd7e1ef418ee4c862c23752a07b8e602539f",
     "name": "Telegram Wallet Relayer 31"
+  },
+  {
+    "address": "0:f0e5e2ebc4b9e4166c3641f49ac8972343890fd8a756e3649cde04a208a85acb",
+    "name": "Omniston Fee Vault 5"
+  },
+  {
+    "address": "0:f0f44efb4627d8e5cf595f35c83b5f94f46f3e6d162bd765b540364c5fc08a29",
+    "name": "TonAPI Gas Proxy 24"
   },
   {
     "address": "0:f15cc9aa78e90b8eac8d49f7bf5b18888ec9f551af10b8e237a9801210039a39",
@@ -5376,6 +5940,10 @@
     "name": "HashKey 2"
   },
   {
+    "address": "0:f1c60dfec9bb6c5be028e306747b5e21f031c9340d54697d944f5b26a22086b5",
+    "name": "StonFi EVAA/USD₮ Farm"
+  },
+  {
     "address": "0:f1f92a901213fd4737e2d9ca9d7a14d552f41b02bb14cf55fbb7eba5f0888a66",
     "name": "Big Years"
   },
@@ -5390,6 +5958,14 @@
   {
     "address": "0:f2a2e706bf1295fa6388e30a99c431ce294aef002727946d013a85dfc1554317",
     "name": "KuCoin Multisig 2"
+  },
+  {
+    "address": "0:f2b307d584694eb9ee3f6bd70056e0d23f495d58fe778cada32fda977cf58685",
+    "name": "StonFi USD₮/pTON Farm"
+  },
+  {
+    "address": "0:f2b67835de3f05e44ac5e635365f7ab14d8bdd8836db0baa89c6b157a92779e2",
+    "name": "Omniston DEX Bridge 3"
   },
   {
     "address": "0:f2db2154d061b70476a2fdd76beb39687bc04aa3c816fb686463d22769d03e03",
@@ -5414,6 +5990,10 @@
   {
     "address": "0:f3aebdef8bc9a91d8fc71e5a2e4620386bd02c772183fb9bfd91df5046f354a9",
     "name": "Walt 28"
+  },
+  {
+    "address": "0:f3f4ed0913ab555d023745058f1a6c55a49d4876593cb9bdab1f780a99b185bc",
+    "name": "Paribu 1"
   },
   {
     "address": "0:f3fd579c12b1014cb393891d6dab4552de566e1c7aa16268596ed85cadb164ef",
@@ -5442,6 +6022,10 @@
   {
     "address": "0:f5605a75d80184817e82dee89687be7511c4713d9a3a1ad0661f3898dbd8dc6d",
     "name": "Pool Floats"
+  },
+  {
+    "address": "0:f5d6cb8792b3bfd4c6f9208758171e593f2dfc32e1e8787c7a740f9045a0fcc3",
+    "name": "StonFi DEX 34"
   },
   {
     "address": "0:f5eef26012fa502b67623301c1f0f26c2c3ecf96f7ccdaf9f06d9bad392fd5ac",
@@ -5508,6 +6092,14 @@
     "name": "ByBit 76"
   },
   {
+    "address": "0:f94c8bc64fa371a61443297f70454909387c84d154ee4c675548603937f6fada",
+    "name": "Omniston Fee Vault 3"
+  },
+  {
+    "address": "0:f9873509de5a2f97f7b2805f5f7aafab447f43c91e751cc8efabc6d2ea09d78a",
+    "name": "BingX 1"
+  },
+  {
     "address": "0:f99b14600ae44d2f12b178e8c6eabd78892ae82c5e45b6898f9deb7eb203f9c4",
     "name": "Binance 3"
   },
@@ -5530,6 +6122,10 @@
   {
     "address": "0:fa987f5bc1b9fa4b733fb424563afa80216f0cdf8911c1b234d678862d13de0c",
     "name": "Spy Agarics"
+  },
+  {
+    "address": "0:fac8ffcb6f89572a1232d59e91c65909ae408663fd2ceaecd35f35b5e9d670f4",
+    "name": "Bitpin 4"
   },
   {
     "address": "0:faff29c914eb0cd6ac32d63fe87aa0fe2126e813e2e4e2baf8f5d67809fbf016",
