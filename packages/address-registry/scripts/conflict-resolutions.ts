@@ -350,7 +350,7 @@ export const CONFLICT_RESOLUTIONS = [
   },
   {
     address: "-1:3333333333333333333333333333333333333333333333333333333333333333",
-    source: "ton-assets",
+    source: "acton",
     name: "Elector Contract",
   },
   {
@@ -375,12 +375,12 @@ export const CONFLICT_RESOLUTIONS = [
   },
   {
     address: "-1:5555555555555555555555555555555555555555555555555555555555555555",
-    source: "ton-assets",
+    source: "acton",
     name: "Config Contract",
   },
   {
     address: "0:0000000000000000000000000000000000000000000000000000000000000000",
-    source: "ton-assets",
+    source: "acton",
     name: "Zero Address",
   },
   {
@@ -390,7 +390,7 @@ export const CONFLICT_RESOLUTIONS = [
   },
   {
     address: "-1:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-    source: "ton-assets",
+    source: "acton",
     name: "Blackhole Address",
   },
   {
@@ -551,7 +551,7 @@ export const CONFLICT_RESOLUTIONS = [
   },
   {
     address: "-1:34517c7bdf5187c55af4f8b61fdc321588c7ab768dee24b006df29106458d7cf",
-    source: "ton-assets",
+    source: "acton",
     name: "Log tests Contract",
   },
   {

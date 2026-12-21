@@ -1,7 +1,39 @@
 import type {AddressSource, SourceAddress} from "./shared.ts"
 import {parseSourceAddresses} from "./shared.ts"
 
+export const ACTON_SYSTEM_ADDRESSES = [
+  {
+    address: "Ef8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAU",
+    name: "System",
+  },
+  {
+    address: "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c",
+    name: "Zero Address",
+  },
+  {
+    address: "Ef8zMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM0vF",
+    name: "Elector Contract",
+  },
+  {
+    address: "Ef9VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVbxn",
+    name: "Config Contract",
+  },
+  {
+    address: "Ef___________________________________________7Sg",
+    name: "Blackhole Address",
+  },
+] as const satisfies readonly SourceAddress[]
+
 export const ACTON_MAINNET_ADDRESSES = [
+  ...ACTON_SYSTEM_ADDRESSES,
+  {
+    address: "Ef80UXx731GHxVr0-LYf3DIViMerdo3uJLAG3ykQZFjXz2kW",
+    name: "Log tests Contract",
+  },
+  {
+    address: "Ef_lZ1T4NCb2mwkme9h2rJfESCE0W34ma9lWp7-_uY3zXDvq",
+    name: "Root DNS",
+  },
   // https://github.com/ton-blockchain/token-bridge/blob/63c9d57fee76d7f7e1bb9e39d6c8f56ba4affa97/src/utils/constants.ts#L16
   {
     address: "Ef-ozmw2qoulNrKlqDMJimwY-a41I9y0Q_CsOHF9rdjEEaOi",
