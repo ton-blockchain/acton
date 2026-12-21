@@ -40,6 +40,10 @@
     "name": "Thermos"
   },
   {
+    "address": "0:322e2980997a0bbe0b18e380c48518cc1b5c2d5a877acd93bb6da3a920046d91",
+    "name": "xRocket Gas Funder 3"
+  },
+  {
     "address": "0:393f1a7f102f694e5c6bbcee7d0f58aa06aa1d6a3a23ba59607f4ec434a6b6da",
     "name": "TelePay"
   },
@@ -88,10 +92,6 @@
     "name": "StonFi Router"
   },
   {
-    "address": "0:9c25fd8a1651fdc48c77773b72b71c51164dca419284601afe7f49c520ed61dd",
-    "name": "Omniston Fee Vault"
-  },
-  {
     "address": "0:9da971af38d2f03abdf308d5f91636a97e5a2b07a66c39d71d7cbae3b032eddc",
     "name": "Anatoly Makosov"
   },
@@ -110,10 +110,6 @@
   {
     "address": "0:bd95039a1070ba6004a2249d8daca10e9484cc31099cf23d3f899107cbee2c97",
     "name": "MyTonWallet Swap Fees 2"
-  },
-  {
-    "address": "0:c03f27bb1c03c0025e165e9cf98ce09d85fd87f61f50924cd143ee8ae6eb22b9",
-    "name": "STON.fi DEX"
   },
   {
     "address": "0:c21fabd3d0cbd5a746c160d8e838da6481be7534c3cd3895c54161b9e17a0802",
