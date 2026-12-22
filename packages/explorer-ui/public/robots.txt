@@ -1,2 +1,29 @@
-User-Agent: *
-Allow: /
+User-agent: *
+Disallow: /
+
+# Public pages and their mainnet URLs
+Allow: /$
+Allow: /?network=mainnet$
+Allow: /tokens$
+Allow: /tokens?network=mainnet$
+Allow: /config$
+Allow: /config?network=mainnet$
+Allow: /elections$
+Allow: /elections?network=mainnet$
+Allow: /abi$
+Allow: /abi?network=mainnet$
+Allow: /address-converter$
+Allow: /address-converter?network=mainnet$
+Allow: /cell$
+Allow: /cell?network=mainnet$
+Allow: /emulate$
+Allow: /emulate?network=mainnet$
+
+# ABI details
+Allow: /abi/
+Disallow: /abi/*?
+Allow: /abi/*?network=mainnet$
+
+# Static resources
+Allow: /assets/
+Allow: /favicon
