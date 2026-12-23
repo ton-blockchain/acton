@@ -235,6 +235,7 @@ update-template-wrappers:
 
 precommit: fmt fmt-ui build build-ui check check-ui
 
+[env("RUSTC_WRAPPER", "")]
 cargo-clean:
     cargo clean
     cargo clean --manifest-path apps/actonscan-backend/Cargo.toml
