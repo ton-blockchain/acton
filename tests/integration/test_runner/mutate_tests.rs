@@ -252,6 +252,28 @@ fn mutation_project(name: &str) -> Project {
         .build()
 }
 
+#[test]
+fn mutation_overrides_file_accepts_payload_larger_than_single_argv_limit() {
+    let project = mutation_project("j-mutation-overrides-large-file");
+    let overrides_path = project.path().join("mutation-overrides.txt");
+    let oversized_payload = format!("main:{}", "A".repeat(256 * 1024));
+    fs::write(&overrides_path, oversized_payload).expect("write oversized overrides file");
+
+    let output = project
+        .acton()
+        .test()
+        .arg("--mutate-overrides-file")
+        .arg(&overrides_path)
+        .run()
+        .failure();
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Failed to decode mutation override for main"),
+        "expected the child test process to read and decode the file-backed payload, got:\n{stderr}"
+    );
+}
+
 fn git(project_root: &Path, args: &[&str]) -> Output {
     Command::new("git")
         .args(args)

@@ -445,9 +445,18 @@ enum Commands {
             long,
             help = "Internal flag for overrides",
             help_heading = "Mutation Testing",
-            hide = true
+            hide = true,
+            conflicts_with = "mutate_overrides_file"
         )]
         mutate_overrides: Option<String>,
+        #[arg(
+            long,
+            help = "Internal file-backed channel for mutation overrides",
+            help_heading = "Mutation Testing",
+            hide = true,
+            conflicts_with = "mutate_overrides"
+        )]
+        mutate_overrides_file: Option<String>,
         #[arg(
             long,
             help = "Contract to mutate during mutation testing",
@@ -2185,6 +2194,7 @@ fn main() {
             save_test_trace,
             mutate,
             mutate_overrides,
+            mutate_overrides_file,
             mutate_contract,
             mutation_rules_file,
             mutation_session_id,
@@ -2243,6 +2253,7 @@ fn main() {
                     save_test_trace,
                     mutate,
                     mutate_overrides,
+                    mutate_overrides_file,
                     mutate_contract,
                     mutation_rules_file,
                     mutation_session_id,
@@ -3126,6 +3137,7 @@ fn create_test_config(
     save_test_trace: Option<String>,
     mutate: bool,
     mutate_overrides: Option<String>,
+    mutate_overrides_file: Option<String>,
     mutate_contract: Option<String>,
     mutation_rules_file: Option<String>,
     mutation_session_id: Option<String>,
@@ -3144,6 +3156,10 @@ fn create_test_config(
     ui_port: Option<u16>,
 ) -> anyhow::Result<TestConfig> {
     let acton_config = ActonConfig::load();
+    let mutate_overrides = mutate_overrides_file
+        .map(|path| fs::read_to_string(path))
+        .transpose()?
+        .or(mutate_overrides);
 
     if let Ok(acton_config) = &acton_config
         && let Some(test_settings) = &acton_config.test
