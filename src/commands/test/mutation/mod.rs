@@ -565,7 +565,9 @@ fn run_single_mutation(
         // Keep potentially large dependent-contract BOCs out of argv. The named
         // temporary file remains alive until the child process has completed.
         let mut overrides_file = NamedTempFile::new()?;
-        overrides_file.write_all(format_mutation_overrides_arg(&mutation_overrides).as_bytes())?;
+        let overrides = format_mutation_overrides_arg(&mutation_overrides);
+        overrides_file.write_all(overrides.as_bytes())?;
+        overrides_file.flush()?;
 
         let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("acton"));
         let mut cmd = process::Command::new(exe);
