@@ -6,9 +6,9 @@ use crate::block::types::{
 use crate::types::Hash256;
 use anyhow::Context;
 use rston::boc::Boc;
-use rston::cell::{Cell, CellBuilder, Lazy, LazyExotic};
+use rston::cell::{Cell, CellBuilder, Lazy};
 use rston::dict::{AugDict, Dict};
-use rston::merkle::MerkleUpdate;
+use rston::merkle::{MerkleUpdate, StateUpdate};
 use rston::models::block::{
     Block, BlockExtra, BlockInfo, BlockRef, McBlockExtra, PrevBlockRef, ShardDescription,
     ShardHashes, ShardIdent, ValueFlow,
@@ -41,7 +41,7 @@ pub(crate) fn create_masterchain_block_boc(
         info: Lazy::new(&info).context("Failed to wrap masterchain block info")?,
         value_flow: Lazy::new(&ValueFlow::default())
             .context("Failed to wrap masterchain value flow")?,
-        state_update: LazyExotic::new(&state_update)
+        state_update: StateUpdate::new(&state_update)
             .context("Failed to wrap masterchain state update")?,
         extra: Lazy::new(&extra).context("Failed to wrap masterchain block extra")?,
     };

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use expect_test::expect;
 use rston::dict::AugDict;
-use rston::merkle::MerkleUpdate;
+use rston::merkle::{MerkleUpdate, StateUpdate};
 use rston::models::{
     AccountBlock, AccountBlocks, AccountStatus, AccountStatusChange, Block, BlockExtra, BlockId,
     BlockInfo, ComputePhase, ComputePhaseSkipReason, CurrencyCollection, HashUpdate, IntMsgInfo,
@@ -102,7 +102,7 @@ fn block(
             ..Default::default()
         })?,
         value_flow: Lazy::new(&ValueFlow::default())?,
-        state_update: Lazy::new(&MerkleUpdate::default())?,
+        state_update: StateUpdate::new(&MerkleUpdate::default())?,
         extra: Lazy::new(&BlockExtra {
             account_blocks: Lazy::new(&accounts)?,
             ..Default::default()

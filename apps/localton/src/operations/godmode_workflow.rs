@@ -99,7 +99,7 @@ pub(super) async fn live_command(layout: &Layout, command: &GodmodeCommand) -> R
             );
             let block = validate_block(&plan.masterchain, false)?;
             ensure!(
-                block.state_update.load()?.new_hash == *sources.masterchain_state.repr_hash(),
+                block.state_update.header()?.new_hash == *sources.masterchain_state.repr_hash(),
                 "Masterchain state differs from the plan"
             );
             for shard in &plan.shard_blocks {
@@ -113,7 +113,7 @@ pub(super) async fn live_command(layout: &Layout, command: &GodmodeCommand) -> R
                     "Shard hardfork has not been applied"
                 );
                 ensure!(
-                    validate_block(shard, true)?.state_update.load()?.new_hash
+                    validate_block(shard, true)?.state_update.header()?.new_hash
                         == *source.state.repr_hash(),
                     "Shard state differs from the plan"
                 );
@@ -313,7 +313,7 @@ pub(super) fn install(
         info.seqno == prev.seqno.checked_add(1).context("Sequence overflow")?
             && mc
                 .state_update
-                .load()?
+                .header()?
                 .old_hash
                 .to_string()
                 .eq_ignore_ascii_case(&observed.state_hash),
@@ -418,7 +418,7 @@ mod tests {
                     root_hash: prev.root_hash.to_string(),
                     file_hash: prev.file_hash.to_string(),
                 },
-                state_hash: block.state_update.load().unwrap().old_hash.to_string(),
+                state_hash: block.state_update.header().unwrap().old_hash.to_string(),
             },
         )
         .unwrap();

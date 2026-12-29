@@ -325,7 +325,7 @@ fn invalid_model(context: &'static str) -> impl FnOnce(rston::error::Error) -> D
 pub(crate) fn test_batch(seqno: u32) -> Batch {
     use rston::{
         cell::{CellBuilder, Lazy},
-        merkle::MerkleUpdate,
+        merkle::{MerkleUpdate, StateUpdate},
         models::{BlockExtra, ShardIdent, ValueFlow},
     };
 
@@ -340,7 +340,7 @@ pub(crate) fn test_batch(seqno: u32) -> Batch {
         global_id: 0,
         info: Lazy::new(&info).unwrap(),
         value_flow: Lazy::new(&ValueFlow::default()).unwrap(),
-        state_update: Lazy::new(&MerkleUpdate::default()).unwrap(),
+        state_update: StateUpdate::new(&MerkleUpdate::default()).unwrap(),
         extra: Lazy::new(&BlockExtra::default()).unwrap(),
     };
     let root = CellBuilder::build_from(&block).unwrap();
