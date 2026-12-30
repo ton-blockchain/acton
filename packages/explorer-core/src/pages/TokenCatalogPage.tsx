@@ -180,6 +180,7 @@ export const TokenCatalogPage: FC<TokenCatalogPageProps> = ({client, embedded = 
     <TokenCatalogLayout embedded={embedded} order={order} onOrderChange={setOrder}>
       <section
         className={styles.tableLayout}
+        data-snow-ledge=""
         aria-busy={state.isLoading || state.isLoadingMore}
         aria-label={state.isLoading ? "Loading tokens" : undefined}
       >

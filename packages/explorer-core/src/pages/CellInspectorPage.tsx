@@ -310,7 +310,7 @@ export const CellInspectorPage: FC<CellInspectorPageProps> = ({getVerificationUr
 
   return (
     <section className={styles.container}>
-      <div className={styles.workspace}>
+      <div className={styles.workspace} data-snow-ledge="">
         <CellInspectorInputPanel
           input={input}
           onInputChange={handleInputChange}

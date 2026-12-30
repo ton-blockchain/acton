@@ -1,0 +1,71 @@
+.scene {
+  position: relative;
+  width: min(91%, clamp(370px, 51vh, 520px));
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.scene:focus-visible {
+  outline: 2px solid var(--acton-color-accent);
+  outline-offset: 4px;
+}
+
+.scene img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.glint,
+.star {
+  position: absolute;
+  width: 5%;
+  aspect-ratio: 1;
+  left: 52%;
+  top: 46%;
+  background: white;
+  clip-path: polygon(50% 0, 60% 39%, 100% 50%, 60% 61%, 50% 100%, 40% 61%, 0 50%, 40% 39%);
+  animation: shimmer 4s ease-in-out infinite;
+}
+
+.star {
+  top: 2%;
+  left: 77.6%;
+  animation-delay: -2s;
+}
+
+@keyframes shimmer {
+  0%,
+  55%,
+  100% {
+    transform: scale(0);
+  }
+  75% {
+    transform: scale(1.2) rotate(90deg);
+  }
+}
+
+.fireworks {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+@media (max-width: 768px) {
+  .scene {
+    width: min(83%, 380px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star,
+  .glint {
+    animation: none;
+  }
+}

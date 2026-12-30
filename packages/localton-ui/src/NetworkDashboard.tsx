@@ -329,6 +329,8 @@ interface NetworkDashboardContentProps {
   readonly renderNodeActions?: (node: NodeView) => ReactNode
   readonly showValidatorPerformance?: boolean
   readonly showValidatorProduction?: boolean
+  /** Optional host artwork anchored to the scrolling timeline, independent of collector data. */
+  readonly timelineOverlay?: ReactNode
   readonly tps: TpsView | undefined
   readonly view?: NetworkDashboardView
 }
@@ -342,6 +344,7 @@ export function NetworkDashboardContent({
   renderNodeActions,
   showValidatorPerformance = true,
   showValidatorProduction = true,
+  timelineOverlay,
   tps,
   view = "all",
 }: NetworkDashboardContentProps) {
@@ -356,7 +359,12 @@ export function NetworkDashboardContent({
 
       {view === "all" || view === "validators" ? (
         <>
-          <ElectionSection election={network.election} nodes={network.nodes} now={now} />
+          <ElectionSection
+            election={network.election}
+            nodes={network.nodes}
+            now={now}
+            timelineOverlay={timelineOverlay}
+          />
           {showValidatorProduction ? <ValidatorsSection nodes={network.nodes} /> : null}
           {showValidatorPerformance ? (
             <ValidatorPerformanceSection network={network} onAddressClick={onAddressClick} />

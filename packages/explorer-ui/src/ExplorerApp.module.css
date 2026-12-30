@@ -79,6 +79,7 @@
 }
 
 .brand {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -97,6 +98,17 @@
   flex: 0 0 auto;
   width: 26px;
   height: 26px;
+}
+
+.brand[data-decorated="true"]::after {
+  position: absolute;
+  top: -3px;
+  left: -2px;
+  width: 24px;
+  height: 19px;
+  pointer-events: none;
+  background: url("./assets/winter-hat.svg") center / contain no-repeat;
+  content: "";
 }
 
 .nav {
@@ -847,6 +859,11 @@
   flex: 1 0 auto;
   min-height: 0;
   flex-direction: column;
+}
+
+.main[data-decorated="true"] {
+  position: relative;
+  isolation: isolate;
 }
 
 @media (max-width: 640px) {

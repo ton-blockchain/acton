@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 
 ### Explorer
 
+- From December 15 through January 7, ActonScan lets you roll snowballs and stack three to build a snowman. Your browser remembers where you place it. Double-click to remove it. On Elections, snow piles up ahead of NOW and spills onto the phase below. Click the large snowman on the home page to launch fireworks.
 - The Blocks page fits recent transactions and block lists on mobile screens, and network TPS values animate between refreshes.
 - Transaction pages show breadcrumb-shaped loading placeholders immediately while the trace loads.
 - Mobile transaction summaries place the favorite action immediately after the status and message-route actions above the route. Transaction detail section labels match field labels on desktop and mobile.

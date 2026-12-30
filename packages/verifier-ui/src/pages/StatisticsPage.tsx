@@ -200,7 +200,7 @@ export function StatisticsPage({api}: StatisticsPageProps) {
               </div>
             </header>
 
-            <div className={styles.historyGrid} aria-busy={isLoading}>
+            <div className={styles.historyGrid} aria-busy={isLoading} data-snow-row="">
               <article className={styles.historyPanel}>
                 <header className={styles.historyPanelHeading}>
                   <span className={styles.summaryLabel}>Registry growth</span>
@@ -331,7 +331,7 @@ export function StatisticsPage({api}: StatisticsPageProps) {
           </section>
 
           <section className={styles.compilerSection}>
-            <header className={styles.compilerHeading}>
+            <header className={styles.compilerHeading} data-snow-next="">
               <h2>Tolk compiler versions</h2>
               <span>
                 {isLoading ? "Loading" : <CountValue singular="version" value={versions.length} />}

@@ -156,7 +156,7 @@ export function VerifiedContractsPage({
 
   return (
     <section className={`${styles.container} ${className ?? ""}`}>
-      <section className={styles.hero}>
+      <section className={styles.hero} data-snow-next="">
         <h1 className={styles.title}>Verified contracts</h1>
       </section>
 

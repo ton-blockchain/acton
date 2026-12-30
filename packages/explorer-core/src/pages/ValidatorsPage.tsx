@@ -7,7 +7,7 @@ import {
   type ValidatorSetObservation,
 } from "@acton/localton-ui"
 import {Clock3} from "lucide-react"
-import {useEffect, useState, type FC} from "react"
+import {useEffect, useState, type FC, type ReactNode} from "react"
 
 import type {TonClient, ValidatorCycle} from "../api/client"
 import type {ValidatorSetConfiguration} from "../api/config"
@@ -22,6 +22,7 @@ import styles from "./ValidatorsPage.module.css"
 
 interface ValidatorsPageProps {
   readonly client: TonClient
+  readonly timelineOverlay?: ReactNode
 }
 
 type ValidatorsLoadState =
@@ -37,7 +38,7 @@ const CLOCK_REFRESH_MS = 1000
 const CONFIG_REFRESH_MS = 30_000
 
 /** Adapts explorer config data to the shared validator dashboard for each host application. */
-export const ValidatorsPage: FC<ValidatorsPageProps> = ({client}) => {
+export const ValidatorsPage: FC<ValidatorsPageProps> = ({client, timelineOverlay}) => {
   const [loadState, setLoadState] = useState<ValidatorsLoadState>({status: "loading"})
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const [retry, setRetry] = useState(0)
@@ -88,7 +89,12 @@ export const ValidatorsPage: FC<ValidatorsPageProps> = ({client}) => {
     <section className={styles.container}>
       <ExplorerBreadcrumbs items={[{label: "Elections"}]} />
 
-      <ValidatorsPageContent loadState={loadState} now={now} onRetry={() => setRetry(retry + 1)} />
+      <ValidatorsPageContent
+        loadState={loadState}
+        now={now}
+        onRetry={() => setRetry(retry + 1)}
+        timelineOverlay={timelineOverlay}
+      />
     </section>
   )
 }
@@ -110,10 +116,12 @@ function ValidatorsPageContent({
   loadState,
   now,
   onRetry,
+  timelineOverlay,
 }: {
   readonly loadState: ValidatorsLoadState
   readonly now: number
   readonly onRetry: () => void
+  readonly timelineOverlay?: ReactNode
 }) {
   if (loadState.status === "loading") {
     return (
@@ -152,6 +160,7 @@ function ValidatorsPageContent({
       now={now}
       showValidatorPerformance={false}
       showValidatorProduction={false}
+      timelineOverlay={timelineOverlay}
       tps={undefined}
       view="validators"
     />

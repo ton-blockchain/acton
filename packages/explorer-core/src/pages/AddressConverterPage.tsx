@@ -42,7 +42,7 @@ export function AddressConverterPage({
   }
 
   return (
-    <section className={styles.container}>
+    <section className={styles.container} data-snow-row="">
       <div className={styles.inputPanel}>
         <Input
           aria-label="Address or explorer link"

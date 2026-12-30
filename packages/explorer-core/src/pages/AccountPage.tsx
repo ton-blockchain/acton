@@ -2414,7 +2414,7 @@ export const AccountPage: FC<AccountPageProps> = ({
             ]}
           />
           {showAccountHeader && (
-            <div className={topSectionClassName}>
+            <div className={topSectionClassName} data-snow-row="" data-snow-next="">
               {accountUnavailable && accountLoadIssue ? (
                 <AccountIssueCard issue={accountLoadIssue} />
               ) : (

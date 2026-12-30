@@ -502,7 +502,7 @@ export const FaucetPage: FC<FaucetPageProps> = props => {
   return (
     <div className={styles.page}>
       {!isTestnetSelected && (
-        <section className={styles.networkNotice}>
+        <section className={styles.networkNotice} data-snow-ledge="">
           <div className={styles.networkNoticeCopy}>
             <strong>{selectedNetworkLabel} selected</strong>
             <span>Faucet payouts are always sent on Testnet</span>
