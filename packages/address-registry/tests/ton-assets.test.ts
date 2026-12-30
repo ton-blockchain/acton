@@ -60,6 +60,12 @@ test("parses the searchable fields from ton-assets jettons", () => {
   ])
 })
 
+test("reports the path and value of an invalid jetton master address", () => {
+  expect(() =>
+    parseTonAssetsJettons(JSON.stringify([{address: "not-an-address"}]), "jettons.json"),
+  ).toThrow('jettons.json[0].address must be a valid TON address, got "not-an-address"')
+})
+
 test("rejects malformed ton-assets jettons", () => {
   expect(() =>
     parseTonAssetsJettons(
