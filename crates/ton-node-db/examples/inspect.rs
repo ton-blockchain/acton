@@ -141,9 +141,12 @@ fn inspect_state(args: &Args, db: &NodeDb, record: &StateRecord) -> Result<(Valu
     // descriptor alone is only a local index, not a cryptographic commitment.
     let block = if id.seqno > 0 {
         let bytes = db.read_block(&id, 64 * 1024 * 1024)?;
-        let update = Boc::decode(&bytes)?.parse::<Block>()?.load_state_update()?;
+        let header = Boc::decode(&bytes)?
+            .parse::<Block>()?
+            .state_update
+            .header()?;
         ensure!(
-            &update.new_hash == root.repr_hash(),
+            &header.new_hash == root.repr_hash(),
             "block state-update hash mismatch for {id}"
         );
         Some(bytes)
