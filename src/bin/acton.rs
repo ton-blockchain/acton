@@ -3081,7 +3081,7 @@ fn setup_logging() -> anyhow::Result<()> {
         .format(|out, message, record| {
             out.finish(format_args!(
                 "[{} {}] {}",
-                chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f"),
+                jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S%.3f"),
                 record.level(),
                 message
             ));

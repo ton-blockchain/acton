@@ -3,8 +3,8 @@ use crate::formatter::FormatterContext;
 use acton_config::color::{OwoColorize, colors_enabled};
 use acton_config::test::GasProfileFormat;
 use acton_debug::replayer::{CallFrameInfo, StepMode, Tick, TolkReplayer};
-use chrono;
 use comfy_table::{Cell as TableCell, CellAlignment, Color, ContentArrangement, Table};
+use jiff::Timestamp;
 use rston::boc::Boc;
 use rston::cell::CellSlice;
 use rston::models::{ComputePhase, MsgInfo, TxInfo};
@@ -309,9 +309,9 @@ fn print_opcode_gas_table(
     let mut table = Table::new();
     if let Some(snapshot) = baseline_with_opcodes {
         let baseline_label = baseline_path.unwrap_or("<unknown>");
-        let datetime = chrono::DateTime::from_timestamp(snapshot.timestamp as i64, 0)
-            .unwrap_or(chrono::DateTime::UNIX_EPOCH);
-        let formatted_time = datetime.format("%Y-%m-%d %H:%M:%S UTC");
+        let datetime =
+            Timestamp::from_second(snapshot.timestamp as i64).unwrap_or(Timestamp::UNIX_EPOCH);
+        let formatted_time = datetime.strftime("%Y-%m-%d %H:%M:%S UTC");
 
         print_section_header("GAS USAGE COMPARISON");
         println!(
@@ -477,9 +477,9 @@ fn print_trace_summary_table(
 
     if let Some(snapshot) = baseline_snapshot {
         let baseline_label = baseline_path.unwrap_or("<unknown>");
-        let datetime = chrono::DateTime::from_timestamp(snapshot.timestamp as i64, 0)
-            .unwrap_or(chrono::DateTime::UNIX_EPOCH);
-        let formatted_time = datetime.format("%Y-%m-%d %H:%M:%S UTC");
+        let datetime =
+            Timestamp::from_second(snapshot.timestamp as i64).unwrap_or(Timestamp::UNIX_EPOCH);
+        let formatted_time = datetime.strftime("%Y-%m-%d %H:%M:%S UTC");
 
         print_section_header("CHAIN GAS & FEES SUMMARY COMPARISON");
         println!(

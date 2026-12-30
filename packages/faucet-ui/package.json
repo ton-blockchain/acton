@@ -28,8 +28,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router": "^8.5.3",
-    "valibot": "^1.5.0",
-    "vite-plugin-node-polyfills": "^0.28.0"
+    "valibot": "^1.5.0"
   },
   "devDependencies": {
     "@types/react": "^19.2.7",

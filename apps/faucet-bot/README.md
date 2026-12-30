@@ -1,6 +1,6 @@
 # Faucet bot
 
-Minimal Rust project scaffold for a TON faucet bot using teloxide.
+Minimal Rust project scaffold for a TON faucet bot using `tgbot`.
 
 Логика будущего бота и вопросы для обсуждения описаны в [DESIGN.md](DESIGN.md).
 

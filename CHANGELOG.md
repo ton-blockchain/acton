@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Build Artifacts
 
+- Update transitive dependencies in the UI, documentation, and app templates
+  to resolve npm security advisories.
+
 - `cargo xtask sync-artifacts` downloads artifacts from `ton-blockchain/acton`, regardless of the local Git remote.
 
 ### Verifier
@@ -69,6 +72,10 @@ All notable changes to this project will be documented in this file.
 
 ### Rust libraries
 
+- Update Rust dependencies across the workspace and applications to resolve
+  RustSec advisories in `serde_json`, `maxminddb`, `curve25519-dalek`, and
+  `tokio` and replace versions withdrawn from crates.io.
+
 - `rston::liteclient` provides checked block downloads, authenticated headers,
   block lookup by sequence number or time, and configurable block-proof modes.
 
@@ -78,6 +85,8 @@ All notable changes to this project will be documented in this file.
   use functions in `tvm_ffi::json_stack`.
 
 ### CLI
+
+- JUnit reports include a `skipped` count for each test suite and the entire report.
 
 - Update Markdown and compression dependencies to address RustSec advisories
   RUSTSEC-2026-0414, RUSTSEC-2026-0418, and RUSTSEC-2026-0433.

@@ -48,8 +48,6 @@ keys = { mnemonic-file = "mnemonic.txt" }
 #[cfg(unix)]
 #[test]
 fn create_project_and_run_tests() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("scenario-create-project-and-run-tests")
         .without_acton_toml()
         .build();
@@ -59,8 +57,7 @@ fn create_project_and_run_tests() {
         .acton()
         .arg("new")
         .arg(&project_dir.display().to_string())
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Project name:");
     session.send_line("foobar", "failed to enter project name");
@@ -77,7 +74,7 @@ fn create_project_and_run_tests() {
     session.expect("License: MIT");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
 
     project
         .acton()

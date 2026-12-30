@@ -9,8 +9,8 @@ use acton_config::config::{
     ActonConfig, LibrariesFile, LibraryConfig, global_libraries_path, project_root,
 };
 use anyhow::{Context, anyhow};
-use chrono::{DateTime, Local};
 use inquire::{Select, Text};
+use jiff::{Timestamp, ZonedDateTime};
 use rston::boc::Boc;
 use rston::cell::{Cell, CellBuilder, CellImpl, CellSliceParts, HashBytes};
 use rston::models::{
@@ -892,7 +892,7 @@ fn topup_library_entry(
         "✓".green().bold()
     );
 
-    let last_topup_timestamp = Local::now().to_rfc3339();
+    let last_topup_timestamp = ZonedDateTime::now().strftime("%FT%T%.f%:z").to_string();
     if let Some(metadata_path) = metadata_path {
         let updated = update_library_last_topup_timestamp_in_file(
             metadata_path,
@@ -963,42 +963,36 @@ fn format_duration(seconds: u64) -> String {
 }
 
 fn format_relative_time(timestamp_str: &str) -> String {
-    let Ok(dt) = DateTime::parse_from_rfc3339(timestamp_str) else {
+    let Some(seconds) = elapsed_seconds_since(timestamp_str) else {
         return timestamp_str.to_string();
     };
-    let now = Local::now();
-    let duration = now.signed_duration_since(dt);
 
-    if duration.num_seconds() < 60 {
+    if seconds < 60 {
         return "just now".to_string();
     }
-    if duration.num_minutes() < 60 {
-        return format!("{} min ago", duration.num_minutes());
+    if seconds < 3600 {
+        return format!("{} min ago", seconds / 60);
     }
-    if duration.num_hours() < 24 {
-        return format!("{} hours ago", duration.num_hours());
+    if seconds < 86_400 {
+        return format!("{} hours ago", seconds / 3600);
     }
-    if duration.num_days() < 30 {
-        return format!("{} days ago", duration.num_days());
+
+    let days = seconds / 86_400;
+    if days < 30 {
+        return format!("{days} days ago");
     }
-    if duration.num_days() < 365 {
-        let months = duration.num_days() / 30;
+    if days < 365 {
+        let months = days / 30;
         return format!("{} month{} ago", months, if months > 1 { "s" } else { "" });
     }
-    let years = duration.num_days() / 365;
+    let years = days / 365;
     format!("{} year{} ago", years, if years > 1 { "s" } else { "" })
 }
 
 fn elapsed_seconds_since(timestamp_str: &str) -> Option<u128> {
-    let dt = DateTime::parse_from_rfc3339(timestamp_str).ok()?;
-    let now = Local::now();
-    let duration = now.signed_duration_since(dt);
-
-    if duration.num_seconds() <= 0 {
-        return Some(0);
-    }
-
-    Some(duration.num_seconds() as u128)
+    let timestamp = timestamp_str.parse::<Timestamp>().ok()?;
+    let seconds = Timestamp::now().duration_since(timestamp).as_secs();
+    Some(u128::try_from(seconds).unwrap_or_default())
 }
 
 #[must_use]
@@ -1109,7 +1103,7 @@ fn save_library(
     }
 
     let mut lib_table = Table::new();
-    let now = Local::now().to_rfc3339();
+    let now = ZonedDateTime::now().strftime("%FT%T%.f%:z").to_string();
     lib_table.insert("name", value(contract_name));
     lib_table.insert("hash", value(hash));
     lib_table.insert("code", value(code));
@@ -1260,7 +1254,7 @@ fn format_std_address(address: &StdAddr, network: &Network) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Duration;
+    use jiff::SignedDuration;
     use std::path::PathBuf;
     use std::sync::{LazyLock, Mutex};
     use tempfile::tempdir;
@@ -1378,10 +1372,10 @@ mod tests {
     fn elapsed_seconds_since_handles_invalid_future_and_past_values() {
         assert_eq!(elapsed_seconds_since("not-a-timestamp"), None);
 
-        let future = (Local::now() + Duration::minutes(5)).to_rfc3339();
+        let future = (Timestamp::now() + SignedDuration::from_mins(5)).to_string();
         assert_eq!(elapsed_seconds_since(&future), Some(0));
 
-        let past = (Local::now() - Duration::minutes(2)).to_rfc3339();
+        let past = (Timestamp::now() - SignedDuration::from_mins(2)).to_string();
         let elapsed = elapsed_seconds_since(&past).expect("must parse and compute elapsed");
         assert!(
             elapsed >= 60,

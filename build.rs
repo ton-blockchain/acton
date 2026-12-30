@@ -1,4 +1,4 @@
-use chrono::Utc;
+use jiff::Timestamp;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
@@ -24,7 +24,7 @@ fn main() {
 
     println!("cargo:rustc-env=GIT_HASH={git_hash}");
 
-    let build_date = Utc::now().format("%Y-%m-%d").to_string();
+    let build_date = Timestamp::now().strftime("%Y-%m-%d").to_string();
     println!("cargo:rustc-env=BUILD_DATE={build_date}");
 
     let target_triple = env::var("TARGET").unwrap_or_else(|_| "unknown-target".to_string());

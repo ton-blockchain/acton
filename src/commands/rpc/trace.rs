@@ -10,7 +10,7 @@ use crate::formatter::FormatterContext;
 use acton_config::color::OwoColorize;
 use acton_config::config::ActonConfig;
 use anyhow::{Context, anyhow};
-use chrono::{TimeZone, Utc};
+use jiff::Timestamp;
 use log::warn;
 use num_bigint::BigInt;
 use rston::boc::Boc;
@@ -374,11 +374,10 @@ fn format_trace_time_range(trace: &v3::Trace) -> String {
 }
 
 fn format_trace_time(timestamp: u64) -> String {
-    Utc.timestamp_opt(timestamp as i64, 0)
-        .single()
+    Timestamp::from_second(timestamp as i64)
         .map_or_else(
-            || timestamp.to_string(),
-            |datetime| datetime.format("%Y-%m-%d %H:%M:%S UTC").to_string(),
+            |_| timestamp.to_string(),
+            |datetime| datetime.strftime("%Y-%m-%d %H:%M:%S UTC").to_string(),
         )
         .white()
         .to_string()

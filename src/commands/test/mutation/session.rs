@@ -1,6 +1,6 @@
 use crate::paths;
 use anyhow::anyhow;
-use chrono::Utc;
+use jiff::Timestamp;
 use rand::random;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -98,7 +98,7 @@ pub(crate) struct MutationSummary {
 }
 
 pub(crate) fn now_rfc3339() -> String {
-    Utc::now().to_rfc3339()
+    Timestamp::now().to_string()
 }
 
 fn generate_mutation_session_id(

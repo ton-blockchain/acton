@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use rston::cell::HashBytes;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -878,7 +878,7 @@ fn compiler_abi_from_verified_source(code_hash: &str, source: &Value) -> Option<
 }
 
 fn unix_timestamp() -> u64 {
-    u64::try_from(Utc::now().timestamp_millis()).unwrap_or_default()
+    u64::try_from(Timestamp::now().as_millisecond()).unwrap_or_default()
 }
 
 #[cfg(test)]

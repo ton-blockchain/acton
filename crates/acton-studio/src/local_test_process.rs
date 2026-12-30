@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::sync::{Mutex, RwLock, broadcast, watch};
@@ -48,7 +48,7 @@ impl LocalProcessTestRunRuntime {
             .filter(|run| run.source == TestRunSource::Studio && !run.status.is_finished())
         {
             run.status = TestRunStatus::Failed;
-            run.finished_at = Some(Utc::now());
+            run.finished_at = Some(Timestamp::now());
             run.exit_code = Some(1);
             run.error = Some("Studio stopped before the test run finished".to_owned());
             persist_test_run(&project_root, run).ok();
@@ -131,7 +131,7 @@ impl LocalProcessTestRunRuntime {
         // A final reporter result describes the completed tests. Killing a process
         // that is still flushing its output must not replace that result.
         if !run.status.is_finished() {
-            run.finished_at = Some(Utc::now());
+            run.finished_at = Some(Timestamp::now());
             match status {
                 Ok(status) => {
                     run.exit_code = status.code();

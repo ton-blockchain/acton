@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
@@ -115,10 +115,10 @@ pub struct TestRunRecord {
     pub status: TestRunStatus,
     pub command: Vec<String>,
     #[schema(value_type = String, format = DateTime)]
-    pub started_at: DateTime<Utc>,
+    pub started_at: Timestamp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(value_type = String, format = DateTime)]
-    pub finished_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
     #[serde(default)]
@@ -148,7 +148,7 @@ impl TestRunRecord {
             source,
             status: TestRunStatus::Running,
             command,
-            started_at: Utc::now(),
+            started_at: Timestamp::now(),
             finished_at: None,
             exit_code: None,
             stats: TestRunStats::default(),
@@ -184,10 +184,10 @@ pub struct TestRunSummary {
     pub status: TestRunStatus,
     pub command: Vec<String>,
     #[schema(value_type = String, format = DateTime)]
-    pub started_at: DateTime<Utc>,
+    pub started_at: Timestamp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(value_type = String, format = DateTime)]
-    pub finished_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
     pub stats: TestRunStats,

@@ -1,14 +1,10 @@
 import path from "node:path"
-import {createRequire} from "node:module"
 
 import react from "@vitejs/plugin-react"
 import {defineConfig, loadEnv, type ProxyOptions} from "vite"
-import {nodePolyfills} from "vite-plugin-node-polyfills"
 
+import {browserPolyfills} from "../ui/vite/browserPolyfills.ts"
 import {themeBootstrap} from "../ui/vite/themeBootstrap.ts"
-
-const require = createRequire(import.meta.url)
-const nodePolyfillsRoot = path.dirname(path.dirname(require.resolve("vite-plugin-node-polyfills")))
 
 const toncenterDevProxy = (
   prefix: string,
@@ -87,25 +83,12 @@ export default defineConfig(({mode}) => {
   )
 
   return {
-    plugins: [
-      themeBootstrap({storageKey: "explorerTheme"}),
-      react(),
-      nodePolyfills({
-        include: ["buffer", "path"],
-        globals: {
-          Buffer: true,
-        },
-      }),
-    ],
+    plugins: [themeBootstrap({storageKey: "explorerTheme"}), react(), browserPolyfills()],
     resolve: {
       dedupe: ["@acton/ui", "react", "react-dom"],
       alias: {
         "@acton/transaction-ui": path.resolve(import.meta.dirname, "../transaction-ui/src"),
         "@tasm-spec": path.resolve(import.meta.dirname, "../../crates/tasm-core/spec"),
-        "vite-plugin-node-polyfills/shims/buffer": path.resolve(
-          nodePolyfillsRoot,
-          "shims/buffer/index.ts",
-        ),
       },
     },
     build: {

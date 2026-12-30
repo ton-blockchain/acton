@@ -57,5 +57,5 @@ cognitive_complexity = "allow"
 too_many_lines = "allow"
 
 [dependencies]
-teloxide = { version = "0.17", default-features = false, features = ["ctrlc_handler", "macros", "rustls"] }
-tokio = { version = "1.53.3", features = ["macros", "rt-multi-thread"] }
+tgbot = "0.49.0"
+tokio = { version = "1.53.3", features = ["macros", "rt-multi-thread", "signal"] }

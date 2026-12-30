@@ -42,8 +42,7 @@
     "react-router": "^8.5.3",
     "shiki": "^3.22.0",
     "ton-source-map": "^0.2.2",
-    "valibot": "^1.5.0",
-    "vite-plugin-node-polyfills": "^0.28.0"
+    "valibot": "^1.5.0"
   },
   "devDependencies": {
     "@types/node": "^25.0.3",

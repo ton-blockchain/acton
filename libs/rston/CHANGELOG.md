@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Require `serde_json` 1.0.157 and Tokio 1.53.3 or later for the optional
+  features that use them.
+
 ## [0.6.0] - 2026-12-30
 
 ### Breaking changes

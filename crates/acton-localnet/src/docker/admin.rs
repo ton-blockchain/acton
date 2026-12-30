@@ -113,7 +113,7 @@ impl DockerNetwork {
         let mut op = saved.operation;
         if op.is_active() {
             op.phase = "failed".into();
-            op.finished_at = Some(chrono::Utc::now().to_rfc3339());
+            op.finished_at = Some(jiff::Timestamp::now().to_string());
             op.error = Some(concat!(
                 "The localnet service restarted before the operation result was recorded. ",
                 "Recovery ran before startup. Inspect the account before submitting another edit"
@@ -720,7 +720,7 @@ mod tests {
         let operation = AdminOperation {
             id: request.id().into(),
             phase: "preparing".into(),
-            started_at: chrono::Utc::now().to_rfc3339(),
+            started_at: jiff::Timestamp::now().to_string(),
             finished_at: None,
             error: None,
             block_seqno: None,

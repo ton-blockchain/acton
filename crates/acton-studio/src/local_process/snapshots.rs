@@ -61,7 +61,7 @@ pub(super) async fn start(
     let operation = EnvironmentSnapshotOperation {
         kind,
         phase: Phase::Preparing,
-        started_at: chrono::Utc::now().to_rfc3339(),
+        started_at: jiff::Timestamp::now().to_string(),
         finished_at: None,
         snapshot_id,
         snapshot_name: name,
@@ -83,7 +83,7 @@ pub(super) async fn start(
 
         let result = run(&runtime, &environment, &operation, status).await;
         let mut finished = operation;
-        finished.finished_at = Some(chrono::Utc::now().to_rfc3339());
+        finished.finished_at = Some(jiff::Timestamp::now().to_string());
 
         match result {
             Ok(snapshot) => {

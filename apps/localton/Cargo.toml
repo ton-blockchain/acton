@@ -57,7 +57,7 @@ hex = "0.4"
 include_dir = "0.7"
 indicatif = "0.18.3"
 localton-indexer = { path = "crates/indexer" }
-maxminddb = "0.30.3"
+maxminddb = "0.31.0"
 nix = { version = "0.30", features = ["process", "signal"] }
 num-bigint = "0.4"
 rand = "0.8"

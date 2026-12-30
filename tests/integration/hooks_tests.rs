@@ -254,7 +254,6 @@ esac
 #[cfg(unix)]
 #[test]
 fn test_hooks_new_interactive_defaults_to_default() {
-    use expectrl::Eof;
     use std::time::Duration;
 
     let project = ProjectBuilder::new("hooks-new-interactive-default").build();
@@ -264,15 +263,14 @@ fn test_hooks_new_interactive_defaults_to_default() {
         .current_dir(project.path())
         .arg("hooks")
         .arg("new")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(10)));
+        .spawn_pty(Duration::from_secs(10));
 
     session.expect("Git hooks:");
     session.send_line("", "failed to select default pre-push hook");
     session.expect("Hooks template:");
     session.send_line("", "failed to select default hooks template");
     session.expect("Created default pre-push hook in .githooks");
-    session.expect(Eof);
+    session.expect_eof();
 
     session.assert_file_snapshot_matches(
         ".githooks/pre-push",
