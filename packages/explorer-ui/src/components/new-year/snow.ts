@@ -16,18 +16,27 @@ function ledgeBounds(element: Element) {
   const rect = element.getBoundingClientRect()
   if (!rect.width || !rect.height) return
 
-  for (let surface: Element | null = element; surface; surface = surface.firstElementChild) {
-    const box = surface.getBoundingClientRect()
-    if (box.left !== rect.left || box.top !== rect.top || box.right !== rect.right) return
-
+  let surface = element
+  while (surface instanceof HTMLElement) {
     const style = getComputedStyle(surface)
     // Pill-shaped timeline tracks use a large radius that CSS reduces to half their height.
-    const limit = Math.min(box.width, box.height) / 2
+    const limit = Math.min(rect.width, rect.height) / 2
     const left = Math.min(limit, Number.parseFloat(style.borderTopLeftRadius))
     const right = Math.min(limit, Number.parseFloat(style.borderTopRightRadius))
     if (left || right || style.borderTopWidth !== "0px") {
-      return {left: box.left + left, top: box.top, width: box.width - left - right}
+      return {left: rect.left + left, top: rect.top, width: rect.width - left - right}
     }
+
+    // Responsive tables hide one of their two layouts. Compare layout offsets so a card's
+    // entrance animation cannot move its supporting edge during measurement.
+    const child = Array.from(surface.children).find(
+      el => el instanceof HTMLElement && el.offsetWidth,
+    )
+    if (!(child instanceof HTMLElement) || child.offsetWidth !== surface.offsetWidth) return
+    const local = child.offsetParent === surface
+    if (child.offsetTop !== (local ? 0 : surface.offsetTop)) return
+    if (child.offsetLeft !== (local ? 0 : surface.offsetLeft)) return
+    surface = child
   }
 }
 
@@ -77,6 +86,8 @@ interface Drift {
   first: number
   profile: number[]
   heights: number[]
+  strip?: CanvasRenderingContext2D
+  dirty?: boolean
 }
 
 /** Rebalance swept and fallen snow above the original surface. Only the excess spills over the edge. */
@@ -110,7 +121,7 @@ export function startSnow(
   canvas: HTMLCanvasElement,
   area: SnowArea,
   dark: boolean,
-  layer: HTMLDivElement | null,
+  {figures: layer, banks}: {figures: HTMLDivElement | null; banks: HTMLDivElement | null},
 ) {
   const root = canvas.parentElement
   const drawingContext = canvas.getContext("2d")
@@ -127,6 +138,7 @@ export function startSnow(
       ? "[data-timeline-segment]"
       : "[data-snow-ledge], [data-snow-row] > *, [data-snow-next] + *"
   const depth = {home: 11, header: 5, timeline: 6, details: 10}[area]
+  const stripHeight = Math.ceil(depth * 1.5)
   const flakes: Flake[] = []
   let drifts: Drift[] = []
   let width = 0
@@ -193,6 +205,7 @@ export function startSnow(
       }
     }
     sweep.x = x
+    drift.dirty = true
     lastSweep = performance.now()
     if (reduced.matches) draw(0, 0)
     schedule()
@@ -243,45 +256,53 @@ export function startSnow(
     }
   }
 
+  function drawDrift(drift: Drift, dt: number) {
+    const {strip, first, heights, profile} = drift
+    if (first >= heights.length || (strip && !drift.dirty)) return
+    const surface = strip ?? context
+    const x = strip ? 0 : drift.x
+    const y = strip ? stripHeight : drift.y
+    if (strip) strip.clearRect(0, 0, drift.width, stripHeight)
+    drift.dirty = false
+
+    let peak = 0
+    surface.beginPath()
+    surface.moveTo(x + first * step, y)
+    for (let i = first; i < heights.length; i++) {
+      const refill = profile[i] - heights[i]
+      if (!marker || refill > 0) heights[i] += refill * dt * 0.16
+      if (Math.abs(refill) > 0.02) drift.dirty = true
+      peak = Math.max(peak, heights[i])
+      surface.quadraticCurveTo(
+        x + step * i,
+        y - heights[i],
+        x + step * (i + 0.5),
+        y - (heights[i] + (heights[i + 1] ?? 0)) / 2,
+      )
+    }
+    surface.lineTo(x + drift.width, y)
+    surface.closePath()
+    const gradient = surface.createLinearGradient(0, y - Math.max(4, peak * 0.8), 0, y)
+    gradient.addColorStop(0, "#ffffff")
+    gradient.addColorStop(0.58, "#eff7ff")
+    gradient.addColorStop(1, dark ? "#a5c9ec" : "#d2e7ff")
+    surface.fillStyle = gradient
+    surface.fill()
+    surface.strokeStyle = dark ? "#e3f1ff" : "#a1c5ef"
+    surface.lineWidth = 0.7
+    surface.stroke()
+  }
+
   function draw(time: number, dt: number) {
     context.clearRect(0, 0, width, height)
     const now = marker
       ? marker.getBoundingClientRect().left - canvas.getBoundingClientRect().left
       : 0
     if (marker) plough(now)
+    for (const drift of drifts) drawDrift(drift, dt)
 
-    const offset = area === "details" && drifts.length > 0 ? parent.getBoundingClientRect().top : 0
-    for (const drift of drifts) {
-      const {x, first, heights, profile} = drift
-      const y = drift.y + offset
-      if (first >= heights.length || y < 0 || y > height + depth) continue
-      let peak = 0
-      context.beginPath()
-      context.moveTo(x + first * step, y)
-      for (let i = first; i < heights.length; i++) {
-        const refill = profile[i] - heights[i]
-        if (!marker || refill > 0) heights[i] += refill * dt * 0.16
-        peak = Math.max(peak, heights[i])
-        context.quadraticCurveTo(
-          x + step * i,
-          y - heights[i],
-          x + step * (i + 0.5),
-          y - (heights[i] + (heights[i + 1] ?? 0)) / 2,
-        )
-      }
-      context.lineTo(x + drift.width, y)
-      context.closePath()
-      const gradient = context.createLinearGradient(0, y - Math.max(4, peak * 0.8), 0, y)
-      gradient.addColorStop(0, "#ffffff")
-      gradient.addColorStop(0.58, "#eff7ff")
-      gradient.addColorStop(1, dark ? "#a5c9ec" : "#d2e7ff")
-      context.fillStyle = gradient
-      context.fill()
-      context.strokeStyle = dark ? "#e3f1ff" : "#a1c5ef"
-      context.lineWidth = 0.7
-      context.stroke()
-    }
-
+    // Only falling particles need the conversion from page coordinates to the viewport.
+    const offset = banks && drifts.length > 0 ? parent.getBoundingClientRect().top : 0
     for (let index = flakes.length - 1; index >= 0; index--) {
       const particle = flakes[index]
       const {load, size} = particle
@@ -309,6 +330,7 @@ export function startSnow(
           const surface = drift.y + offset - drift.heights[i]
           if (oldY <= surface && particle.y >= surface) {
             drift.heights[i] = Math.min(depth, drift.heights[i] + size * 0.6)
+            drift.dirty = true
             landed = true
             break
           }
@@ -343,6 +365,29 @@ export function startSnow(
     if (visible && !reduced.matches && !frame) frame = requestAnimationFrame(tick)
   }
 
+  // The browser scrolls these thin canvases with the cards even between animation frames.
+  // Allocating just the visible strip above each ledge keeps long pages inexpensive.
+  function positionBanks(host: HTMLDivElement, scale: number) {
+    for (const [index, drift] of drifts.entries()) {
+      const strip =
+        (host.children[index] as HTMLCanvasElement | undefined) ?? document.createElement("canvas")
+      if (!strip.parentElement) host.append(strip)
+      strip.style.left = `${drift.x}px`
+      strip.style.top = `${drift.y - stripHeight}px`
+      strip.style.width = `${drift.width}px`
+      strip.style.height = `${stripHeight}px`
+      const pixelWidth = Math.round(drift.width * scale)
+      const pixelHeight = Math.round(stripHeight * scale)
+      if (drift.strip && strip.width === pixelWidth && strip.height === pixelHeight) continue
+      strip.width = pixelWidth
+      strip.height = pixelHeight
+      drift.strip = strip.getContext("2d") ?? undefined
+      drift.strip?.setTransform(strip.width / drift.width, 0, 0, strip.height / stripHeight, 0, 0)
+      drift.dirty = true
+    }
+    while (host.childElementCount > drifts.length) host.lastElementChild?.remove()
+  }
+
   function measure() {
     const bounds = canvas.getBoundingClientRect()
     width = bounds.width
@@ -358,6 +403,7 @@ export function startSnow(
       if (drift) next.push(drift)
     }
     drifts = next
+    if (banks) positionBanks(banks, scale)
     figures?.align(drifts)
     if (area !== "header" && !marker) {
       const count = Math.min(160, Math.ceil((width * height) / 8000))
@@ -403,10 +449,6 @@ export function startSnow(
     schedule()
   })
   visibility.observe(canvas)
-  const followScroll = () => {
-    if (drifts.length > 0) draw(performance.now(), 0)
-  }
-  if (area === "details") globalThis.addEventListener("scroll", followScroll, {passive: true})
   reduced.addEventListener("change", measure)
   root.addEventListener("pointermove", brush, {passive: true})
   root.addEventListener("pointerleave", stopRolling)
@@ -417,7 +459,7 @@ export function startSnow(
     visibility.disconnect()
     replacements.disconnect()
     resize.disconnect()
-    globalThis.removeEventListener("scroll", followScroll)
+    banks?.replaceChildren()
     reduced.removeEventListener("change", measure)
     root.removeEventListener("pointermove", brush)
     root.removeEventListener("pointerleave", stopRolling)

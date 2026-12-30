@@ -67,6 +67,36 @@ test("rolls separate snowballs and remembers a manually stacked snowman off the 
   await expect(figures).toHaveCount(0)
 })
 
+test("snow stays on each panel between scroll events and the next animation frame", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-30T12:00:00Z"))
+  await page.setViewportSize({width: 1136, height: 340})
+  await page.goto("/address-converter")
+  const banks = page.locator("main [data-snow-banks] canvas")
+  await expect(banks).toHaveCount(2)
+
+  // Read geometry synchronously so a scroll listener cannot correct a lagging layer first.
+  const positions = await banks.evaluateAll(strips => {
+    const panels = document.querySelectorAll("main [data-snow-row] > *")
+    return [0, 76, 20, 0].map(top => {
+      window.scrollTo({top, behavior: "instant"})
+      const gaps = strips.map(
+        (strip, index) =>
+          strip.getBoundingClientRect().bottom - panels[index].getBoundingClientRect().top,
+      )
+      return [window.scrollY, ...gaps]
+    })
+  })
+
+  expect(positions).toEqual([
+    [0, 0, 0],
+    [76, 0, 0],
+    [20, 0, 0],
+    [0, 0, 0],
+  ])
+})
+
 test("removes decorations after January 7 without interrupting search", async ({page}) => {
   await page.clock.install({time: new Date("2027-01-07T23:58:00Z")})
   await page.clock.pauseAt(new Date("2027-01-07T23:59:59Z"))

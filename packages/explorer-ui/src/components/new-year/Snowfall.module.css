@@ -23,6 +23,18 @@
   z-index: -1;
 }
 
+.banks {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: clip;
+}
+
+.banks canvas {
+  position: absolute;
+}
+
 .figures {
   position: absolute;
   inset: 0;
