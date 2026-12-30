@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
 ### Breaking changes
 
 - `Block::state_update` is a `StateUpdate`, which holds a block's update in either

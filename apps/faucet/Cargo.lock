@@ -2014,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "rston"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ahash",
  "base64",
@@ -2039,7 +2039,7 @@ dependencies = [
 
 [[package]]
 name = "rston-proc"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "proc-macro2",
  "quote",
