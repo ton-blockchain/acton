@@ -235,7 +235,7 @@ impl LocalLiteClient {
                     .checked_block(block_id)
                     .await?
                     .state_update
-                    .load()?
+                    .header()?
                     .new_hash
                     == *cell.repr_hash()
             {
@@ -257,7 +257,7 @@ impl LocalLiteClient {
                     self.checked_block(seed.clone())
                         .await?
                         .state_update
-                        .load()?
+                        .header()?
                         .new_hash
                 };
                 let cell = Boc::decode(

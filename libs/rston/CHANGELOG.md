@@ -2,7 +2,17 @@
 
 ## [Unreleased]
 
+### Breaking changes
+
+- `Block::state_update` is a `StateUpdate`, which holds a block's update in either
+  of its two formats. Build it with `StateUpdate::new`, and read the hashes it
+  connects with `StateUpdate::header`; `load` still reads the older format.
+
 ### Fixed
+
+- Blocks of networks with global version 19 are read, and LiteClient proves account
+  states against them. Their state update is an ordinary cell with a compact Merkle
+  update, where earlier blocks carry an exotic one.
 
 - Cell hashing preserves sparse level masks at each significant level. Nested
   Merkle proofs now produce the same block root hashes as TON nodes.

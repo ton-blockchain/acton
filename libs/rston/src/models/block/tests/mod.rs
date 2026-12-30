@@ -324,3 +324,24 @@ fn proof_for_shardchain_block() {
 }
 
 mod block_proof;
+
+/// Testnet masterchain block 107535149, produced under global version 19.
+#[test]
+fn block_with_compact_state_update() {
+    let boc = include_bytes!("mc_block_compact_update.boc");
+    let cell = Boc::decode(boc).unwrap();
+    let block = cell.parse::<Block>().unwrap();
+
+    assert!(block.state_update.is_compact());
+    assert_eq!(
+        block.state_update.header().unwrap().new_hash,
+        "d3a085981aa0015daba5aea0c9eaa28a581e5a3520a22ee7b1e37aeeaaa5a186"
+            .parse::<HashBytes>()
+            .unwrap()
+    );
+    assert_eq!(
+        block.load_state_update(),
+        Err(Error::UnexpectedOrdinaryCell)
+    );
+    assert_eq!(CellBuilder::build_from(&block).unwrap(), cell);
+}

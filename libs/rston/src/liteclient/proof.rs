@@ -565,8 +565,7 @@ fn block_state(
     state_proof: Cell,
 ) -> Result<StateProof, ProofError> {
     let block = checked_block(block_proof, id)?;
-    let state_hash =
-        crate::merkle::MerkleUpdate::load_from_cell(block.state_update.as_ref())?.new_hash;
+    let state_hash = block.state_update.header()?.new_hash;
     let state = StateProof::load_from(&mut unwrap_proof(state_proof, &state_hash)?.as_slice()?)?;
     if state.shard != id.shard || state.seqno != id.seqno {
         return Err(ProofError::Invalid(
@@ -614,7 +613,7 @@ struct BlockProofView {
     _global_id: i32,
     info: Cell,
     _value_flow: Cell,
-    state_update: Cell,
+    state_update: crate::merkle::StateUpdate,
     extra: Cell,
 }
 

@@ -32,9 +32,9 @@ pub mod request;
 
 use anyhow::{Context, bail, ensure};
 use rston::boc::Boc;
-use rston::cell::{Cell, CellBuilder, Lazy, LazyExotic};
+use rston::cell::{Cell, CellBuilder, Lazy};
 use rston::dict::Dict;
-use rston::merkle::{FilterAction, MerkleFilter, MerkleUpdate};
+use rston::merkle::{FilterAction, MerkleFilter, MerkleUpdate, StateUpdate};
 use rston::models::account::ShardAccount;
 use rston::models::block::{
     Block, BlockExtra, BlockId, BlockInfo, BlockRef, McBlockExtra, PrevBlockRef, ShardHashes,
@@ -800,7 +800,7 @@ fn finish_block(
         global_id,
         info: Lazy::new(&info).context("Failed to wrap block info")?,
         value_flow: Lazy::new(&value_flow).context("Failed to wrap value flow")?,
-        state_update: LazyExotic::new(&state_update).context("Failed to wrap state update")?,
+        state_update: StateUpdate::new(&state_update).context("Failed to wrap state update")?,
         extra: Lazy::new(&extra).context("Failed to wrap block extra")?,
     };
 

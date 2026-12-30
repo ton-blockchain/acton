@@ -9,7 +9,7 @@ use http_body_util::BodyExt;
 use rston::boc::Boc;
 use rston::cell::{CellBuilder, HashBytes, Lazy};
 use rston::dict::AugDict;
-use rston::merkle::MerkleUpdate;
+use rston::merkle::{MerkleUpdate, StateUpdate};
 use rston::models::{
     AccountBlock, AccountBlocks, AccountStatus, AccountStatusChange, ActionPhase, Block,
     BlockExtra, BlockInfo, BouncePhase, ComputePhase, ComputePhaseSkipReason, CreditPhase,
@@ -217,7 +217,7 @@ pub(crate) fn block(
             ..Default::default()
         })?,
         value_flow: Lazy::new(&ValueFlow::default())?,
-        state_update: Lazy::new(&MerkleUpdate::default())?,
+        state_update: StateUpdate::new(&MerkleUpdate::default())?,
         extra: Lazy::new(&BlockExtra {
             account_blocks: Lazy::new(&accounts)?,
             ..Default::default()

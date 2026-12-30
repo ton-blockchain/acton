@@ -5,6 +5,7 @@ use std::hash::BuildHasher;
 
 pub use self::proof::{MerkleProof, MerkleProofBuilder, MerkleProofExtBuilder, MerkleProofRef};
 pub use self::pruned_branch::make_pruned_branch;
+pub use self::state_update::{StateUpdate, StateUpdateHeader};
 #[cfg(all(feature = "rayon", feature = "sync"))]
 pub use self::update::ParMerkleUpdateApplier;
 pub use self::update::{
@@ -15,6 +16,7 @@ use crate::cell::{HashBytes, UsageTree, UsageTreeWithSubtrees};
 
 mod proof;
 mod pruned_branch;
+mod state_update;
 mod update;
 
 #[cfg(all(feature = "rayon", feature = "sync"))]
