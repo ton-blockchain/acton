@@ -4,18 +4,39 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### CLI and project templates
+This release adds **Go wrapper generation** for Tolk contracts and ABI catalogs.
+**Simulator** can delay messages between virtual shards, and **Acton Studio**
+lets you configure local validators, elections, and fees at network creation.
+Test coverage now includes rejection paths that produce no transaction.
+
+### Upgrade Notes
+
+- The source verifier no longer accepts new Tact submissions. Tolk and FunC
+  verification remain available.
+- `acton localnet` reserves six consecutive host ports for each new network.
+  When setting `--port-base`, leave the sixth port free for LiteServer.
+- Building Acton and its applications from source requires Rust 1.100.0 or later.
+- Import TVM stack types from `rston::models::vm`. Replace `tvm_ffi::serde`
+  calls with `Load`, `Store`, or `CellBuilder::build_from`. TON Center stack
+  conversions are available in `tvm_ffi::json_stack`.
+
+### Wrapper Generation
 
 - `acton wrapper --go` generates Go types, cell codecs, and getter stack codecs
-  for one contract, a project (`--all`), or an ABI catalog (`--catalog`).
+  for a single contract. Use `--all` to generate one package for the project.
   Generation requires Go 1.26.3 or later. Acton downloads `tolk-abi-to-go`
   v0.2.0 on first use.
+- `acton wrapper --catalog <FILE> --go` generates a Go package directly from
+  an ABI catalog without an `Acton.toml` file or Tolk sources.
+
+### CLI and Project Templates
+
 - `acton up --rollback` restores the most recent local backup without a network
   connection. Running it again leaves the restored version in place.
 - New app templates use Biome for formatting and linting. Each template has its
   own configuration, and `npm run lint` fails on warnings as well as errors.
 
-### Testing and coverage
+### Testing and Coverage
 
 - `acton test --coverage` counts lines and branches executed by external
   messages rejected before `acceptExternalMessage()`.
@@ -45,8 +66,8 @@ All notable changes to this project will be documented in this file.
 - Adding a node with `--copy-state` or the equivalent Studio option pauses the
   network to copy blockchain data from the genesis node. When the network
   restarts, the new node uses its own keys and syncs the remaining blocks.
-- Each network exposes its LiteServer on loopback and lists the host port in
-  `localhost.global.config.json`. New networks reserve six host ports.
+- Host clients can connect to LiteServer on loopback using the endpoint in
+  `localhost.global.config.json`.
 - Localton uses TON `v2026.10` binaries and matching sources for HTTP API v2.
   It can also install binaries from custom GitHub releases, including private
   repositories, with SHA-256 verification and separate caches.
@@ -55,15 +76,16 @@ All notable changes to this project will be documented in this file.
 - The [MyLocalTon migration guide](docs/content/docs/environments/localnet/migrate-from-mylocalton.mdx)
   covers genesis settings, wallets, account imports, clients, and snapshots.
 
-### Formatting and linting
+### Formatter and Linter
 
 - `acton fmt --range` preserves blank lines outside the selected range.
 - `acton fmt` and `acton fmt --check` report the path and exit with an error
   when they cannot scan a selected directory.
-- E002 suggests `val` for variables that are only read, including inside
-  nested object literals and chained method calls.
-- The S008 fix preserves parentheses when rewriting `!(a is T)` as `a !is T`
-  would change how the surrounding expression parses.
+- `E002` (`mutable-variable-can-be-immutable`) suggests `val` for variables
+  that are only read, including inside nested object literals and chained
+  method calls.
+- The `S008` (`negated-is-type-can-use-not-is`) fix preserves parentheses when
+  rewriting `!(a is T)` as `a !is T` would change how the expression parses.
 
 ### Disassembler
 
@@ -74,14 +96,14 @@ All notable changes to this project will be documented in this file.
 - `PUSHSLICE_REFS`, `PUSHSLICE_LONG`, and `STSLICECONST` preserve library
   references and other exotic cells in their operands.
 
-### Explorer
+### Actonscan
 
 - Transaction links accept external message hashes, including normalized
   hashes from wallets, and open the root transaction of the matching trace.
 - Liquid staking pools show an overview and a list of stakers. Staking
   minters link to their pools, and value flows include staking deposits.
 - Account history shows fixed-price NFT sales and offers. Telegram gifts link to
-  Fragment, and jetton cards flag tokens marked as scams.
+  Fragment, and Jetton cards flag tokens marked as scams.
 - Account summaries show TON DNS renewal and expiry dates, linked wallets,
   and Telegram Wallet balances with QR codes. Parsed data shows full addresses.
 - Network configuration pages show validator registry roles, voting settings,
@@ -89,17 +111,20 @@ All notable changes to this project will be documented in this file.
 - On mobile, navigation opens in a bottom sheet, account history fits narrow
   screens, and wide transaction trees indicate when to scroll horizontally.
 
-### Verifier and faucet
+### Source Verification
 
-- The verifier supports Tolk 1.5.0. Tact verification is disabled.
+- The verifier supports contracts compiled with Tolk 1.5.0.
 - Legacy source links open the selected file in the verifier. Statistics show
   the registry total and each compiler version's share.
 - Verifier operators can block submissions and source or ABI lookups by code
   hash. The verifier CLI can preview and remove bundles from the registry.
+
+### Testnet Faucet
+
 - Faucet operators can enable web and CLI claims independently with
   `FAUCET_WEB_ENABLED` and `FAUCET_CLI_ENABLED`.
 
-### Rust libraries
+### Rust Libraries
 
 - `rston::liteclient` supports verified account and transaction queries, checked
   block downloads, authenticated headers, and block lookup by sequence number
@@ -107,15 +132,11 @@ All notable changes to this project will be documented in this file.
   and request deadlines.
 - `rston` reads compact state updates from networks using global version 19
   and preserves sparse level masks when hashing cells.
-- Import TVM stack types from `rston::models::vm`. Replace `tvm_ffi::serde`
-  calls with `Load`, `Store`, or `CellBuilder::build_from`. TON Center stack
-  conversions are available in `tvm_ffi::json_stack`.
 - See the [rston changelog](libs/rston/CHANGELOG.md) for changes to
   `BlockSignatures` and `Block::state_update`.
 
-### Build and dependencies
+### Build and Dependencies
 
-- Building Acton and its applications from source requires Rust 1.100.0 or later.
 - `cargo xtask sync-artifacts` downloads artifacts from `ton-blockchain/acton`
   regardless of the local Git remote.
 - Rust dependency updates address advisories in `serde_json`, `maxminddb`,
