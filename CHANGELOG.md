@@ -45,6 +45,8 @@ Test coverage now includes rejection paths that produce no transaction.
 - `acton test --mutate` can test large dependent contracts without exceeding
   the operating system's command-line length limit.
 - JUnit reports include the number of skipped tests per suite and overall.
+- Per-suite JUnit reports keep both results when different test paths
+  produce the same XML filename.
 
 ### Simulator
 

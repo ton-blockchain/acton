@@ -616,6 +616,51 @@ fn test_junit_reporter_multiple_files_with_failures() {
 }
 
 #[test]
+fn test_junit_reporter_preserves_suites_with_colliding_filenames() {
+    let project = ProjectBuilder::new("junit_filename_collisions")
+        .contract("simple", SIMPLE_CONTRACT)
+        .raw_file(
+            "tests/api+v1.test.tolk",
+            "get fun `test failing`() { throw 123; }",
+        )
+        .raw_file("tests/api_v1.test.tolk", "get fun `test passing`() {}")
+        .raw_file(
+            "tests/other/API_v1.test.tolk",
+            "get fun `test uppercase`() {}",
+        )
+        .build();
+
+    project
+        .acton()
+        .test()
+        .with_reporter("junit")
+        .run()
+        .failure();
+
+    // Compare suite results independently of the path hash and execution order.
+    let mut reports = Vec::new();
+    for entry in std::fs::read_dir(project.path().join("test-results")).unwrap() {
+        let path = entry.unwrap().path();
+        let xml = std::fs::read_to_string(&path).unwrap();
+        let suite = xml
+            .lines()
+            .find(|line| line.contains("<testsuite "))
+            .unwrap();
+        let name = suite.split('"').nth(1).unwrap();
+        reports.push(format!(
+            "{name}: {} failures",
+            xml.matches("<failure ").count()
+        ));
+    }
+    reports.sort();
+    expect_test::expect![[r"
+        API_v1.test.tolk: 0 failures
+        api+v1.test.tolk: 1 failures
+        api_v1.test.tolk: 0 failures"]]
+    .assert_eq(&reports.join("\n"));
+}
+
+#[test]
 fn test_junit_reporter_merge_keeps_suites_with_same_basename_in_different_dirs() {
     let project = ProjectBuilder::new("junit_merge_same_basename")
         .contract("simple", SIMPLE_CONTRACT)
