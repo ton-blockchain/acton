@@ -188,15 +188,10 @@ impl StudioCliProcess {
 
         assert!(output.status.success());
 
-        // The progress timer can tick before an otherwise immediate shutdown
-        // completes under load. Keep all other stderr in the snapshot; slow
-        // shutdown progress is covered by the localnet command tests.
-        let stderr = String::from_utf8_lossy(&output.stderr)
-            .split_inclusive('\n')
-            .filter(|line| line.trim() != "Finishing Studio connections and test processes")
-            .collect::<String>();
+        // The intermediate progress tick can race with completed shutdown. Keep
+        // the required start/completion messages and all unexpected diagnostics.
         crate::common::assert_ui().eq(
-            stderr,
+            normalize_shutdown_stderr(&String::from_utf8_lossy(&output.stderr)),
             snapbox::file!["../../snapshots/studio/graceful_shutdown.stderr.txt"],
         );
 
@@ -207,6 +202,28 @@ impl StudioCliProcess {
             .join("\n");
         expect_test::expect![""].assert_eq(&child_shutdown_messages);
     }
+}
+
+fn normalize_shutdown_stderr(stderr: &str) -> String {
+    stderr
+        .split_inclusive('\n')
+        .filter(|line| line.trim() != "Finishing Studio connections and test processes")
+        .collect()
+}
+
+#[test]
+fn shutdown_snapshot_accepts_optional_progress_without_hiding_errors() {
+    let expected = include_str!("../../snapshots/studio/graceful_shutdown.stderr.txt");
+    let with_progress = expected.replace(
+        "     Stopped",
+        "   Finishing Studio connections and test processes\n     Stopped",
+    );
+    assert_eq!(normalize_shutdown_stderr(expected), expected);
+    assert_eq!(normalize_shutdown_stderr(&with_progress), expected);
+
+    let unexpected =
+        format!("{expected}   Finishing Studio connections and test processes: cleanup failed\n");
+    assert_eq!(normalize_shutdown_stderr(&unexpected), unexpected);
 }
 
 impl Drop for StudioCliProcess {

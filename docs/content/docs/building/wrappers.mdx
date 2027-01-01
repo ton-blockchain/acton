@@ -166,6 +166,42 @@ This writes a `Counter.gen.ts` wrapper to `wrappers-ts/` by default.
 
 See the [dApps development guide](/docs/dapps) for working with TypeScript wrappers.
 
+## Generate Go codecs
+
+<AvailabilityBadge since="trunk" />
+
+Install [Go 1.26.3 or later](https://go.dev/dl/) and put `go` on your `PATH`.
+Choose a single contract, all project contracts, or an existing ABI catalog.
+
+```bash
+acton wrapper Counter --go
+acton wrapper --all --go --output-dir internal/contracts --go-package contracts
+acton wrapper --catalog data-abis.json --go --output-dir generated \
+  --go-package catalog
+```
+
+Go generation emits types, cell codecs, getter stack codecs, and a shared registry.
+It does not generate deployment clients or Tolk test stubs. The default output is
+`wrappers-go/`, package `wrappers`. Use `--output-dir`, not `--output`.
+
+`--all --go` compiles all eligible ABIs into one temporary catalog and generates a
+single package. `--catalog FILE --go` skips compilation and works without
+`Acton.toml`. Do not combine multiple contracts by repeatedly generating single
+contracts into the same output directory. Use `--all` or a catalog instead.
+
+The generator is fetched from the pinned published module
+`github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.2.0` on first use and
+runs from an empty temporary directory with `go run -mod=readonly -trimpath`,
+`CGO_ENABLED=0`, and `GOWORK=off`. Caller `GOFLAGS` and saved build-flag defaults are
+ignored. Your `go.mod` and workspace are not read or modified. Standard Go caches are
+reused. The first run downloads the generator and pinned dependencies such as
+`tonutils-go`.
+
+Generated files use the public, CGO-free
+`github.com/ton-blockchain/tolk-abi-to-go` runtime (package `tolkabi`).
+See [Go generation](/docs/commands/wrapper#go-generation) for toolchain requirements,
+runtime dependencies, and unsupported-codec diagnostics.
+
 ## Configure wrapper defaults
 
 Set per-project defaults in `Acton.toml`:
@@ -178,6 +214,10 @@ test-output-dir = "tests"
 
 [wrappers.typescript]
 output-dir = "wrappers-ts"
+
+[wrappers.go]
+output-dir = "wrappers-go"
+package = "wrappers"
 ```
 
 <AvailabilityBadge since="Acton 1.2" />
@@ -193,7 +233,11 @@ generate-test = false
 output-dir = "app/src/wrappers/counter"
 ```
 
-Acton resolves each field independently, so omitted per-contract fields inherit the project defaults. CLI output and test options still have the highest priority. `acton wrapper --all` applies the resulting settings separately to each contract.
+Acton resolves each field independently. Omitted per-contract fields inherit the project defaults. CLI output and test options take precedence. For Tolk and TypeScript, `acton wrapper --all` applies these settings separately to each contract.
+
+<AvailabilityBadge since="trunk" />
+
+Per-contract Go settings apply only to single-contract generation. `--all --go` generates one package using project defaults and CLI overrides.
 
 See the [build reference](/docs/building/reference#wrappers-section) for all available fields.
 

@@ -142,20 +142,29 @@ Available fields:
 | Field                              | Type    | Default | Description                                                          |
 |------------------------------------|---------|---------|----------------------------------------------------------------------|
 | `[wrappers.tolk].output-dir`       | string  | -       | Default directory for generated Tolk wrappers                        |
-| `[wrappers.tolk].generate-test`    | boolean | `false` | Generate a Tolk test stub by default for non-TypeScript wrapper runs |
+| `[wrappers.tolk].generate-test`    | boolean | `false` | Generate a Tolk test stub by default for Tolk wrapper runs |
 | `[wrappers.tolk].test-output-dir`  | string  | -       | Default directory for generated Tolk test stubs                      |
 | `[wrappers.typescript].output-dir` | string  | -       | Default directory for generated TypeScript wrappers                  |
+| `[wrappers.go].output-dir` | string | `wrappers-go` | Directory for generated Go package files |
+| `[wrappers.go].package` | string | `wrappers` | Go package name |
 
 Override rules:
 
 - Tolk wrapper path: `--output` -> `--output-dir` -> `[contracts.<name>.wrappers.tolk].output-dir` -> `[wrappers.tolk].output-dir` -> `@wrappers` mapping -> wrapper command built-in default.
 - TypeScript wrapper path: `--output` -> `--output-dir` -> `[contracts.<name>.wrappers.typescript].output-dir` -> `[wrappers.typescript].output-dir` -> wrapper command built-in default.
 - Test stub path: `--test-output` -> `--test-output-dir` -> `[contracts.<name>.wrappers.tolk].test-output-dir` -> `[wrappers.tolk].test-output-dir` -> wrapper command built-in default.
-- `[contracts.<name>.wrappers.tolk].generate-test` overrides `[wrappers.tolk].generate-test`. Both only affect non-TypeScript runs. `acton wrapper --ts` still rejects test-stub options.
+- `[contracts.<name>.wrappers.tolk].generate-test` overrides `[wrappers.tolk].generate-test`. Both only affect Tolk runs. `--ts` and `--go` reject test-stub options.
+- For Go wrappers, `--output-dir` and `--go-package` take precedence over contract and project settings. Use `--output-dir` to select the package directory.
 
 <AvailabilityBadge since="Acton 1.2" />
 
-The same fields are available below each contract's `wrappers` table. Missing per-contract fields inherit their project-level values. `acton wrapper --all` resolves the effective settings separately for every contract.
+Each contract inherits missing fields from the project defaults. For Tolk and TypeScript, `acton wrapper --all` resolves these settings separately for each contract.
+
+<AvailabilityBadge since="trunk" />
+
+`acton wrapper --all --go` generates one package using project-level settings and CLI overrides.
+`--catalog FILE --go` reads an ABI catalog without compiling sources or requiring a manifest.
+See [Go generation](/docs/commands/wrapper#go-generation) for toolchain requirements and runtime dependencies.
 
 Configured wrapper paths are project-root-relative. CLI paths such as `--output`, `--output-dir`, `--test-output`, and `--test-output-dir` remain cwd-relative unless absolute.
 
@@ -183,7 +192,7 @@ output-dir = "generated/my-contract"
 | `types`        | string | No       | Tolk interface file used to produce ABI for a precompiled `.boc` contract                                          |
 | `output`       | string | No       | Optional path where the compiled binary `.boc` file should be saved in addition to the normal JSON build artifact  |
 | `depends`      | array  | No       | Array of contract dependencies. Can be simple strings or detailed dependency objects                               |
-| `wrappers`     | table  | No       | Per-contract `tolk` and `typescript` overrides for the project-level wrapper settings                              |
+| `wrappers`     | table  | No       | Per-contract `tolk`, `typescript`, and `go` overrides for the project-level wrapper settings                              |
 
 #### Contract names
 
@@ -197,7 +206,7 @@ The `[contracts.ID]` in `Acton.toml` is used:
 
 <AvailabilityBadge since="Acton 1.2" />
 
-Generated wrapper filenames and type names use the contract ID converted to PascalCase. For `[contracts.my_counter]`, that produces `wrappers/MyCounter.gen.tolk` and `wrappers-ts/MyCounter.gen.ts` with the type `MyCounter`, regardless of `src` or `display-name`.
+Generated Tolk and TypeScript wrapper filenames and type names use the contract ID converted to PascalCase. For `[contracts.my_counter]`, that produces `wrappers/MyCounter.gen.tolk` and `wrappers-ts/MyCounter.gen.ts` with the type `MyCounter`, regardless of `src` or `display-name`.
 
 Contract IDs should use PascalCase, e.g., `JettonWallet`, `NftCollection`.
 

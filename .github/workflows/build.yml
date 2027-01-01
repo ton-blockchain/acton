@@ -87,6 +87,9 @@ jobs:
           tool: just@1.58.0,nextest@0.9.143
           fallback: none
 
+      - name: Set up Go for wrapper integration tests
+        uses: $/.github/actions/setup-go-wrappers
+
       - name: Download TON objects archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -339,6 +342,9 @@ jobs:
         with:
           tool: just@1.58.0,nextest@0.9.143
           fallback: none
+
+      - name: Set up Go for wrapper integration tests
+        uses: $/.github/actions/setup-go-wrappers
 
       - name: Download TON objects archive
         env:
