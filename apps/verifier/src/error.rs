@@ -599,7 +599,7 @@ mod tests {
                 "b".repeat(64),
             )
         );
-        assert!(logs.content().is_empty());
+        assert_eq!(logs.content(), "");
     }
 
     #[tokio::test]
@@ -694,7 +694,7 @@ mod tests {
             assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         }
 
-        assert!(logs.content().is_empty());
+        assert_eq!(logs.content(), "");
     }
 
     #[tokio::test]
@@ -739,7 +739,7 @@ mod tests {
         });
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        assert!(logs.content().is_empty());
+        assert_eq!(logs.content(), "");
     }
 
     #[tokio::test]
@@ -757,6 +757,6 @@ mod tests {
         });
 
         assert_eq!(response.status(), StatusCode::CONFLICT);
-        assert!(logs.content().is_empty());
+        assert_eq!(logs.content(), "");
     }
 }

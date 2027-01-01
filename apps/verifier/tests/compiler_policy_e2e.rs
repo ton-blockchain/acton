@@ -25,9 +25,13 @@ fn absent_and_empty_disabled_lists_disable_nothing() {
         for version in ["0.4.4", "1.4.1", "99.0.0", "nightly"] {
             assert!(!CompilerPolicy::default().is_disabled(name, version));
             for config in &configs {
-                assert!(config.disabled_compilers().is_empty());
-                let policy = CompilerPolicy::from_disabled(config.disabled_compilers())
-                    .expect("empty compiler policy");
+                let disabled = config.disabled_compilers();
+                assert!(
+                    disabled.is_empty(),
+                    "unexpected disabled compilers: {disabled:?}"
+                );
+                let policy =
+                    CompilerPolicy::from_disabled(disabled).expect("empty compiler policy");
                 assert!(!policy.is_disabled(name, version));
             }
         }
@@ -157,7 +161,7 @@ fn malformed_rules_are_rejected_by_policy_and_application_initialization() {
             reason,
         } = &error;
         assert_eq!(actual, entry);
-        assert!(!reason.is_empty());
+        assert_ne!(*reason, "");
         assert!(error.to_string().contains("compiler.disabled"));
         assert!(error.to_string().contains(&format!("{entry:?}")));
         assert!(matches!(

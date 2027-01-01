@@ -20,13 +20,13 @@ debug-assertions = false
 version = "0.1.0"
 authors = ["TON Core"]
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.99.1"
 repository = "https://github.com/ton-blockchain/acton"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 anyhow = "1.0.100"
-async-trait = "0.1.89"
+async-trait = "0.1.92"
 axum = "0.8.1"
 rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
 serde = { version = "1.0.228", features = ["derive"] }

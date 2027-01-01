@@ -120,7 +120,7 @@ impl Reader {
         self.check()?;
         ensure!(
             self.records
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                     (count < self.limit).then_some(count + 1)
                 })
                 .is_ok(),
