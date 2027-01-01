@@ -88,9 +88,7 @@ jobs:
           fallback: none
 
       - name: Set up Go for wrapper integration tests
-        uses: actions/setup-go@v6.5.0
-        with:
-          go-version: "1.26.3"
+        uses: $/.github/actions/setup-go-wrappers
 
       - name: Download TON objects archive
         env:
@@ -346,9 +344,7 @@ jobs:
           fallback: none
 
       - name: Set up Go for wrapper integration tests
-        uses: actions/setup-go@v6.5.0
-        with:
-          go-version: "1.26.3"
+        uses: $/.github/actions/setup-go-wrappers
 
       - name: Download TON objects archive
         env:
