@@ -103,6 +103,12 @@ All notable changes to this project will be documented in this file.
   offline, picks the most recently modified backup, and is a no-op once the
   restored version is current.
 
+### Linting
+
+- The S008 (`negated-is-type-can-use-not-is`) fix keeps the parentheses where
+  `a !is T` would parse differently: under another unary operator and before
+  `?`, `|`, or `<`.
+
 ### Testing
 
 - `acton test --mutate` passes compiled contracts to child processes through a

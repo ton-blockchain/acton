@@ -6,6 +6,7 @@ use tolk_resolver::AstNodeSpanExt;
 use tolk_resolver::file_index::FileId;
 use tolk_syntax::AstNode;
 use tolk_syntax::ast::expressions::{Expr, IsType, Unary};
+use tree_sitter::Node;
 
 /// ### What it does
 /// Detects negated type checks written as `!(a is T)`.
@@ -43,17 +44,7 @@ pub fn check_unary(checker: &mut Checker, file_id: FileId, node: &Unary) -> Opti
     let file = checker.file_db.get_by_id(file_id)?;
     let source = file.source().source.as_ref();
 
-    if node.operator_name(source) != "!" {
-        return None;
-    }
-
-    let argument = node.argument()?;
-    let is_type = as_is_type(argument)?;
-    if is_type.operator_name(source) != "is" {
-        return None;
-    }
-
-    let replacement = build_not_is_replacement(source, is_type)?;
+    let replacement = not_is_replacement(source, node)?;
 
     let diagnostic = Diagnostic::warning_for(file_id, NegatedIsTypeCanUseNotIs)
         .with_annotations(vec![Annotation {
@@ -76,6 +67,25 @@ pub fn check_unary(checker: &mut Checker, file_id: FileId, node: &Unary) -> Opti
     Some(())
 }
 
+fn not_is_replacement(source: &str, node: &Unary) -> Option<String> {
+    if node.operator_name(source) != "!" {
+        return None;
+    }
+
+    let argument = node.argument()?;
+    let is_type = as_is_type(argument)?;
+    if is_type.operator_name(source) != "is" {
+        return None;
+    }
+
+    let replacement = build_not_is_replacement(source, is_type)?;
+    Some(if needs_parentheses(node) {
+        format!("({replacement})")
+    } else {
+        replacement
+    })
+}
+
 fn as_is_type(expr: Expr) -> Option<IsType> {
     match expr {
         Expr::IsType(is_type) => Some(is_type),
@@ -84,6 +94,49 @@ fn as_is_type(expr: Expr) -> Option<IsType> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// Without the `!(...)` wrapper the replacement starts with the checked expression and ends
+/// with a type, so the surrounding code may parse it differently.
+fn needs_parentheses(node: &Unary) -> bool {
+    let syntax = node.syntax();
+
+    // `!!(a is T)` would become `!a !is T`, negating `a` instead of the type check.
+    if syntax
+        .parent()
+        .is_some_and(|parent| parent.kind() == "unary_operator")
+    {
+        return true;
+    }
+
+    // The token after the type would continue it: `T?` is a nullable type, `T | b` is a union
+    // type, and `<` starts generic arguments of `T`. The token may belong to any ancestor, as
+    // in `flag && !(a is T) ? x : y`.
+    next_token(syntax).is_some_and(|token| matches!(token.kind(), "?" | "|" | "<"))
+}
+
+/// Returns the first non-comment token after `node`, even if it belongs to an ancestor.
+fn next_token(node: Node<'_>) -> Option<Node<'_>> {
+    let mut next = following_node(node)?;
+    loop {
+        if next.kind() == "comment" {
+            next = following_node(next)?;
+        } else if let Some(child) = next.child(0) {
+            next = child;
+        } else {
+            return Some(next);
+        }
+    }
+}
+
+fn following_node(node: Node<'_>) -> Option<Node<'_>> {
+    let mut current = node;
+    loop {
+        if let Some(sibling) = current.next_sibling() {
+            return Some(sibling);
+        }
+        current = current.parent()?;
     }
 }
 
@@ -101,4 +154,68 @@ fn build_not_is_replacement(source: &str, is_type: IsType) -> Option<String> {
     let suffix = std::str::from_utf8(bytes.get(end..)?).ok()?;
 
     Some(format!("{prefix}!is{suffix}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::not_is_replacement;
+    use tolk_syntax::{NodeTraversalExt, TryFromNode, Unary, parse};
+
+    fn replacement_for(expr: &str) -> String {
+        let code = format!("fun main(a: int?, flag: bool) {{ val b = {expr}; }}");
+        let file = parse(&code).expect("parse failed");
+        let source = file.source.as_ref();
+        file.root_node()
+            .traverse()
+            .filter_map(|node| Unary::try_from_node(node).ok())
+            .find_map(|unary| not_is_replacement(source, &unary))
+            .expect("negated `is` not found")
+    }
+
+    #[test]
+    fn drops_parentheses_when_the_parent_parses_the_same() {
+        assert_eq!(replacement_for("!(a is int)"), "a !is int");
+        assert_eq!(replacement_for("!(a is int) && flag"), "a !is int");
+        assert_eq!(replacement_for("!(a is int) == flag"), "a !is int");
+        assert_eq!(replacement_for("flag | !(a is int)"), "a !is int");
+        assert_eq!(replacement_for("flag ? !(a is int) : false"), "a !is int");
+    }
+
+    #[test]
+    fn keeps_parentheses_in_ternary_condition() {
+        assert_eq!(replacement_for("!(a is int) ? 1 : 2"), "(a !is int)");
+    }
+
+    #[test]
+    fn keeps_parentheses_in_nested_ternary_condition() {
+        assert_eq!(
+            replacement_for("flag && !(a is int) ? 1 : 2"),
+            "(a !is int)"
+        );
+        assert_eq!(replacement_for("flag == !(a is int) | flag"), "(a !is int)");
+        assert_eq!(
+            replacement_for("!(a is int) /* note */ ? 1 : 2"),
+            "(a !is int)"
+        );
+    }
+
+    #[test]
+    fn drops_parentheses_before_other_tokens() {
+        assert_eq!(replacement_for("!(a is int) ?? flag"), "a !is int");
+        assert_eq!(replacement_for("!(a is int) || flag"), "a !is int");
+        assert_eq!(replacement_for("!(a is int) <= flag"), "a !is int");
+        assert_eq!(replacement_for("(!(a is int)) ? 1 : 2"), "a !is int");
+        assert_eq!(replacement_for("[!(a is int), flag]"), "a !is int");
+    }
+
+    #[test]
+    fn keeps_parentheses_under_unary_operator() {
+        assert_eq!(replacement_for("!!(a is int)"), "(a !is int)");
+    }
+
+    #[test]
+    fn keeps_parentheses_before_type_continuation() {
+        assert_eq!(replacement_for("!(a is int) | flag"), "(a !is int)");
+        assert_eq!(replacement_for("!(a is int) < flag"), "(a !is int)");
+    }
 }
