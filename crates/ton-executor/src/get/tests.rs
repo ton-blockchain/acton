@@ -1,9 +1,62 @@
-#![cfg(test)]
-
 use crate::common::ExecutorVerbosity;
 use crate::get::step::StepGetExecutor;
 use crate::get::{GetExecutor, GetMethodResult, GetMethodResultSuccess, RunGetMethodArgs};
 use std::sync::Arc;
+
+const EMPTY_STACK: &str = "te6ccgEBAQEABQAABgAAAA==";
+
+#[test]
+fn get_executor_rejects_invalid_code_even_with_malformed_params() {
+    let params = RunGetMethodArgs {
+        code: "invalid".to_owned(),
+        balance: "invalid".to_owned(),
+        ..Default::default()
+    };
+
+    assert!(GetExecutor::new(&params).is_err());
+}
+
+#[test]
+fn get_executor_survives_rejected_config_and_stack() -> anyhow::Result<()> {
+    let params = RunGetMethodArgs::default();
+    let exec = GetExecutor::new(&params)?;
+
+    assert!(
+        exec.run_get_method(EMPTY_STACK, &params, Some("invalid"))
+            .is_err()
+    );
+    assert!(matches!(
+        exec.run_get_method("invalid", &params, None)?,
+        GetMethodResult::Error(_)
+    ));
+    let result = exec.run_get_method(EMPTY_STACK, &params, None)?;
+    drop(exec);
+
+    let GetMethodResult::Success(output) = result else {
+        panic!("expected the executor to remain usable after failed calls");
+    };
+    assert!(!output.stack.is_empty());
+    Ok(())
+}
+
+#[test]
+fn get_executor_drops_after_parameter_errors() -> anyhow::Result<()> {
+    for params in [
+        RunGetMethodArgs {
+            balance: "invalid".to_owned(),
+            ..Default::default()
+        },
+        RunGetMethodArgs {
+            libs: "invalid".to_owned(),
+            ..Default::default()
+        },
+    ] {
+        let exec = GetExecutor::new(&params)?;
+        exec.run_get_method(EMPTY_STACK, &params, None)
+            .expect_err("invalid execution parameters must fail before running the contract");
+    }
+    Ok(())
+}
 
 #[test]
 fn test_get_executor_new() -> anyhow::Result<()> {
@@ -18,7 +71,7 @@ fn test_get_executor_new() -> anyhow::Result<()> {
     };
 
     let exec = GetExecutor::new(&params)?;
-    let res = exec.run_get_method("te6ccgEBAQEABQAABgAAAA==", &params, None)?;
+    let res = exec.run_get_method(EMPTY_STACK, &params, None)?;
 
     assert_eq!(
         res,
@@ -48,10 +101,9 @@ fn test_step_get_executor_run() -> anyhow::Result<()> {
         ..Default::default()
     };
 
-    let stack_b64 = "te6ccgEBAQEABQAABgAAAA==";
-    let exec = StepGetExecutor::new(stack_b64, &params, None)?;
+    let exec = StepGetExecutor::new(EMPTY_STACK, &params, None)?;
 
-    exec.prepare(0, stack_b64)?;
+    exec.prepare(0, EMPTY_STACK)?;
 
     let mut steps = 0;
     while !exec.step() {

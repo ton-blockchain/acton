@@ -132,6 +132,11 @@ All notable changes to this project will be documented in this file.
   temporary file so large dependent contracts no longer exceed the operating
   system's command-line length limit.
 
+### Simulator
+
+- Repeated requests to `/api/v3/accountStates` for deployed contracts no longer
+  leak memory while the simulator checks for token and NFT interfaces.
+
 ### Localnet
 
 - Optionally add a node from a local copy of genesis blockchain data with
