@@ -750,11 +750,14 @@ fn test_rollback_restores_most_recent_backup() -> Result<()> {
         .parent()
         .ok_or_else(|| anyhow::anyhow!("No parent dir"))?;
 
-    fs::write(bin_dir.join("acton-0.1.0"), "backup-binary-0.1.0")?;
+    fs::write(&bin_path, "backup-binary-0.1.0")?;
+    fs::copy(&bin_path, bin_dir.join("acton-0.1.0"))?;
+    fs::write(&bin_path, "backup-binary-0.1.1")?;
+    fs::copy(&bin_path, bin_dir.join("acton-0.1.1"))?;
+    File::open(bin_dir.join("acton-0.1.0"))?.set_modified(std::time::UNIX_EPOCH)?;
     fs::write(&bin_path, "broken-binary")?;
-    // make the second backup strictly more recent
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    fs::write(bin_dir.join("acton-0.1.1"), "backup-binary-0.1.1")?;
+    fs::copy(&bin_path, bin_dir.join("acton-helper"))?;
+    fs::write(bin_dir.join("acton-build.log"), "log")?;
 
     workflow::run_rollback(&bin_path, "0.2.0")?;
 
@@ -773,6 +776,13 @@ fn test_rollback_restores_most_recent_backup() -> Result<()> {
 #[test]
 fn test_rollback_without_backup_fails() -> Result<()> {
     let (_dir, bin_path) = setup_env()?;
+    fs::copy(
+        &bin_path,
+        bin_path.with_file_name("acton-1.0.0-linux.tar.gz"),
+    )?;
+    fs::write(bin_path.with_file_name("acton-1.2.0"), "")?;
+    #[cfg(unix)]
+    fs::write(bin_path.with_file_name("acton-1.2.1"), "not executable")?;
 
     let err = workflow::run_rollback(&bin_path, "0.2.0").expect_err("missing backup must fail");
     assert_error_snapshot("test_rollback_without_backup_fails", err.to_string());
@@ -788,6 +798,7 @@ fn test_rollback_is_noop_when_current_matches_backup() -> Result<()> {
         .parent()
         .ok_or_else(|| anyhow::anyhow!("No parent dir"))?;
 
+    fs::copy(&bin_path, bin_dir.join("acton-0.2.0"))?;
     fs::write(bin_dir.join("acton-0.2.0"), "backup-binary")?;
 
     workflow::run_rollback(&bin_path, "0.2.0")?;

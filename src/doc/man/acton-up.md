@@ -96,10 +96,10 @@ When installing a release, Acton:
 
 ## Rollback
 
-`acton up --rollback` restores the most recently modified backup from the
-directory of the current binary and works fully offline. It never downloads
-anything and never creates or overwrites backups, so running it again is a
-no-op once the restored version is current.
+`acton up --rollback` restores the most recently modified Acton backup next
+to the current binary. It works offline and leaves backups unchanged.
+If the backup matches the current version, the command does nothing.
+After a rollback, the restored version determines which options are available.
 
 Available since trunk.
 
