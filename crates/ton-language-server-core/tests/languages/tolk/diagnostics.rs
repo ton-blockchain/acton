@@ -1,6 +1,10 @@
+#[path = "../../support.rs"]
+mod support;
+
 use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
+use support::MarkedSource;
 use ton_language_server_core::languages::tolk::{LANGUAGE_ID, TolkLanguage};
 use ton_language_server_core::{
     Diagnostic, DocumentUri, LanguageService, LanguageServiceConfig, WorkspaceConfig,
@@ -8,8 +12,7 @@ use ton_language_server_core::{
 
 const URI: &str = "file:///workspace/main.tolk";
 
-fn check(source: &str, manifest: &str, expect: Expect) {
-    let uri = DocumentUri::from(URI);
+fn workspace(manifest: &str) -> LanguageService {
     let mut service = LanguageService::new(LanguageServiceConfig::default());
     service.register_language(TolkLanguage::new());
     service
@@ -18,6 +21,12 @@ fn check(source: &str, manifest: &str, expect: Expect) {
             WorkspaceConfig::new("file:///workspace", None, manifest),
         )
         .expect("workspace configuration should be accepted");
+    service
+}
+
+fn check(source: &str, manifest: &str, expect: Expect) {
+    let uri = DocumentUri::from(URI);
+    let mut service = workspace(manifest);
     service
         .open_document(uri.clone(), LANGUAGE_ID, 1, source)
         .expect("Tolk document should open");
@@ -54,6 +63,54 @@ fn render(diagnostics: &[Diagnostic]) -> String {
         }
     }
     output
+}
+
+#[test]
+fn narrows_nullable_receiver_after_imported_never_call() -> anyhow::Result<()> {
+    let mut service = workspace("[import-mappings]\nacton = '.acton'\n");
+    service.add_source_file(
+        LANGUAGE_ID,
+        "file:///workspace/.acton/testing/assert.tolk",
+        r#"
+            struct Assert
+            fun Assert.fail(message: string, location: string = ""): never { throw 567; }
+        "#,
+    )?;
+
+    let uri = DocumentUri::from(URI);
+    let source = MarkedSource::parse(
+        r#"
+            import "@acton/testing/assert"
+
+            fun find(): cell? { return null; }
+
+            fun main(): int {
+                val <caret:before>c = find();
+                if (c == null) {
+                    Assert.fail("missing");
+                }
+                return <caret:after>c.beginParse().remainingBitsCount();
+            }
+        "#,
+    );
+    service.open_document(uri.clone(), LANGUAGE_ID, 1, source.source())?;
+
+    let mut actual = String::new();
+    for marker in source.markers() {
+        let ty = service
+            .type_at_position(&uri, marker.position)?
+            .expect("type at marker");
+        writeln!(actual, "{} = {}", marker.name, ty.type_name)?;
+    }
+    let diagnostics = service.diagnostics(&uri)?;
+    write!(actual, "diagnostics = {}", render(&diagnostics))?;
+
+    expect![[r"
+        caret:before = cell?
+        caret:after = cell
+        diagnostics = <none>"]]
+    .assert_eq(&actual);
+    Ok(())
 }
 
 #[test]
