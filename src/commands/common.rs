@@ -10,6 +10,16 @@ use std::io::{IsTerminal, stdin, stdout};
 use std::path::Path;
 use ton_executor::ExecutorVerbosity;
 
+/// Converts a zero-based row and UTF-8 byte column to a source offset.
+/// Count the original bytes through each LF so CRLF keeps both bytes.
+pub(super) fn byte_offset_from_point(point: tree_sitter::Point, source: &str) -> usize {
+    codespan_reporting::files::line_starts(source)
+        .nth(point.row)
+        .unwrap_or(source.len())
+        .saturating_add(point.column)
+        .min(source.len())
+}
+
 pub mod error_fmt {
     use acton_config::color::OwoColorize;
     use acton_config::config::ActonConfig;

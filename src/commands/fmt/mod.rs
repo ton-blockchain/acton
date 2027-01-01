@@ -1,3 +1,4 @@
+use crate::commands::common::byte_offset_from_point;
 use acton_config::color::{ColorMode, OwoColorize, color_mode};
 use acton_config::config::{ActonConfig, project_root as configured_project_root};
 use anyhow::{Context, Result};
@@ -12,7 +13,6 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use tolk_fmt::{FormatPosition, FormatRange};
-use tree_sitter::Point;
 use walkdir::WalkDir;
 
 pub fn fmt_cmd(
@@ -348,11 +348,8 @@ fn emit_parse_errors_if_any(file_path: &Path, source: &str) -> Result<bool> {
     config.chars = term::Chars::ascii();
 
     for parse_error in source_file.errors() {
-        let start = byte_offset_from_point(&parse_error.span.start, source).min(source.len());
-        let mut end = byte_offset_from_point(&parse_error.span.end, source).min(source.len());
-        if end < start {
-            end = start;
-        }
+        let start = byte_offset_from_point(parse_error.span.start, source);
+        let end = byte_offset_from_point(parse_error.span.end, source).max(start);
 
         let diagnostic = Diagnostic::new(Severity::Error)
             .with_code("C001")
@@ -362,23 +359,6 @@ fn emit_parse_errors_if_any(file_path: &Path, source: &str) -> Result<bool> {
     }
 
     Ok(true)
-}
-
-fn byte_offset_from_point(point: &Point, source: &str) -> usize {
-    let lines = source.lines().collect::<Vec<_>>();
-    let mut offset = 0;
-
-    for i in 0..point.row {
-        if i < lines.len() {
-            offset += lines[i].len() + 1; // +1 for newline
-        }
-    }
-
-    if point.row < lines.len() {
-        offset += point.column;
-    }
-
-    offset
 }
 
 fn relative_to_project_root(path: &Path, project_root: &Path) -> PathBuf {

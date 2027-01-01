@@ -309,6 +309,38 @@ fn check_compiler_related_locations_in_other_files() {
 }
 
 #[test]
+fn check_compiler_error_with_crlf() {
+    let source = "// first\n// второй\nfun main() {\n    val a = ;\n}\n";
+    for contents in [source.to_owned(), source.replace('\n', "\r\n")] {
+        let project = ProjectBuilder::new("check-crlf")
+            .raw_file("main.tolk", &contents)
+            .build();
+        project.acton().init().run().success();
+        let stdout = project
+            .acton()
+            .check()
+            .arg("main.tolk")
+            .arg("--output-format")
+            .arg("json")
+            .run()
+            .failure()
+            .get_stdout();
+        let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        let error = report["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|diagnostic| diagnostic["code"] == "C001")
+            .unwrap();
+        let range = &error["annotations"][0]["range"];
+        expect_test::expect![[
+            r#"{"end":{"character":13,"line":3},"start":{"character":12,"line":3}}"#
+        ]]
+        .assert_eq(&range.to_string());
+    }
+}
+
+#[test]
 fn check_compiler_related_declaration_in_same_file() {
     let project = ProjectBuilder::new("check-related-declaration")
         .contract(
