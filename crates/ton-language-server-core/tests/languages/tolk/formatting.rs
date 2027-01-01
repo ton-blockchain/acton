@@ -79,7 +79,7 @@ fn formats_only_the_requested_range_after_unicode_text() {
     let start = marked.marker("caret:start").position;
     let end = marked.marker("target:end").position;
 
-    check_formatting(
+    check_formatting_exact(
         marked.source(),
         Some(Range::new(start, end)),
         "",
@@ -88,8 +88,7 @@ fn formats_only_the_requested_range_after_unicode_text() {
             fun main() {
                 val untouched   =   "😀";
                 val target = 1 + 2;
-            }
-        "#]],
+            }"#]],
     );
 }
 
