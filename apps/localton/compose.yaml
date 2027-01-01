@@ -1,6 +1,6 @@
 name: localton
 
-x-localton-image: &localton-image ${LOCALTON_IMAGE:-ghcr.io/ton-blockchain/localton:sha-9107fddf8f744a9d6853669c2c833a22ac139626}
+x-localton-image: &localton-image ${LOCALTON_IMAGE:-ghcr.io/ton-blockchain/localton:sha-446d7ff684bb207a42621d8780c99168631bb083}
 
 services:
   localton:

@@ -3,7 +3,7 @@
 ARG RUST_VERSION=1.100.0
 ARG GO_VERSION=1.24.11
 ARG UBUNTU_VERSION=24.04
-ARG LOCALTON_BASE_IMAGE=ghcr.io/ton-blockchain/localton:sha-9107fddf8f744a9d6853669c2c833a22ac139626
+ARG LOCALTON_BASE_IMAGE=ghcr.io/ton-blockchain/localton:sha-446d7ff684bb207a42621d8780c99168631bb083
 
 FROM oven/bun:1.4.4 AS ui-builder
 WORKDIR /repo
