@@ -122,7 +122,7 @@ docker compose down --volumes
 
 ## Start the native CLI
 
-The automatic TON installation supports macOS and Linux on `arm64` and `x86_64`. The build requires a stable Rust toolchain.
+Automatic installation supports macOS on Apple silicon and Linux on `arm64` and `x86_64`. On Intel Macs, use Docker, a compatible custom release, or `--ton-bin-dir`. The build requires a stable Rust toolchain.
 
 Install localton from this repository:
 
@@ -155,7 +155,7 @@ localton bootstrap --state-dir ./networks/demo
 
 The first run performs these operations:
 
-1. It downloads the official TON `v2026.10` archive for the current platform.
+1. It downloads the official TON `v2026.12` archive for the current platform.
 2. It makes sure that the archive has the pinned SHA-256 digest.
 3. It creates DHT, validator, console, liteserver, and wallet keys.
 4. It creates the zerostate and the configuration for `validator-engine`.
@@ -173,7 +173,7 @@ Global config: /absolute/path/to/.localton/global.config.json
 
 Keep the bootstrap instance active while you use the network. Press `Ctrl-C` to stop the network.
 
-The next run uses the same state and continues the same chain. It does not create a new zerostate.
+The next run uses the same state and continues the same chain. To try a different TON release, use a new `--state-dir`. Keep the original directory for use with its matching Localton binary.
 
 ### Use an existing TON installation
 
@@ -196,7 +196,7 @@ The bootstrap workflow stores this path in `manifest.json`. Later commands use t
 Select a repository and an exact release tag:
 
 ```bash
-ton_bin_dir=$(localton binaries install --repository my-org/ton --release v2026.10-custom)
+ton_bin_dir=$(localton binaries install --repository my-org/ton --release v2026.12-custom)
 localton bootstrap --ton-bin-dir "$ton_bin_dir"
 ```
 

@@ -1,12 +1,11 @@
 //! Release coordinates and platform mapping for TON binary archives.
 //!
-//! Each supported OS and CPU architecture maps to one archive filename and its
-//! expected SHA-256 digest. Automatic installation is available for macOS and
-//! Linux on arm64 and x86_64; other platforms must provide `--ton-bin-dir`.
+//! Custom releases can use the conventional platform filename even when TON
+//! does not publish an official archive for that architecture.
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 
 use crate::storage::TON_RELEASE;
@@ -67,18 +66,25 @@ impl ReleaseSource {
                 && !asset.chars().any(char::is_control),
             "asset must be a ZIP filename"
         );
-        let sha256 = sha256.map(|digest| digest.to_ascii_lowercase());
+        let mut sha256 = sha256.map(|digest| digest.to_ascii_lowercase());
         if let Some(digest) = &sha256 {
             validate_sha256(digest)?;
         }
 
-        let pinned = repository == OFFICIAL_REPOSITORY
+        let official = repository == OFFICIAL_REPOSITORY
             && tag == TON_RELEASE
-            && asset == platform_asset.file_name
-            && sha256
-                .as_deref()
-                .is_none_or(|digest| digest == platform_asset.sha256);
-        let sha256 = sha256.or_else(|| pinned.then(|| platform_asset.sha256.to_owned()));
+            && asset == platform_asset.file_name;
+        let pinned = if official {
+            let digest = platform_asset.sha256.with_context(|| {
+                format!(
+                    "TON {TON_RELEASE} has no official archive for {}. Use --ton-bin-dir or install a custom release",
+                    platform_id()
+                )
+            })?;
+            sha256.get_or_insert_with(|| digest.to_owned()) == digest
+        } else {
+            false
+        };
 
         Ok(Self {
             repository,
@@ -115,14 +121,14 @@ pub(super) fn validate_sha256(digest: &str) -> Result<()> {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ReleaseAsset {
     pub file_name: &'static str,
-    pub sha256: &'static str,
+    pub sha256: Option<&'static str>,
 }
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub(super) fn current_asset() -> Result<ReleaseAsset> {
     Ok(ReleaseAsset {
         file_name: "ton-mac-arm64.zip",
-        sha256: "7b683eb967a263c81c91f54eeee3ae8edb7d28aa55e0e2ca4da0b8da0ed48e83",
+        sha256: Some("f29e8469192b80b237cab433374e0d5f34ce949bf8d2c47312408ffce069aeaa"),
     })
 }
 
@@ -130,7 +136,7 @@ pub(super) fn current_asset() -> Result<ReleaseAsset> {
 pub(super) fn current_asset() -> Result<ReleaseAsset> {
     Ok(ReleaseAsset {
         file_name: "ton-mac-x86-64.zip",
-        sha256: "6a799eb1965ffcd6f88763da62c3ab5a1785eaaa008699ea348ae94f65d03b84",
+        sha256: None,
     })
 }
 
@@ -138,7 +144,7 @@ pub(super) fn current_asset() -> Result<ReleaseAsset> {
 pub(super) fn current_asset() -> Result<ReleaseAsset> {
     Ok(ReleaseAsset {
         file_name: "ton-linux-arm64.zip",
-        sha256: "62c9b0d9f20fd560b344774a9512d5f7bd4371289d1c5edab6d69f2c869838ab",
+        sha256: Some("13b3a0c3e03997d61c67084472f40060a4e6230b13a1a902ee2e23f315868911"),
     })
 }
 
@@ -146,7 +152,7 @@ pub(super) fn current_asset() -> Result<ReleaseAsset> {
 pub(super) fn current_asset() -> Result<ReleaseAsset> {
     Ok(ReleaseAsset {
         file_name: "ton-linux-x86_64.zip",
-        sha256: "49c38306e841e05a60185b36bbc6426fdf7eda47714d9e7ebb75e3f5620b0096",
+        sha256: Some("e54b3a80f9c54e1ed3f0d0d332d31e72a1504f2f983c5453e438be213b6e0600"),
     })
 }
 
@@ -169,9 +175,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn selected_asset_has_sha256() {
-        let asset = current_asset().unwrap();
-        assert_eq!(asset.sha256.len(), 64);
-        assert!(asset.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    fn platform_archive_uses_only_the_official_release_checksum() {
+        let custom = ReleaseSource::new("acme/ton".into(), TON_RELEASE.into(), None, None).unwrap();
+        assert!(!custom.pinned);
+        assert!(custom.sha256.is_none());
+        if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+            assert!(ReleaseSource::pinned().is_err());
+            assert_eq!(custom.asset, "ton-mac-x86-64.zip");
+        } else {
+            let pinned = ReleaseSource::pinned().unwrap();
+            assert!(pinned.pinned);
+            validate_sha256(pinned.sha256.as_deref().unwrap()).unwrap();
+        }
     }
 }

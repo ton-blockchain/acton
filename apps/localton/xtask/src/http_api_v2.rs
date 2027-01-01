@@ -1,6 +1,6 @@
 use std::{fs, path::PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use tokio::process::Command;
 use tracing::info;
 
@@ -12,11 +12,9 @@ use crate::build::{
 const UPSTREAM_REPOSITORY: &str = "https://github.com/toncenter/ton-http-api-cpp.git";
 const UPSTREAM_BINARY: &str = "ton-http-api-cpp";
 const UPSTREAM_BUILD_PATH: &str = "ton-http-api/ton-http-api-cpp";
-const COMMIT: &str = "888318b81e900d0cb38f96974dcf4c115fe7ad07";
-const TON_COMMIT: &str = "857b8a57a178e6ae0fe7fa86e7d81c5233de8560";
-const BUILD_SCHEMA: &str = "4";
-const BROKEN_CACHE_CONSTRUCTION: &str = "cache_ = std::make_shared<Cache>(cache_size, way_size);";
-const FIXED_CACHE_CONSTRUCTION: &str = "cache_ = std::make_shared<Cache>(cache_ways, way_size);";
+const COMMIT: &str = "2dd0c02275d2ddb2ecf848fed55b6870ac9d462e";
+const TON_COMMIT: &str = "0488cdb7cd63d23a7b06df1d0ff009195c5f335d";
+const BUILD_SCHEMA: &str = "5";
 
 pub async fn build(args: BuildArgs) -> Result<()> {
     let state_dir = absolute_path(&args.state_dir)?;
@@ -31,8 +29,6 @@ pub async fn build(args: BuildArgs) -> Result<()> {
         .with_context(|| format!("failed to create {}", paths.root.display()))?;
 
     checkout_source(&paths, &repository, &commit).await?;
-    install_suppression_mappings_workaround(&paths)?;
-    install_cache_ways_workaround(&paths)?;
     let expected_stamp = build_stamp(&repository, &commit);
     let build_stamp = paths.build.join(".localton-build-version");
     let reusable = paths.build.join(UPSTREAM_BUILD_PATH).is_file()
@@ -85,7 +81,6 @@ async fn checkout_source(paths: &Paths, repository: &str, commit: &str) -> Resul
             "--depth",
             "1",
             "external/userver",
-            // The current upstream CMake config adds fmt unconditionally.
             "external/fmt",
         ])
         .current_dir(&paths.source);
@@ -151,57 +146,6 @@ fn prepare_build_directory(paths: &Paths, expected_stamp: &str) -> Result<()> {
     fs::write(&configure_stamp, expected_stamp)
         .with_context(|| format!("failed to write {}", configure_stamp.display()))?;
     Ok(())
-}
-
-fn install_suppression_mappings_workaround(paths: &Paths) -> Result<()> {
-    let expected = paths.source.join("suppression_mappings.txt");
-    if expected.is_file() {
-        return Ok(());
-    }
-    let actual = paths.source.join("external/ton/suppression_mappings.txt");
-    ensure!(
-        actual.is_file(),
-        "TON warning suppression map is missing: {}",
-        actual.display()
-    );
-    fs::copy(&actual, &expected).with_context(|| {
-        format!(
-            "failed to copy {} to {}",
-            actual.display(),
-            expected.display()
-        )
-    })?;
-    Ok(())
-}
-
-fn install_cache_ways_workaround(paths: &Paths) -> Result<()> {
-    let handler = paths
-        .source
-        .join("ton-http-api/src/handlers/TonlibRequestHandler.h");
-    let source = fs::read_to_string(&handler)
-        .with_context(|| format!("failed to read {}", handler.display()))?;
-    let Some(patched) = patch_cache_ways_source(&source)? else {
-        return Ok(());
-    };
-    fs::write(&handler, patched)
-        .with_context(|| format!("failed to patch {}", handler.display()))?;
-    Ok(())
-}
-
-fn patch_cache_ways_source(source: &str) -> Result<Option<String>> {
-    let broken_count = source.matches(BROKEN_CACHE_CONSTRUCTION).count();
-    let fixed_count = source.matches(FIXED_CACHE_CONSTRUCTION).count();
-    match (broken_count, fixed_count) {
-        (1, 0) => Ok(Some(source.replacen(
-            BROKEN_CACHE_CONSTRUCTION,
-            FIXED_CACHE_CONSTRUCTION,
-            1,
-        ))),
-        (0, 1) => Ok(None),
-        _ => bail!(
-            "unexpected TON HTTP API V2 cache construction: found {broken_count} broken and {fixed_count} fixed occurrences"
-        ),
-    }
 }
 
 async fn configure(paths: &Paths) -> Result<()> {
@@ -327,27 +271,6 @@ fn install(paths: &Paths) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn cache_workaround_uses_configured_way_count() {
-        let source = format!("before\n  {BROKEN_CACHE_CONSTRUCTION}\nafter\n");
-        let patched = patch_cache_ways_source(&source).unwrap().unwrap();
-
-        assert!(!patched.contains(BROKEN_CACHE_CONSTRUCTION));
-        assert!(patched.contains(FIXED_CACHE_CONSTRUCTION));
-        assert!(patch_cache_ways_source(&patched).unwrap().is_none());
-    }
-
-    #[test]
-    fn cache_workaround_rejects_unknown_source() {
-        let error = patch_cache_ways_source("unrelated source").unwrap_err();
-
-        assert!(
-            error
-                .to_string()
-                .contains("unexpected TON HTTP API V2 cache construction")
-        );
-    }
 
     #[test]
     fn custom_installation_copies_runtime_files_and_keeps_the_build() {

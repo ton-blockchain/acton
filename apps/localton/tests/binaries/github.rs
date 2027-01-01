@@ -21,10 +21,7 @@ use super::*;
 use crate::binaries::{
     REQUIRED_BINARIES, TonBinaries, install::install_release, release::platform_id,
 };
-use crate::{
-    cli::{BinariesCommand, Cli, Command},
-    storage::TON_RELEASE,
-};
+use crate::cli::{BinariesCommand, Cli, Command};
 
 const TOKEN: &str = "test-private-token";
 
@@ -384,21 +381,24 @@ fn cache_separates_repositories_tags_assets_and_checksums() {
             source.cache_dir(root, &checksum) == baseline
         ));
     }
-    let pinned = ReleaseSource::pinned().unwrap();
-    outcomes.push(format!(
-        "official: preserved={}",
-        pinned.cache_dir(root, pinned.sha256.as_deref().unwrap())
-            == root.join("ton").join(TON_RELEASE)
-    ));
-
     expect_test::expect![[r#"
         repository: same=false
         tag: same=false
         asset: same=false
         checksum: same=false
-        case: same=true
-        official: preserved=true"#]]
+        case: same=true"#]]
     .assert_eq(&outcomes.join("\n"));
+}
+
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+#[test]
+fn pinned_release_preserves_the_official_cache_path() {
+    let root = Path::new("cache");
+    let pinned = ReleaseSource::pinned().unwrap();
+    assert_eq!(
+        pinned.cache_dir(root, pinned.sha256.as_deref().unwrap()),
+        root.join("ton").join(crate::storage::TON_RELEASE)
+    );
 }
 
 #[test]

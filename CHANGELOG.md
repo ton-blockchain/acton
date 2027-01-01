@@ -68,9 +68,12 @@ Test coverage now includes rejection paths that produce no transaction.
   restarts, the new node uses its own keys and syncs the remaining blocks.
 - Host clients can connect to LiteServer on loopback using the endpoint in
   `localhost.global.config.json`.
-- Localton uses TON `v2026.10` binaries and matching sources for HTTP API v2.
-  It can also install binaries from custom GitHub releases, including private
+- New networks in Acton and Studio use the Localton image with TON `v2026.12`.
+  Localton builds HTTP API v2 from matching TON sources. The V3 indexer
+  reads both legacy and compact state update headers.
+- Localton can install binaries from custom GitHub releases, including private
   repositories, with SHA-256 verification and separate caches.
+  On Intel Macs, supply a compatible build with `--ton-bin-dir` or use Docker.
 - New networks register ADNL identities before activating the genesis validator
   to prevent a crash during startup.
 - The [MyLocalTon migration guide](docs/content/docs/environments/localnet/migrate-from-mylocalton.mdx)
