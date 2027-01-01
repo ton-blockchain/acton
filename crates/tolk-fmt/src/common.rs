@@ -252,11 +252,8 @@ where
 
         comments::print_trailing_comments(ctx, &mut docs, info.comments);
 
-        // Preserve empty lines between items
-        if let Some(next) = items.get(i + 1)
-            && empty_lines_between(ctx, &info.node, &node_extractor(next)) > 1
-        {
-            docs.push(RcDoc::hardline());
+        if let Some(next) = items.get(i + 1) {
+            print_blank_lines_between(ctx, &mut docs, &info.node, &node_extractor(next));
         }
     }
 
@@ -375,41 +372,61 @@ pub fn print_node_text<'a>(ctx: &Context<'_>, ident: &Node) -> Option<RcDoc<'a>>
     Some(RcDoc::text(text))
 }
 
-#[must_use]
-pub fn empty_lines_between(ctx: &Context<'_>, top: &Node, bottom: &Node) -> usize {
-    // [
-    //
-    // ] <- end   position of top
-    // ( <- start position of bottom
-    //
-    // )
-
-    let bottom_line = start_line(ctx, bottom);
-    let top_line = top.end_position().row;
-    bottom_line.saturating_sub(top_line)
+/// The caller supplies the first line break. Use its usual blank line count
+/// only if the selection spans the gap between both syntax nodes.
+pub(crate) fn blank_lines<'a>(
+    ctx: &Context<'_>,
+    top: Node,
+    bottom: Node,
+    formatted: usize,
+) -> RcDoc<'a> {
+    let count = if should_format_node(ctx, &top) && should_format_node(ctx, &bottom) {
+        formatted
+    } else {
+        bottom
+            .start_position()
+            .row
+            .saturating_sub(top.end_position().row + 1)
+    };
+    RcDoc::concat(std::iter::repeat_n(RcDoc::hardline(), count))
 }
 
-#[allow(clippy::branches_sharing_code)] // for readability
-fn start_line(ctx: &Context<'_>, node: &Node) -> usize {
-    if let Some(comments) = ctx.comments.get(node) {
-        let leading = comments.iter().find(|c| {
-            matches!(
-                c.kind,
-                CommentKind::Leading | CommentKind::LeadingWithEmptyLine
-            )
-        });
-        if let Some(leading) = leading {
-            // there is some leading comment so return its line
-            if let Some(first_node) = leading.nodes.first() {
-                return first_node.start_position().row;
-            }
-        }
-        // no leading comments so start line is start line of node itself
-        node.start_position().row
-    } else {
-        // no comments so start line is start line of node itself
-        node.start_position().row
+/// Measure the gap between items from the outside edges of their comments.
+pub(crate) fn print_blank_lines_between(
+    ctx: &Context<'_>,
+    docs: &mut Vec<RcDoc<'_>>,
+    top: &Node,
+    bottom: &Node,
+) {
+    let first = first_with_comments(ctx, *bottom);
+    if first.start_position().row > top.end_position().row + 1 {
+        // A separator or a multiline inline comment can follow the previous item.
+        let last = first.prev_sibling().unwrap_or(*top);
+        docs.push(blank_lines(ctx, last, first, 1));
     }
+}
+
+/// Row distance to the next item, including the required line break.
+#[must_use]
+pub fn empty_lines_between(ctx: &Context<'_>, top: &Node, bottom: &Node) -> usize {
+    let bottom_line = first_with_comments(ctx, *bottom).start_position().row;
+    bottom_line.saturating_sub(top.end_position().row)
+}
+
+fn first_with_comments<'tree>(ctx: &Context<'tree>, node: Node<'tree>) -> Node<'tree> {
+    ctx.comments
+        .get(&node)
+        .and_then(|comments| {
+            comments.iter().find(|c| {
+                matches!(
+                    c.kind,
+                    CommentKind::Leading | CommentKind::LeadingWithEmptyLine
+                )
+            })
+        })
+        .and_then(|comment| comment.nodes.first())
+        .copied()
+        .unwrap_or(node)
 }
 
 #[must_use]

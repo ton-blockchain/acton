@@ -12,6 +12,18 @@ pub fn print_block_statement<'a>(ctx: &Context<'_>, block: &Block) -> Option<RcD
         .filter(|stmt| !matches!(stmt, Stmt::Unmapped(_) | Stmt::EmptyStmt(_)))
         .collect::<Vec<_>>();
 
+    let mut options = common::ListOptions::curly_bracket_body();
+    if ctx.options.range.is_some() && block.0.child_count() > 2 {
+        // The list provides one break at each brace. Keep the remaining blank
+        // lines when the selection stops inside the block.
+        let open = block.0.child(0)?;
+        let close = block.0.first_child_for_byte(block.0.end_byte() - 1)?;
+        let leading = common::blank_lines(ctx, open, open.next_sibling()?, 0);
+        let trailing = common::blank_lines(ctx, close.prev_sibling()?, close, 0);
+        options.brackets.0 = options.brackets.0.append(leading);
+        options.brackets.1 = trailing.append(options.brackets.1);
+    }
+
     common::print_list(
         ctx,
         &statements,
@@ -25,7 +37,7 @@ pub fn print_block_statement<'a>(ctx: &Context<'_>, block: &Block) -> Option<RcD
                 .map(Stmt::syntax)
                 .collect()
         },
-        common::ListOptions::curly_bracket_body(),
+        options,
     )
 }
 

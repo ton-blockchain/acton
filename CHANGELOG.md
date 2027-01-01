@@ -90,6 +90,8 @@ All notable changes to this project will be documented in this file.
 
 ### CLI
 
+- `acton fmt --range` preserves blank lines outside the selected range.
+
 - `acton fmt` and `acton fmt --check` report the path and exit with an error
   if they cannot scan a selected directory.
 

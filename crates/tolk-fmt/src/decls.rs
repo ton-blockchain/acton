@@ -91,14 +91,18 @@ fn build_import_items<'tree>(
 
 #[must_use]
 pub fn print_source_file<'a>(ctx: &Context<'_>, file: &SourceFile) -> Option<RcDoc<'a>> {
-    if ctx.options.range.is_some()
-        || file
-            .top_levels()
-            .all(|decl| matches!(decl, TopLevel::Unmapped(node) if node.0.kind() == "comment"))
+    if ctx.options.range.is_some() {
+        return Some(print_range(ctx, file));
+    }
+
+    if file
+        .top_levels()
+        .all(|decl| matches!(decl, TopLevel::Unmapped(node) if node.0.kind() == "comment"))
     {
-        // Full-file formatting intentionally hoists the version/import sections and sorts imports.
-        // Range formatting and comment-only files need the path that preserves source order.
-        return print_source_file_preserving_order(ctx, file);
+        let comments = file
+            .top_levels()
+            .map(|decl| common::print_original_node_text(ctx, &decl.syntax()));
+        return Some(RcDoc::concat(comments).append(RcDoc::hardline()));
     }
 
     let mut sections = vec![];
@@ -249,63 +253,54 @@ pub fn print_source_file<'a>(ctx: &Context<'_>, file: &SourceFile) -> Option<RcD
     Some(common::print_sections(sections))
 }
 
-fn print_source_file_preserving_order<'a>(
-    ctx: &Context<'_>,
-    file: &SourceFile,
-) -> Option<RcDoc<'a>> {
-    let raw_top_levels = file.top_levels().collect::<Vec<_>>();
-    let top_levels = raw_top_levels
-        .iter()
+/// Only the declarations intersecting the selection go through the printer.
+/// The source on either side already includes the outer comments and whitespace.
+fn print_range<'a>(ctx: &Context<'_>, file: &SourceFile) -> RcDoc<'a> {
+    let top_levels = file
+        .top_levels()
         .filter(|decl| !matches!(decl, TopLevel::Unmapped(node) if node.0.kind() == "comment"))
-        .copied()
+        .filter(|decl| common::should_format_node(ctx, &decl.syntax()))
         .collect::<Vec<_>>();
 
-    let mut docs = vec![];
+    let (Some(first), Some(last)) = (top_levels.first(), top_levels.last()) else {
+        return RcDoc::text(ctx.code.to_string()).append(RcDoc::hardline());
+    };
 
-    let file_header_comments = ctx.comments.get(&file.tree.root_node());
-    let has_file_header_comments =
-        file_header_comments.is_some_and(|comments| !comments.is_empty());
-    comments::print_leading_comments(ctx, &mut docs, file_header_comments);
-    if has_file_header_comments && !top_levels.is_empty() {
-        docs.push(RcDoc::hardline());
-    }
-
-    if top_levels.is_empty() {
-        for top_level in raw_top_levels {
-            docs.push(common::print_original_node_text(ctx, &top_level.syntax()));
-        }
-        docs.push(RcDoc::hardline());
-        return Some(RcDoc::concat(docs));
-    }
-
+    let mut docs = vec![original_lines(&ctx.code[..first.syntax().start_byte()])];
     for (i, top_level) in top_levels.iter().enumerate() {
         let node = top_level.syntax();
         let comments = ctx.comments.get(&node);
 
-        if !common::should_format_node(ctx, &node) || comments::has_fmt_ignore(ctx, comments) {
-            docs.push(common::print_original_node_text(ctx, &node));
-        } else {
+        if i > 0 {
             comments::print_leading_comments(ctx, &mut docs, comments);
+        }
 
-            let doc = print_decl(ctx, top_level)
-                .unwrap_or_else(|| common::print_original_node_text_inline(ctx, &node));
-            docs.push(doc);
+        let doc = if comments::has_fmt_ignore(ctx, comments) {
+            None
+        } else {
+            print_decl(ctx, top_level)
+        };
+        docs.push(doc.unwrap_or_else(|| common::print_original_node_text_inline(ctx, &node)));
 
+        if let Some(next_top_level) = top_levels.get(i + 1) {
             comments::print_inline_comments(ctx, &mut docs, comments);
             docs.push(RcDoc::hardline());
             comments::print_trailing_comments(ctx, &mut docs, comments);
-        }
-
-        if let Some(next_top_level) = top_levels.get(i + 1) {
-            let next_node = next_top_level.syntax();
-            if common::empty_lines_between(ctx, &node, &next_node) > 1 {
-                docs.push(RcDoc::hardline());
-            }
+            common::print_blank_lines_between(ctx, &mut docs, &node, &next_top_level.syntax());
         }
     }
 
+    docs.push(original_lines(&ctx.code[last.syntax().end_byte()..]));
     docs.push(RcDoc::hardline());
-    Some(RcDoc::concat(docs))
+    RcDoc::concat(docs)
+}
+
+/// Explicit line breaks reset the column used to fit groups next to unformatted text.
+fn original_lines<'a>(text: &str) -> RcDoc<'a> {
+    RcDoc::intersperse(
+        text.split('\n').map(|line| RcDoc::text(line.to_owned())),
+        RcDoc::hardline(),
+    )
 }
 
 /// An incomplete declaration may lack a required component. Callers must preserve
@@ -919,10 +914,8 @@ pub fn print_annotation_list<'a>(ctx: &Context<'_>, a: &AnnotationList) -> Optio
             comments::print_trailing_comments(ctx, &mut docs, list_comments);
         }
 
-        if let Some(next) = annotations.get(i + 1)
-            && common::empty_lines_between(ctx, node, &next.0) > 1
-        {
-            docs.push(RcDoc::hardline());
+        if let Some(next) = annotations.get(i + 1) {
+            common::print_blank_lines_between(ctx, &mut docs, node, &next.0);
         }
     }
 
@@ -1084,10 +1077,8 @@ pub fn print_asm_body<'a>(ctx: &Context<'_>, asm: &AsmBody) -> Option<RcDoc<'a>>
             comments::print_trailing_comments(ctx, &mut inst_docs, comments);
         }
 
-        if let Some(next) = instructions.get(i + 1)
-            && common::empty_lines_between(ctx, node, &next.0) > 1
-        {
-            inst_docs.push(RcDoc::hardline());
+        if let Some(next) = instructions.get(i + 1) {
+            common::print_blank_lines_between(ctx, &mut inst_docs, node, &next.0);
         }
     }
 

@@ -254,8 +254,11 @@ pub fn print_leading_comments(
                 docs.push(common::print_comment_node(ctx, node));
                 docs.push(RcDoc::hardline());
             }
-            if comment.kind == CommentKind::LeadingWithEmptyLine {
-                docs.push(RcDoc::hardline());
+            if comment.kind == CommentKind::LeadingWithEmptyLine
+                && let Some(last) = comment.nodes.last()
+                && let Some(next) = last.next_named_sibling()
+            {
+                docs.push(common::blank_lines(ctx, *last, next, 1));
             }
         }
     }
@@ -273,6 +276,11 @@ pub fn print_trailing_comments(
     for comment in comments {
         if comment.kind == CommentKind::Trailing {
             for node in &comment.nodes {
+                if ctx.options.range.is_some()
+                    && let Some(prev) = node.prev_sibling()
+                {
+                    docs.push(common::blank_lines(ctx, prev, *node, 0));
+                }
                 docs.push(common::print_comment_node(ctx, node));
                 docs.push(RcDoc::hardline());
             }
