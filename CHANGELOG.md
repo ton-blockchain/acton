@@ -90,7 +90,8 @@ All notable changes to this project will be documented in this file.
 ### CLI
 
 - `acton wrapper --go` generates Go types, cell codecs, and getter stack codecs
-  for one contract, an entire project, or an ABI catalog.
+  for one contract, an entire project, or an ABI catalog using
+  `tolk-abi-to-go` v0.2.0.
 
 - `acton disasm` decodes `GETEXTRABALANCE` (`F880`) and the surrounding
   instructions in the same cell.

@@ -6,7 +6,7 @@ use std::process::Command;
 use tempfile::NamedTempFile;
 
 const GO_WRAPPER_MODULE: &str =
-    "github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.1.0";
+    "github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.2.0";
 // Tracks the `go` directive of the pinned generator module above.
 const GO_VERSION: &str = "1.26.3";
 

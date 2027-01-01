@@ -748,7 +748,7 @@ package = "not_used_for_all"
         // must run entirely from the pinned published generator module, never from the
         // caller's module graph.
         let go_mod = format!(
-            "module wrappertest\n\ngo {GO_VERSION}\n\nrequire github.com/ton-blockchain/tolk-abi-to-go v0.1.0\n"
+            "module wrappertest\n\ngo {GO_VERSION}\n\nrequire github.com/ton-blockchain/tolk-abi-to-go v0.2.0\n"
         );
         let alternate_mod = format!("module example.com/caller\n\ngo {GO_VERSION}\n");
         // Read at run time: include_str! would compile the whole 4.9 MB bundle

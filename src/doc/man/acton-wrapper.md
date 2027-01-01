@@ -253,7 +253,7 @@ Install Go 1.26.3 or later from https://go.dev/dl/ and ensure `go` is on `PATH`.
 Go downloads the pinned generator module on first use.
 
 For each invocation, Acton runs
-`go run -mod=readonly -trimpath github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.1.0`
+`go run -mod=readonly -trimpath github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.2.0`
 from an empty temporary directory with `CGO_ENABLED=0` and `GOWORK=off`. A pinned
 `pkg@version` run ignores the `go.mod` of the current directory and every parent.
 Caller `GOFLAGS`, including saved Go environment defaults, are ignored for this

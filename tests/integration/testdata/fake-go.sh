@@ -4,7 +4,7 @@ set -eu
 [ "$1" = "run" ]
 [ "$2" = "-mod=readonly" ]
 [ "$3" = "-trimpath" ]
-[ "$4" = "github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.1.0" ]
+[ "$4" = "github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.2.0" ]
 [ "$CGO_ENABLED" = "0" ]
 [ "$GOWORK" = "off" ]
 [ "$GOFLAGS" = " " ]
