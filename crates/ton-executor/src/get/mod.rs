@@ -45,7 +45,6 @@
 
 #![allow(unsafe_code)]
 pub mod step;
-mod tests;
 pub mod types;
 
 use core::ffi::{c_char, c_int, c_void};
@@ -64,13 +63,23 @@ use std::sync::Arc;
 /// Gas limit used by native get-method execution.
 pub const DEFAULT_GET_METHOD_GAS_LIMIT: i64 = i64::MAX - 1000;
 
-// Opaque native emulator handle guarded by `GetExecutor::inner`.
+// Owns one TVM instance for non-stepping calls.
 struct RawGetExecutorHandle(NonNull<c_void>);
 
-// SAFETY: the native emulator handle is only accessed while holding `GetExecutor::inner`.
+// SAFETY: the enclosing mutex serializes calls and drop requires exclusive access.
 unsafe impl Send for RawGetExecutorHandle {}
 
-/// A thin wrapper around the C++ TON get-method emulator.
+impl Drop for RawGetExecutorHandle {
+    fn drop(&mut self) {
+        // SAFETY: `tvm_emulator_create` transfers ownership to this handle.
+        // Neither `run_get_method_struct` nor `tvm_emulator_run_continuation`
+        // consumes it, even on setup or execution errors. No calls can still be active.
+        unsafe { tvm_emulator_destroy(self.0.as_ptr()) }
+    }
+}
+
+/// Owns the native TVM and its contract cells until the executor is dropped.
+/// Results own their data and can outlive the executor.
 pub struct GetExecutor {
     inner: ReentrantMutex<RawGetExecutorHandle>,
     ext_methods: HashSet<i32>, // track extension methods to catch redefinitions
@@ -78,14 +87,25 @@ pub struct GetExecutor {
 }
 
 impl GetExecutor {
-    /// Creates a new `GetExecutor` instance.
+    /// Loads the contract code and data. The TVM validates the remaining
+    /// execution parameters when the get-method runs.
     pub fn new(args: &RunGetMethodArgs) -> anyhow::Result<Self> {
         let params_str = serde_json::to_string(args).context("Failed to serialize args to JSON")?;
         let params_cstr = CString::new(params_str).context("Args JSON contains null bytes")?;
 
-        // SAFETY: `create_tvm_emulator` is safe function
-        let emulator_ptr = unsafe { create_tvm_emulator(params_cstr.as_ptr()) };
-        let inner = NonNull::new(emulator_ptr).context("create_tvm_emulator returned null")?;
+        let code = CString::new(args.code.as_str()).context("Code BoC contains null bytes")?;
+        let data = CString::new(args.data.as_str()).context("Data BoC contains null bytes")?;
+
+        // The JSON wrapper `create_tvm_emulator` can return an error string in
+        // place of a handle. The direct constructor returns a TVM or null.
+        // SAFETY: both C strings live through the call. The native TVM owns
+        // the decoded cells and retains neither input pointer.
+        let emulator_ptr = unsafe {
+            // Keep native diagnostics off stderr. VM logs use the per-executor verbosity.
+            emulator_set_verbosity_level(0);
+            tvm_emulator_create(code.as_ptr(), data.as_ptr(), args.verbosity as c_int)
+        };
+        let inner = NonNull::new(emulator_ptr).context("tvm_emulator_create returned null")?;
 
         Ok(Self {
             inner: ReentrantMutex::new(RawGetExecutorHandle(inner)),
@@ -306,7 +326,15 @@ impl BaseExecutor for GetExecutor {
 }
 
 unsafe extern "C" {
-    pub(crate) fn create_tvm_emulator(params: *const c_char) -> *mut c_void;
+    fn emulator_set_verbosity_level(verbosity_level: c_int) -> bool;
+
+    fn tvm_emulator_create(
+        code: *const c_char,
+        data: *const c_char,
+        vm_log_verbosity: c_int,
+    ) -> *mut c_void;
+
+    fn tvm_emulator_destroy(emulator: *mut c_void);
 
     fn run_get_method_struct(
         em: *mut c_void,
@@ -416,3 +444,6 @@ fn native_log_arc_str(ptr: *const c_char, len: usize) -> Arc<str> {
     }
     Arc::from(String::from_utf8_lossy(bytes).into_owned())
 }
+
+#[cfg(test)]
+mod tests;
