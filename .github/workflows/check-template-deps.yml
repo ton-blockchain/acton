@@ -28,7 +28,7 @@ permissions: { }
 
 jobs:
   npm-audit:
-    name: NPM audit
+    name: NPM audit (app templates)
     runs-on: ubicloud-standard-2-ubuntu-2204
 
     permissions:
