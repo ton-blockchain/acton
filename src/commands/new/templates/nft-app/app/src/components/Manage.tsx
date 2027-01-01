@@ -73,17 +73,19 @@ export function Manage({
 
   const transferIdxNum = parseInt(transferItemIdx, 10);
   const transferIdxEntered =
-    transferItemIdx !== '' && !isNaN(transferIdxNum) && transferIdxNum >= 0;
+    transferItemIdx !== '' &&
+    !Number.isNaN(transferIdxNum) &&
+    transferIdxNum >= 0;
 
   const royaltyPct = collection.royaltyPercent;
 
-  async function onCopyAddress() {
+  const onCopyAddress = async () => {
     try {
-      await navigator.clipboard.writeText(collection!.address);
+      await navigator.clipboard.writeText(collection.address);
     } catch {
       /* noop */
     }
-  }
+  };
 
   async function onRequestRoyalty() {
     if (!collection) return;

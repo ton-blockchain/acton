@@ -142,13 +142,12 @@ export function ManagePage({
     }
   }, [contractAddr, network]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reload only when the network changes; address changes are handled via the input.
   useEffect(() => {
     if (contractAddr.trim()) {
       onAddressChange(contractAddr.trim());
       loadJettonInfo();
     }
-    // Reload only when the network changes; address changes are handled via the input.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [network]);
 
   const isAdmin =
@@ -156,7 +155,7 @@ export function ManagePage({
       ? jettonInfo.adminAddress.equals(ownerAddress)
       : false;
 
-  const decimals = parseInt(jettonInfo?.metadata?.decimals || '9') || 9;
+  const decimals = parseInt(jettonInfo?.metadata?.decimals || '9', 10) || 9;
 
   function formatAmount(amount: bigint): string {
     const divisor = 10n ** BigInt(decimals);
@@ -473,7 +472,7 @@ function JettonInfoCard({
 
 function shortenAddress(addr: string): string {
   if (addr.length <= 12) return addr;
-  return addr.slice(0, 4) + '...' + addr.slice(-4);
+  return `${addr.slice(0, 4)}...${addr.slice(-4)}`;
 }
 
 function AddressLink({
@@ -596,7 +595,7 @@ function MintTab({
       return;
     }
     const amountParsed = parseFloat(amount);
-    if (isNaN(amountParsed) || amountParsed <= 0) {
+    if (Number.isNaN(amountParsed) || amountParsed <= 0) {
       setStatus({ type: 'error', message: 'Enter a valid amount' });
       return;
     }
@@ -719,7 +718,7 @@ function TransferTab({
       return;
     }
     const amountParsed = parseFloat(amount);
-    if (isNaN(amountParsed) || amountParsed <= 0) {
+    if (Number.isNaN(amountParsed) || amountParsed <= 0) {
       setStatus({ type: 'error', message: 'Enter a valid amount' });
       return;
     }
@@ -845,7 +844,7 @@ function BurnTab({
     if (!ownerAddress) return;
 
     const amountParsed = parseFloat(amount);
-    if (isNaN(amountParsed) || amountParsed <= 0) {
+    if (Number.isNaN(amountParsed) || amountParsed <= 0) {
       setStatus({ type: 'error', message: 'Enter a valid amount' });
       return;
     }

@@ -107,6 +107,9 @@ All notable changes to this project will be documented in this file.
 
 ### Linting
 
+- New app templates use Biome for formatting and linting.
+  `npm run lint` fails on warnings as well as errors.
+
 - The S008 (`negated-is-type-can-use-not-is`) fix keeps the parentheses where
   `a !is T` would parse differently: under another unary operator and before
   `?`, `|`, or `<`.

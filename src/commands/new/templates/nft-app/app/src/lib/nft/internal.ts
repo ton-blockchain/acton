@@ -1,4 +1,4 @@
-import { beginCell, Cell, storeStateInit } from '@ton/core';
+import { beginCell, type Cell, storeStateInit } from '@ton/core';
 
 const TX_TTL_SECONDS = 5 * 60;
 

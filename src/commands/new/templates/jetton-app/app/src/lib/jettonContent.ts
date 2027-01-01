@@ -1,4 +1,4 @@
-import { beginCell, Cell, Dictionary } from '@ton/core';
+import { beginCell, type Cell, Dictionary } from '@ton/core';
 
 const ONCHAIN_CONTENT_PREFIX = 0x00;
 const SNAKE_DATA_PREFIX = 0x00;
@@ -11,42 +11,7 @@ async function sha256(key: string): Promise<Buffer> {
     const hash = await crypto.subtle.digest('SHA-256', data);
     sha256Keys[key] = Buffer.from(hash);
   }
-  return sha256Keys[key]!;
-}
-
-function makeSnakeCell(data: Buffer): Cell {
-  const firstChunkSize = 126;
-  const chunkSize = 127;
-
-  if (data.length <= firstChunkSize) {
-    return beginCell()
-      .storeUint(SNAKE_DATA_PREFIX, 8)
-      .storeBuffer(data)
-      .endCell();
-  }
-
-  const chunks: Buffer[] = [];
-  chunks.push(data.subarray(0, firstChunkSize));
-  let offset = firstChunkSize;
-  while (offset < data.length) {
-    const end = Math.min(offset + chunkSize, data.length);
-    chunks.push(data.subarray(offset, end));
-    offset = end;
-  }
-
-  let cell: Cell | null = null;
-  for (let i = chunks.length - 1; i >= 0; i--) {
-    const builder = beginCell();
-    if (i === 0) {
-      builder.storeUint(SNAKE_DATA_PREFIX, 8);
-    }
-    builder.storeBuffer(chunks[i]!);
-    if (cell) {
-      builder.storeRef(cell);
-    }
-    cell = builder.endCell();
-  }
-  return cell!;
+  return sha256Keys[key];
 }
 
 export interface JettonMetadata {
@@ -77,7 +42,10 @@ export async function buildOnchainMetadata(
 
   for (const [key, value] of entries) {
     const keyHash = await sha256(key);
-    const valueCell = makeSnakeCell(Buffer.from(value, 'utf-8'));
+    const valueCell = beginCell()
+      .storeUint(SNAKE_DATA_PREFIX, 8)
+      .storeStringTail(value)
+      .endCell();
     dict.set(keyHash, valueCell);
   }
 

@@ -62,6 +62,7 @@ export function DeployItem({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset the fields when the selected collection changes, even when its next index is the same.
   useEffect(() => {
     setItemIndex(String(nextIndex));
     setContent(`item-${nextIndex}.json`);
@@ -72,7 +73,7 @@ export function DeployItem({
   }, [userWallet, owner]);
 
   const idxNum = parseInt(itemIndex, 10);
-  const idxValid = !isNaN(idxNum) && idxNum >= 0;
+  const idxValid = !Number.isNaN(idxNum) && idxNum >= 0;
   const isOverwrite = idxValid && idxNum < nextIndex;
   const isNext = idxValid && idxNum === nextIndex;
   const isSkip = idxValid && idxNum > nextIndex;

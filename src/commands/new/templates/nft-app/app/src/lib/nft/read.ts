@@ -1,4 +1,4 @@
-import { Address, Cell } from '@ton/core';
+import { type Address, Cell } from '@ton/core';
 
 import {
   NftCollection,
