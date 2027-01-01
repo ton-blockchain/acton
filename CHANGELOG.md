@@ -87,6 +87,12 @@ All notable changes to this project will be documented in this file.
   offline, picks the most recently modified backup, and is a no-op once the
   restored version is current.
 
+### Testing
+
+- `acton test --mutate` passes compiled contracts to child processes through a
+  temporary file so large dependent contracts no longer exceed the operating
+  system's command-line length limit.
+
 ### Localnet
 
 - Optionally add a node from a local copy of genesis blockchain data with

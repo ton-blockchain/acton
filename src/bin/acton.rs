@@ -3157,7 +3157,7 @@ fn create_test_config(
 ) -> anyhow::Result<TestConfig> {
     let acton_config = ActonConfig::load();
     let mutate_overrides = mutate_overrides_file
-        .map(|path| fs::read_to_string(path))
+        .map(fs::read_to_string)
         .transpose()?
         .or(mutate_overrides);
 

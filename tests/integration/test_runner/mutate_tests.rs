@@ -259,19 +259,16 @@ fn mutation_overrides_file_accepts_payload_larger_than_single_argv_limit() {
     let oversized_payload = format!("main:{}", "A".repeat(256 * 1024));
     fs::write(&overrides_path, oversized_payload).expect("write oversized overrides file");
 
-    let output = project
+    project
         .acton()
         .test()
         .arg("--mutate-overrides-file")
-        .arg(&overrides_path)
+        .args([overrides_path])
         .run()
-        .failure();
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("Failed to decode mutation override for main"),
-        "expected the child test process to read and decode the file-backed payload, got:\n{stderr}"
-    );
+        .failure()
+        .assert_stderr_snapshot_matches(
+            "integration/snapshots/test-runner/test_runner_mutate/mutation_overrides_file_accepts_payload_larger_than_single_argv_limit.stderr.txt",
+        );
 }
 
 fn git(project_root: &Path, args: &[&str]) -> Output {
