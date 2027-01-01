@@ -9,7 +9,7 @@ const mockFetch = (
 
 const TRANSACTION_HASH = "a".repeat(64)
 
-test("complete Toncenter traces are cached by network and transaction hash", async () => {
+test("complete Toncenter traces use distinct transaction and message cache keys", async () => {
   const originalFetch = globalThis.fetch
   const cache = installMemoryEdgeCache()
   const upstreamRequests: Array<{readonly url: string; readonly apiKey: string | null}> = []
@@ -53,9 +53,15 @@ test("complete Toncenter traces are cached by network and transaction hash", asy
     await Promise.all(backgroundTasks)
     const second = await onRequest(context)
     const secondBody = await second.json()
+    const messageLookup = await onRequest({
+      ...context,
+      request: new Request(context.request.url.replace("tx_hash=", "msg_hash=")),
+    })
+    await Promise.all(backgroundTasks)
 
     expect({
       upstreamRequests,
+      messageCache: messageLookup.headers.get("x-actonscan-cache"),
       first: {
         status: first.status,
         cache: first.headers.get("x-actonscan-cache"),
@@ -74,6 +80,7 @@ test("complete Toncenter traces are cached by network and transaction hash", asy
       {
         "cacheKeys": [
           "https://actonscan.example/api/toncenter/testnet/v3/traces?tx_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&include_actions=true",
+          "https://actonscan.example/api/toncenter/testnet/v3/traces?msg_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&include_actions=true",
         ],
         "first": {
           "body": {
@@ -92,6 +99,7 @@ test("complete Toncenter traces are cached by network and transaction hash", asy
           "serverTimingPrefix": "toncenter;dur",
           "status": 200,
         },
+        "messageCache": "MISS",
         "second": {
           "body": {
             "traces": [
@@ -113,6 +121,10 @@ test("complete Toncenter traces are cached by network and transaction hash", asy
             "apiKey": "server-testnet-key",
             "url": "https://testnet.toncenter.com/api/v3/traces?tx_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&include_actions=true",
           },
+          {
+            "apiKey": "server-testnet-key",
+            "url": "https://testnet.toncenter.com/api/v3/traces?msg_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&include_actions=true",
+          },
         ],
       }
     `)
@@ -120,6 +132,26 @@ test("complete Toncenter traces are cached by network and transaction hash", asy
     globalThis.fetch = originalFetch
     cache.restore()
   }
+})
+
+test.each([
+  "",
+  "msg_hash=invalid",
+  `tx_hash=${TRANSACTION_HASH}&msg_hash=${TRANSACTION_HASH}`,
+  `msg_hash=${TRANSACTION_HASH}&msg_hash=${TRANSACTION_HASH}`,
+  `tx_hash=${TRANSACTION_HASH}&tx_hash=${TRANSACTION_HASH}`,
+  `msg_hash=${TRANSACTION_HASH}&include_actions=false`,
+  `msg_hash=${TRANSACTION_HASH}&extra=true`,
+])("trace requests reject invalid or ambiguous filters: %s", async query => {
+  const response = await onRequest({
+    request: new Request(`https://actonscan.example/api/toncenter/mainnet/v3/traces?${query}`),
+    env: {},
+    params: {network: "mainnet"},
+    waitUntil() {
+      throw new Error("Invalid requests must not be cached")
+    },
+  })
+  expect(response.status).toBe(400)
 })
 
 test("invalid and incomplete trace responses are not cached", async () => {

@@ -17,7 +17,26 @@ import {
 
 import {hashToHex} from "../components/utils"
 
-import type {V3Action, V3TraceNode, V3Transaction} from "./types"
+import type {TonClient} from "./client"
+import type {V3Action, V3TraceNode, V3TracesResponse, V3Transaction} from "./types"
+
+/** Wallets can link to an external message before they know its root transaction hash. */
+export async function lookupTransactionTrace(
+  client: TonClient,
+  hash: string,
+  includeActions: boolean,
+): Promise<{data: V3TracesResponse; transactionHash: string}> {
+  const options = {includeActions}
+  const byTransaction = await client.getTraces(hash, options)
+  if (byTransaction.traces?.length) {
+    return {data: byTransaction, transactionHash: hash}
+  }
+
+  const data = await client.getTracesByMessageHash(hash, options)
+  const trace = data.traces?.[0]
+  const rootHash = trace?.trace?.tx_hash ?? trace?.transactions_order?.[0] ?? trace?.trace_id
+  return {data, transactionHash: hashToHex(rootHash) ?? hash}
+}
 
 export const isTraceSuccessful = (
   transactions: readonly TransactionInfo[],

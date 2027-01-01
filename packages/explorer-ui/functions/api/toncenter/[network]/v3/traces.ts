@@ -6,7 +6,7 @@ import {
   validateToncenterRequest,
 } from "../../../../../worker/toncenterProxy"
 
-const TRANSACTION_HASH_PATTERN = /^[0-9a-f]{64}$/i
+const HASH_PATTERN = /^[0-9a-f]{64}$/i
 const COMPLETE_TRACE_CACHE_CONTROL = "public, max-age=300, s-maxage=604800"
 
 export async function onRequest(context: PagesContext): Promise<Response> {
@@ -21,13 +21,15 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     return jsonError(400, validationError)
   }
 
-  const transactionHash = requestUrl.searchParams.get("tx_hash")?.toLowerCase()
-  if (!transactionHash || !TRANSACTION_HASH_PATTERN.test(transactionHash)) {
-    return jsonError(400, "tx_hash must be a 64-character hexadecimal transaction hash")
+  const hashParam = requestUrl.searchParams.has("tx_hash") ? "tx_hash" : "msg_hash"
+  const hash = requestUrl.searchParams.get(hashParam)?.toLowerCase()
+  if (!hash || !HASH_PATTERN.test(hash)) {
+    const kind = hashParam === "tx_hash" ? "transaction" : "message"
+    return jsonError(400, `${hashParam} must be a 64-character hexadecimal ${kind} hash`)
   }
 
   const includeActions = requestUrl.searchParams.get("include_actions") === "true"
-  const searchParams = new URLSearchParams({tx_hash: transactionHash})
+  const searchParams = new URLSearchParams({[hashParam]: hash})
   if (includeActions) {
     searchParams.set("include_actions", "true")
   }
@@ -43,12 +45,12 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
 function validateSearchParams(searchParams: URLSearchParams): string | undefined {
   for (const key of searchParams.keys()) {
-    if (key !== "tx_hash" && key !== "include_actions") {
+    if (key !== "tx_hash" && key !== "msg_hash" && key !== "include_actions") {
       return `Unsupported query parameter: ${key}`
     }
   }
-  if (searchParams.getAll("tx_hash").length !== 1) {
-    return "Exactly one tx_hash query parameter is required"
+  if (searchParams.getAll("tx_hash").length + searchParams.getAll("msg_hash").length !== 1) {
+    return "Exactly one tx_hash or msg_hash query parameter is required"
   }
   const includeActions = searchParams.getAll("include_actions")
   if (includeActions.length > 1 || (includeActions.length === 1 && includeActions[0] !== "true")) {
