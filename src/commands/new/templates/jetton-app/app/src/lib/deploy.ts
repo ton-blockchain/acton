@@ -1,4 +1,4 @@
-import { Address, beginCell, Cell, toNano } from '@ton/core';
+import { type Address, beginCell, type Cell, toNano } from '@ton/core';
 import {
   JettonMinter,
   MintNewJettons,
@@ -31,6 +31,8 @@ export async function buildDeployMessage(params: {
     metadata: content,
   });
 
+  if (!minter.init) throw new Error('Missing Jetton minter state init');
+
   const mintBody = buildMintBody({
     toAddress: params.ownerAddress,
     jettonAmount: params.mintAmount,
@@ -40,7 +42,7 @@ export async function buildDeployMessage(params: {
 
   return {
     contractAddress: minter.address,
-    stateInit: minter.init!,
+    stateInit: minter.init,
     mintBody,
   };
 }

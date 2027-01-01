@@ -30,7 +30,7 @@ export function getTonClient(network: Network): TonClient {
       apiKey: toncenterApiKey(network),
     });
   }
-  return clients[network]!;
+  return clients[network];
 }
 
 export async function getWalletAddress(

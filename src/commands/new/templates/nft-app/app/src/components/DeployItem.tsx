@@ -73,7 +73,7 @@ export function DeployItem({
   }, [userWallet, owner]);
 
   const idxNum = parseInt(itemIndex, 10);
-  const idxValid = !isNaN(idxNum) && idxNum >= 0;
+  const idxValid = !Number.isNaN(idxNum) && idxNum >= 0;
   const isOverwrite = idxValid && idxNum < nextIndex;
   const isNext = idxValid && idxNum === nextIndex;
   const isSkip = idxValid && idxNum > nextIndex;

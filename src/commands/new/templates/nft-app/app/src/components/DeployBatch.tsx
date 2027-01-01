@@ -73,7 +73,7 @@ export function DeployBatch({
   }, [userWallet, owner]);
 
   const startIdx = parseInt(startIdxStr, 10);
-  const startIdxBlank = !isNaN(startIdx);
+  const startIdxBlank = !Number.isNaN(startIdx);
   const startIdxBelow = startIdxBlank && startIdx < nextIndex;
   const startIdxValid = startIdxBlank && startIdx >= nextIndex;
   const startIdxSafe = startIdxValid ? startIdx : nextIndex;
@@ -343,7 +343,7 @@ export function DeployBatch({
           <div className="flex items-center gap-3.5 mb-4.5">
             <Avatar
               label={String(n)}
-              tone={hashHue((collection?.name || '') + 'batch')}
+              tone={hashHue(`${collection?.name || ''}batch`)}
               size={56}
             />
             <div>
