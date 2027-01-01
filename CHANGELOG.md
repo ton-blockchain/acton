@@ -87,6 +87,9 @@ All notable changes to this project will be documented in this file.
 
 ### CLI
 
+- `acton disasm` decodes `GETEXTRABALANCE` (`F880`) and the surrounding
+  instructions in the same cell.
+
 - `acton disasm` preserves library references and other exotic cells in
   `PUSHSLICE_REFS`, `PUSHSLICE_LONG`, and `STSLICECONST` operands.
 

@@ -6041,7 +6041,7 @@
         "tlb": "#cf1e"
       },
       "signature": {
-        "stack_string": "b:Builder s:Slice -> (b'':Builder 0)|(b:Builder s:Slice -1) status:Int",
+        "stack_string": "b:Builder s:Slice -> (b':Builder 0)|(b:Builder s:Slice -1) status:Int",
         "inputs": {
           "stack": [
             {
@@ -6067,7 +6067,7 @@
                   "stack": [
                     {
                       "type": "simple",
-                      "name": "b''",
+                      "name": "b'",
                       "value_types": ["Builder"]
                     }
                   ]
@@ -8570,7 +8570,7 @@
         "tlb": "#d73b"
       },
       "signature": {
-        "stack_string": "c:Cell -> (c:Cell 0)|(c':Cell -1) status:Int",
+        "stack_string": "c:Cell -> (∅ 0)|(c':Cell -1) status:Int",
         "inputs": {
           "stack": [
             {
@@ -8588,13 +8588,7 @@
               "match": [
                 {
                   "value": 0,
-                  "stack": [
-                    {
-                      "type": "simple",
-                      "name": "c",
-                      "value_types": ["Cell"]
-                    }
-                  ]
+                  "stack": []
                 },
                 {
                   "value": -1,
@@ -8828,7 +8822,7 @@
         "tlb": "#d745"
       },
       "signature": {
-        "stack_string": "s:Slice length:Int -> result:Int",
+        "stack_string": "s:Slice length:Int -> result:Bool",
         "inputs": {
           "stack": [
             {
@@ -8848,7 +8842,7 @@
             {
               "type": "simple",
               "name": "result",
-              "value_types": ["Int"]
+              "value_types": ["Bool"]
             }
           ]
         }
@@ -8889,7 +8883,7 @@
         "tlb": "#d746"
       },
       "signature": {
-        "stack_string": "s:Slice r:Int -> result:Int",
+        "stack_string": "s:Slice r:Int -> result:Bool",
         "inputs": {
           "stack": [
             {
@@ -8909,7 +8903,7 @@
             {
               "type": "simple",
               "name": "result",
-              "value_types": ["Int"]
+              "value_types": ["Bool"]
             }
           ]
         }
@@ -8950,7 +8944,7 @@
         "tlb": "#d747"
       },
       "signature": {
-        "stack_string": "s:Slice length:Int r:Int -> result:Int",
+        "stack_string": "s:Slice length:Int r:Int -> result:Bool",
         "inputs": {
           "stack": [
             {
@@ -8975,7 +8969,7 @@
             {
               "type": "simple",
               "name": "result",
-              "value_types": ["Int"]
+              "value_types": ["Bool"]
             }
           ]
         }
@@ -15007,7 +15001,7 @@
         "tlb": "#f406"
       },
       "signature": {
-        "stack_string": "s:Slice -> (∅ 0)|(D:Cell|Null s':Slice -1) status:Int",
+        "stack_string": "s:Slice -> (s:Slice 0)|(D:Cell|Null s':Slice -1) status:Int",
         "inputs": {
           "stack": [
             {
@@ -15025,7 +15019,13 @@
               "match": [
                 {
                   "value": 0,
-                  "stack": []
+                  "stack": [
+                    {
+                      "type": "simple",
+                      "name": "s",
+                      "value_types": ["Slice"]
+                    }
+                  ]
                 },
                 {
                   "value": -1,
@@ -18040,7 +18040,7 @@
       "sub_category": "",
       "description": {
         "short": "Returns current smart contract balance.",
-        "long": "Returns the current balance of the smart contract in nanotons. This value is taken from the parameter 7 of the c7 tuple.",
+        "long": "Returns the tuple `(balance_grams, balance_other)` from parameter 7 of `c7`. The first element is the remaining balance in nanograms. The second is the extra-currency dictionary or `null` if it is empty.",
         "tags": ["balance"],
         "operands": [],
         "gas": [
@@ -18063,7 +18063,7 @@
         "tlb": "#f827"
       },
       "signature": {
-        "stack_string": "∅ -> balance:Int",
+        "stack_string": "∅ -> balance:Tuple",
         "inputs": {
           "stack": [],
           "registers": []
@@ -18073,7 +18073,7 @@
             {
               "type": "simple",
               "name": "balance",
-              "value_types": ["Int"]
+              "value_types": ["Tuple"]
             }
           ],
           "registers": []
@@ -23784,7 +23784,7 @@
         "tlb": "#fa41"
       },
       "signature": {
-        "stack_string": "s:Slice -> (s:Slice 0)|(s':Slice addr:Slice -1) status:Int",
+        "stack_string": "s:Slice -> (s:Slice 0)|(addr:Slice s':Slice -1) status:Int",
         "inputs": {
           "stack": [
             {
@@ -23815,12 +23815,12 @@
                   "stack": [
                     {
                       "type": "simple",
-                      "name": "s'",
+                      "name": "addr",
                       "value_types": ["Slice"]
                     },
                     {
                       "type": "simple",
-                      "name": "addr",
+                      "name": "s'",
                       "value_types": ["Slice"]
                     }
                   ]
@@ -53877,7 +53877,7 @@
       "sub_category": "continuation_change",
       "description": {
         "short": "",
-        "long": "Pushes `r` values `x_1...x_r` into the stack of (a copy of) the continuation `c`, starting with `x_1`. When `n` is 15 (-1 in Fift notation), does nothing with `c.nargs`. For other values of `n`, sets `c.nargs` to the final size of the stack of `c'` plus `n`. In other words, transforms `c` into a _closure_ or a _partially applied function_, with `n` arguments missing.",
+        "long": "Moves `r` values from the current stack onto the stack of continuation `c`, reducing any fixed argument count by `r`. The four-bit field encodes `-1` as `15` and values `0..14` unchanged. With `n = -1`, no further constraint applies. Otherwise, an unconstrained continuation now expects `n` arguments. If a fixed count still exceeds `n`, invoking the continuation will fail.",
         "tags": [],
         "operands": ["r", "n"],
         "gas": [
@@ -53970,7 +53970,7 @@
       "sub_category": "continuation_change",
       "description": {
         "short": "Transforms a _Slice_ into a simple ordinary continuation and sets `r` arguments and `n` missing arguments.",
-        "long": "The value of `n` is represented inside the instruction by the 4-bit integer `n mod 16`.",
+        "long": "The four-bit field encodes `-1` as `15` and values `0..14` unchanged. With `n = -1`, the continuation has no fixed argument count.",
         "tags": [],
         "operands": ["r", "n"],
         "other_implementations": [
@@ -56629,56 +56629,6 @@
       }
     },
     {
-      "name": "EXTCALL",
-      "category": "debug",
-      "sub_category": "",
-      "description": {
-        "short": "",
-        "long": "",
-        "tags": [],
-        "operands": ["t"],
-        "gas": [
-          {
-            "value": 58,
-            "description": "Base gas consumption"
-          }
-        ]
-      },
-      "layout": {
-        "min": 16515072,
-        "max": 16515328,
-        "checkLen": 16,
-        "skipLen": 48,
-        "args": [
-          {
-            "$": "uint",
-            "name": "t",
-            "len": 32,
-            "range": {
-              "min": "0",
-              "max": "1000000"
-            }
-          }
-        ],
-        "exec": "(_1, _2, _3, _4) => exec_extcall(_1, _2, 1, _4)",
-        "kind": "ext",
-        "prefix": 64512,
-        "prefix_str": "FC00",
-        "tlb": "#fc00 t: (## 32)"
-      },
-      "signature": {
-        "stack_string": "∅ -> ∅",
-        "inputs": {
-          "stack": [],
-          "registers": []
-        },
-        "outputs": {
-          "stack": [],
-          "registers": []
-        }
-      }
-    },
-    {
       "name": "CALLREF",
       "category": "continuation",
       "sub_category": "continuation_jump",
@@ -58637,6 +58587,56 @@
         "file_path": "crypto/vm/debugops.cpp",
         "line_number": 41,
         "function_name": "exec_dummy_debug_str"
+      }
+    },
+    {
+      "name": "EXTCALL",
+      "category": "debug",
+      "sub_category": "",
+      "description": {
+        "short": "Special instruction for FFI (not released yet)",
+        "long": "",
+        "tags": [],
+        "operands": ["id"],
+        "gas": [
+          {
+            "value": 58,
+            "description": "Base gas consumption"
+          }
+        ]
+      },
+      "layout": {
+        "min": 16515072,
+        "max": 16515328,
+        "checkLen": 16,
+        "skipLen": 48,
+        "args": [
+          {
+            "$": "uint",
+            "name": "id",
+            "len": 32,
+            "range": {
+              "min": "0",
+              "max": "1000000"
+            }
+          }
+        ],
+        "exec": "exec_extcall",
+        "kind": "ext",
+        "prefix": 64512,
+        "prefix_str": "FC00",
+        "tlb": "#fc00 id: (## 32)"
+      },
+      "signature": {
+        "stack_string": "∅ -> ∅",
+        "inputs": {
+          "stack": [],
+          "registers": []
+        },
+        "outputs": {
+          "stack": [],
+          "registers": []
+        }
       }
     },
     {
@@ -65872,8 +65872,8 @@
             "$": "largeInt",
             "name": "x",
             "range": {
-              "min": "-237142198758023568227473377297792835283496928595231875152809132048206089502588928",
-              "max": "237142198758023568227473377297792835283496928595231875152809132048206089502588927"
+              "min": "-115792089237316195423570985008687907853269984665640564039457584007913129639936",
+              "max": "115792089237316195423570985008687907853269984665640564039457584007913129639935"
             }
           }
         ],
@@ -67666,7 +67666,7 @@
       "sub_category": "",
       "description": {
         "short": "",
-        "long": "Selects TVM codepage `num` for `-256 <= num <= -1`. Negative codepages `-13...-1` are reserved for restricted versions of TVM needed to validate runs of TVM in other codepages. Negative codepage `-14` is reserved for experimental codepages, not necessarily compatible between different TVM implementations, and should be disabled in the production versions of TVM.",
+        "long": "Selects TVM codepage `num` for `-15 <= num <= -1`. Negative codepages `-13...-1` are reserved for restricted versions of TVM needed to validate runs of TVM in other codepages. Negative codepage `-14` is reserved for experimental codepages, not necessarily compatible between different TVM implementations, and should be disabled in the production versions of TVM.",
         "tags": [],
         "operands": ["num"],
         "gas": [
@@ -67714,6 +67714,79 @@
         "file_path": "crypto/vm/contops.cpp",
         "line_number": 1237,
         "function_name": "exec_set_cp"
+      }
+    },
+    {
+      "name": "GETEXTRABALANCE",
+      "category": "config",
+      "sub_category": "",
+      "description": {
+        "short": "Returns the contract's balance of one extra currency.",
+        "long": "Pops an unsigned 32-bit currency ID and looks it up in the extra-currency dictionary returned by `BALANCE SECOND`. Pushes the amount or `0` if the ID is absent. Each call costs 26 gas units plus cell loads. The first five calls charge at most 200 gas units each for cell loads. Later calls charge the full cost.",
+        "tags": ["balance", "extra currencies"],
+        "operands": [],
+        "exit_codes": [
+          {
+            "errno": "5",
+            "condition": "The currency ID is outside the range `0..4294967295`."
+          }
+        ],
+        "gas": [
+          {
+            "value": 26,
+            "description": "Base gas consumption"
+          }
+        ]
+      },
+      "layout": {
+        "min": 16285696,
+        "max": 16285952,
+        "checkLen": 16,
+        "skipLen": 16,
+        "args": [],
+        "exec": "exec_get_extra_currency_balance",
+        "version": 10,
+        "kind": "simple",
+        "prefix": 63616,
+        "prefix_str": "F880",
+        "tlb": "#f880"
+      },
+      "signature": {
+        "stack_string": "id:Int -> amount:Int",
+        "inputs": {
+          "stack": [
+            {
+              "type": "simple",
+              "name": "id",
+              "value_types": ["Int"],
+              "range": {
+                "min": 0,
+                "max": 4294967295
+              }
+            }
+          ],
+          "registers": [
+            {
+              "type": "constant",
+              "index": 7
+            }
+          ]
+        },
+        "outputs": {
+          "stack": [
+            {
+              "type": "simple",
+              "name": "amount",
+              "value_types": ["Int"]
+            }
+          ]
+        }
+      },
+      "implementation": {
+        "commit_hash": "f58297f1b668c7b49e8b30b65062951ca7c18acc",
+        "file_path": "crypto/vm/tonops.cpp",
+        "line_number": 388,
+        "function_name": "exec_get_extra_currency_balance"
       }
     },
     {
@@ -68954,8 +69027,8 @@
         "operands": [],
         "exit_codes": [
           {
-            "errno": "9",
-            "condition": "Cannot load a MsgAddressInt."
+            "errno": "8",
+            "condition": "Cannot store a MsgAddressInt."
           }
         ],
         "gas": [
@@ -69041,7 +69114,7 @@
         "tlb": "#fa53"
       },
       "signature": {
-        "stack_string": "s:Slice b:Builder -> b':Builder status:Int",
+        "stack_string": "s:Slice b:Builder -> (b':Builder 0)|(s:Slice b:Builder -1) status:Int",
         "inputs": {
           "stack": [
             {
@@ -69059,9 +69132,35 @@
         "outputs": {
           "stack": [
             {
-              "type": "simple",
-              "name": "b'",
-              "value_types": ["Builder"]
+              "type": "conditional",
+              "name": "status",
+              "match": [
+                {
+                  "value": 0,
+                  "stack": [
+                    {
+                      "type": "simple",
+                      "name": "b'",
+                      "value_types": ["Builder"]
+                    }
+                  ]
+                },
+                {
+                  "value": -1,
+                  "stack": [
+                    {
+                      "type": "simple",
+                      "name": "s",
+                      "value_types": ["Slice"]
+                    },
+                    {
+                      "type": "simple",
+                      "name": "b",
+                      "value_types": ["Builder"]
+                    }
+                  ]
+                }
+              ]
             },
             {
               "type": "simple",
@@ -69089,8 +69188,8 @@
         "operands": [],
         "exit_codes": [
           {
-            "errno": "9",
-            "condition": "Cannot load a MsgAddressInt."
+            "errno": "8",
+            "condition": "Cannot store a MsgAddressInt."
           }
         ],
         "gas": [
@@ -69176,7 +69275,7 @@
         "tlb": "#fa55"
       },
       "signature": {
-        "stack_string": "addr:Slice|Null b:Builder -> b':Builder status:Int",
+        "stack_string": "addr:Slice|Null b:Builder -> (b':Builder 0)|(addr:Slice|Null b:Builder -1) status:Int",
         "inputs": {
           "stack": [
             {
@@ -69194,9 +69293,35 @@
         "outputs": {
           "stack": [
             {
-              "type": "simple",
-              "name": "b'",
-              "value_types": ["Builder"]
+              "type": "conditional",
+              "name": "status",
+              "match": [
+                {
+                  "value": 0,
+                  "stack": [
+                    {
+                      "type": "simple",
+                      "name": "b'",
+                      "value_types": ["Builder"]
+                    }
+                  ]
+                },
+                {
+                  "value": -1,
+                  "stack": [
+                    {
+                      "type": "simple",
+                      "name": "addr",
+                      "value_types": ["Slice", "Null"]
+                    },
+                    {
+                      "type": "simple",
+                      "name": "b",
+                      "value_types": ["Builder"]
+                    }
+                  ]
+                }
+              ]
             },
             {
               "type": "simple",

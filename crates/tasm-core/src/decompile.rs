@@ -548,6 +548,14 @@ mod tests {
     }
 
     #[test]
+    fn test_get_extra_balance() {
+        assert_eq!(
+            disassemble("b5ee9c7201010101000700000af80071f880"),
+            "ACCEPT\nPUSHINT_4 1\nGETEXTRABALANCE\n"
+        );
+    }
+
+    #[test]
     fn test_operands_of_negative_numbers_and_masks() {
         // -887272 INT  2 0 BLESSARGS  1 2 SETCONTARGS  186 SETCONTCTRMANY
         assert_eq!(
