@@ -79,6 +79,9 @@ pub fn fmt_cmd(
     }
     let ignore_set = ignore_builder.build()?;
 
+    // Include the trailing separator so `generated/**` prunes the directory itself.
+    let ignore_dir = |dir: &Path| ignore_set.is_match(dir) || ignore_set.is_match(dir.join(""));
+
     let mut files_to_format = Vec::new();
 
     let has_explicit_paths = !paths.is_empty();
@@ -106,24 +109,39 @@ pub fn fmt_cmd(
                 );
             }
 
-            let iter = WalkDir::new(&path)
-                .into_iter()
-                .filter_entry(|entry| {
-                    if !entry.file_type().is_dir() {
-                        return true;
-                    }
-                    let p = entry.path();
-                    let relative = relative_to_project_root(p, project_root);
-                    !ignore_set.is_match(p) && !ignore_set.is_match(relative)
-                })
-                .filter_map(std::result::Result::ok);
+            let iter = WalkDir::new(&path).into_iter().filter_entry(|entry| {
+                if !entry.file_type().is_dir() {
+                    return true;
+                }
+                let dir = entry.path();
+                !ignore_dir(dir) && !ignore_dir(&relative_to_project_root(dir, project_root))
+            });
 
             for entry in iter {
+                let entry = entry.map_err(|err| {
+                    let Some(cause) = err.io_error() else {
+                        return anyhow::Error::new(err);
+                    };
+                    let failed_path = path_for_display(err.path().unwrap_or(&path), &current_dir);
+                    anyhow::anyhow!("Failed to scan {}: {cause}", failed_path.display())
+                })?;
                 let path = entry.path();
-                if path.extension().is_some_and(|ext| ext == "tolk") && path.is_file() {
-                    let relative_path = relative_to_project_root(path, project_root);
-                    if !ignore_set.is_match(path) && !ignore_set.is_match(&relative_path) {
-                        files_to_format.push(path.to_path_buf());
+                if path.extension().is_none_or(|ext| ext != "tolk")
+                    || ignore_set.is_match(path)
+                    || ignore_set.is_match(relative_to_project_root(path, project_root))
+                {
+                    continue;
+                }
+
+                // Follow file symlinks and skip dangling ones, but surface access errors.
+                match fs::metadata(path) {
+                    Ok(metadata) if metadata.is_file() => files_to_format.push(entry.into_path()),
+                    Ok(_) => {}
+                    Err(err)
+                        if entry.path_is_symlink() && err.kind() == io::ErrorKind::NotFound => {}
+                    Err(err) => {
+                        return Err(err)
+                            .with_context(|| format!("Failed to access {}", path.display()));
                     }
                 }
             }

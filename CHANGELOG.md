@@ -90,6 +90,9 @@ All notable changes to this project will be documented in this file.
 
 ### CLI
 
+- `acton fmt` and `acton fmt --check` report the path and exit with an error
+  if they cannot scan a selected directory.
+
 - `acton wrapper --go` generates Go types, cell codecs, and getter stack codecs
   for one contract, an entire project, or an ABI catalog using
   `tolk-abi-to-go` v0.2.0.
