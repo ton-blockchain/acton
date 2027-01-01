@@ -122,7 +122,7 @@ RUN apt-get update \
         ccache \
         clang-20 \
         clang-format \
-        clang-tools \
+        clang-tools-20 \
         cmake \
         curl \
         g++ \
@@ -230,6 +230,7 @@ RUN apt-get update \
         ca-certificates \
         ccache \
         clang-20 \
+        clang-tools-20 \
         cmake \
         curl \
         git \
