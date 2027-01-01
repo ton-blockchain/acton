@@ -919,8 +919,23 @@ export class TonClient {
   }
 
   async getTraces(hash: string, options: GetTracesOptions = {}): Promise<V3TracesResponse> {
+    return this.requestTraces("tx_hash", hash, options)
+  }
+
+  async getTracesByMessageHash(
+    hash: string,
+    options: GetTracesOptions = {},
+  ): Promise<V3TracesResponse> {
+    return this.requestTraces("msg_hash", hash, options)
+  }
+
+  private requestTraces(
+    hashParam: "tx_hash" | "msg_hash",
+    hash: string,
+    options: GetTracesOptions,
+  ): Promise<V3TracesResponse> {
     const url = this.buildUrl(this.toncenterProxyV3BaseUrl, "/traces")
-    url.searchParams.append("tx_hash", hash)
+    url.searchParams.append(hashParam, hash)
     if (options.includeActions) {
       url.searchParams.append("include_actions", "true")
     }
@@ -973,12 +988,6 @@ export class TonClient {
     const response = await this.request<V3ActionsResponse>(url, "Failed to fetch account actions")
     const metadata = await this.enrichActionMetadata(response.actions, response.metadata)
     return metadata === response.metadata ? response : {...response, metadata}
-  }
-
-  async getTracesByMessageHash(msgHash: string): Promise<V3TracesResponse> {
-    const url = this.buildUrl(this.v3BaseUrl, "/traces")
-    url.searchParams.append("msg_hash", msgHash)
-    return this.request(url, "Failed to fetch traces")
   }
 
   async getRecentTransactions(limit = 10): Promise<V3TransactionsResponse> {

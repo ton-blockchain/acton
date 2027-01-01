@@ -43,6 +43,7 @@ import {
   buildPartialTraceRoot,
   buildTraceTransactionInfos,
   isTraceSuccessful,
+  lookupTransactionTrace,
 } from "../api/traceTransactions"
 import type {V3Action, V3Metadata, V3Trace} from "../api/types"
 import {ActionHistoryTable} from "../components/AccountDetails"
@@ -359,7 +360,12 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
   const [valueFlow, setValueFlow] = useState<ValueFlowItem[]>([])
   const [traceActions, setTraceActions] = useState<readonly V3Action[]>([])
   const [traceActionMetadata, setTraceActionMetadata] = useState<V3Metadata>({})
-  const [traceOverview, setTraceOverview] = useState<TraceOverviewData | undefined>()
+  const [loadedTrace, setLoadedTrace] = useState<{
+    readonly overview: TraceOverviewData
+    readonly transactionHash: string
+  }>()
+  const traceOverview = loadedTrace?.overview
+  const resolvedTransactionHash = loadedTrace?.transactionHash
   const [traceWarning, setTraceWarning] = useState<string | undefined>()
   const [originatingTransaction, setOriginatingTransaction] = useState<
     TransactionInfo | undefined
@@ -378,6 +384,7 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
   const addressFormatRef = useRef(addressFormat)
   const navigationRef = useRef({
     hash,
+    openRetraceOnLoad,
     search: searchParams.toString(),
     routes,
     navigate,
@@ -391,7 +398,7 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
   }, [hash, traces])
   const favorite = isFavorite(hash)
   const currentStateChangesStatus =
-    stateChangesStatus.traceHash === traceLookupHash.toLowerCase() ? stateChangesStatus : undefined
+    stateChangesStatus.traceHash === resolvedTransactionHash ? stateChangesStatus : undefined
 
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render -- keeps async trace loading on the latest address-book lookup without restarting it
   fetchNameRef.current = fetchName
@@ -403,11 +410,12 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
   useLayoutEffect(() => {
     navigationRef.current = {
       hash,
+      openRetraceOnLoad,
       search: searchParams.toString(),
       routes,
       navigate,
     }
-  }, [hash, navigate, routes, searchParams])
+  }, [hash, navigate, openRetraceOnLoad, routes, searchParams])
 
   const handleContractClick = useCallback(
     (address: string, event?: ExplorerNavigationClickEvent) => {
@@ -533,26 +541,24 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
     [openRetraceOnLoad],
   )
 
-  const handleTransactionSelect = useCallback(
-    (tx: TransactionInfo) => {
-      const txHash = transactionHashHex(tx)
-      const {
-        hash: currentHash,
-        navigate: currentNavigate,
-        routes: currentRoutes,
-        search,
-      } = navigationRef.current
-      if (txHash.toLowerCase() === currentHash.toLowerCase()) {
-        return
-      }
+  const handleTransactionSelect = useCallback((tx: TransactionInfo, replace = false) => {
+    const txHash = transactionHashHex(tx)
+    const {
+      hash: currentHash,
+      openRetraceOnLoad: retrace,
+      navigate: currentNavigate,
+      routes: currentRoutes,
+      search,
+    } = navigationRef.current
+    if (txHash.toLowerCase() === currentHash.toLowerCase()) {
+      return
+    }
 
-      const path = openRetraceOnLoad
-        ? currentRoutes.transactionTracePath(txHash)
-        : currentRoutes.transactionPath(txHash)
-      void currentNavigate(search ? `${path}?${search}` : path)
-    },
-    [openRetraceOnLoad],
-  )
+    const path = retrace
+      ? currentRoutes.transactionTracePath(txHash)
+      : currentRoutes.transactionPath(txHash)
+    void currentNavigate(search ? `${path}?${search}` : path, {replace})
+  }, [])
 
   const handleToggleFavorite = useCallback(() => {
     if (!selectedTraceTransaction) {
@@ -642,7 +648,7 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
       setVerifiedSourcesByCodeHash(new Map())
       setTraceActions([])
       setTraceActionMetadata({})
-      setTraceOverview(undefined)
+      setLoadedTrace(undefined)
       setTraceWarning(undefined)
       setOriginatingTransaction(undefined)
       setOmittedTransactionCount(undefined)
@@ -651,9 +657,11 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
       setTraceGapError(undefined)
       setHoveredAction(undefined)
       try {
-        const data = await client.getTraces(traceLookupHash, {
-          includeActions: supportsTraceActions,
-        })
+        const {data, transactionHash} = await lookupTransactionTrace(
+          client,
+          traceLookupHash,
+          supportsTraceActions,
+        )
         if (!isActive) return
         updateAddressBook(data.address_book)
 
@@ -665,7 +673,7 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
           let nextPartialTraceState: PartialTraceState | undefined
           let preferredAddressOrder: string[] | undefined
           if (!transactionsMap || Object.keys(transactionsMap).length === 0) {
-            const transactionData = await client.getTransactionByHash(traceLookupHash)
+            const transactionData = await client.getTransactionByHash(transactionHash)
             if (!isActive) return
 
             const transaction = transactionData.transactions[0]
@@ -681,7 +689,7 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
                 : "Full trace data is unavailable. Showing the requested transaction only.",
             )
 
-            if (trace.external_hash) {
+            if (trace.external_hash && transactionHash === traceLookupHash) {
               try {
                 const originData = await client.getTransactionsByMessageHash(
                   trace.external_hash,
@@ -733,7 +741,6 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
           if (!enrichment) {
             return
           }
-          const nextTraceOverview = traceOverviewDataFromTrace(trace)
           if (isActive) {
             setTraces(enrichment.transactions)
             setContracts(enrichment.contracts)
@@ -742,10 +749,21 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
             setValueFlow(enrichment.valueFlow)
             setTraceActions(actions)
             setTraceActionMetadata(data.metadata)
-            setTraceOverview(nextTraceOverview)
+            setLoadedTrace({overview: traceOverviewDataFromTrace(trace), transactionHash})
             setOriginatingTransaction(nextOriginatingTransaction)
             setOmittedTransactionCount(nextOmittedTransactionCount)
             setPartialTraceState(nextPartialTraceState)
+
+            // Select the root from the loaded trace without fetching it again or adding a history entry.
+            if (
+              transactionHash !== traceLookupHash &&
+              navigationRef.current.hash === traceLookupHash
+            ) {
+              const root = enrichment.transactions.find(
+                tx => transactionHashHex(tx) === transactionHash,
+              )
+              if (root) handleTransactionSelect(root, true)
+            }
           }
         } else if (isActive) setError("Transaction not found or has no trace yet.")
       } catch (error) {
@@ -761,7 +779,14 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
     return () => {
       isActive = false
     }
-  }, [client, metadataRegistry, supportsTraceActions, traceLookupHash, updateAddressBook])
+  }, [
+    client,
+    handleTransactionSelect,
+    metadataRegistry,
+    supportsTraceActions,
+    traceLookupHash,
+    updateAddressBook,
+  ])
 
   const applyPartialTraceState = useCallback(
     async (nextState: PartialTraceState, requestedTraceHash: string): Promise<boolean> => {
@@ -857,11 +882,12 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
   }, [applyPartialTraceState, client, partialTraceState, traceGapLoading, updateAddressBook])
 
   useEffect(() => {
-    const requestedHash = traceLookupHash.toLowerCase()
+    const requestedHash = resolvedTransactionHash
     if (
+      !requestedHash ||
       activeTab !== "state-changes" ||
       traces.length === 0 ||
-      stateChangesRequestedHashRef.current?.toLowerCase() === requestedHash
+      stateChangesRequestedHashRef.current === requestedHash
     ) {
       return
     }
@@ -874,7 +900,7 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
     const loadTraceStateChanges = async () => {
       try {
         const {traceTransactionTree} = await import("../retrace/txTrace/lib/traceTx")
-        const replayedTrace = await traceTransactionTree(traceLookupHash, network)
+        const replayedTrace = await traceTransactionTree(requestedHash, network)
         if (!isActive) return
 
         if (!replayedTrace.result.stateUpdateHashOk) {
@@ -910,7 +936,7 @@ export const TransactionPage: FC<TransactionPageProps> = ({client, openRetraceOn
         stateChangesRequestedHashRef.current = undefined
       }
     }
-  }, [activeTab, network, traceLookupHash, traces.length])
+  }, [activeTab, network, resolvedTransactionHash, traces.length])
 
   const renderSelectedTransactionMessageRouteAction = useCallback(
     (tx: TransactionInfo, messageName: string | undefined): JSX.Element => {

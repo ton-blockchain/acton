@@ -20,6 +20,8 @@ All notable changes to this project will be documented in this file.
 
 ### Explorer
 
+- Transaction links now accept external message hashes, including normalized
+  hashes from wallets, and open the root transaction of the matching trace.
 - From December 15 through January 7, snow rests on ActonScan panels and scrolls with them. Roll snowballs and stack three to build a snowman. Your browser remembers where you place it. Double-click to remove it. On Elections, snow piles up ahead of NOW and spills onto the phase below. Click the large snowman on the home page to launch fireworks.
 - The Blocks page fits recent transactions and block lists on mobile screens, and network TPS values animate between refreshes.
 - Transaction pages show breadcrumb-shaped loading placeholders immediately while the trace loads.

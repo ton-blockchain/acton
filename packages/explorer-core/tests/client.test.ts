@@ -2,6 +2,7 @@ import {expect, mock, test} from "bun:test"
 import {beginCell} from "@ton/core"
 
 import {TonClient} from "../src/api/client"
+import {lookupTransactionTrace} from "../src/api/traceTransactions"
 import {getHistoryActionLabel} from "../src/components/AccountDetails"
 
 const mockFetch = (
@@ -1150,15 +1151,19 @@ test("transaction lookup requests one full transaction by hash", async () => {
   }
 })
 
-test("trace and block lookups can use their same-origin proxies", async () => {
+test("message hash fallback and block lookups use their same-origin proxies", async () => {
   const originalFetch = globalThis.fetch
+  const root = Buffer.from("b".repeat(64), "hex").toString("base64")
   const requests: Array<{readonly url: string; readonly apiKey: string | null}> = []
   globalThis.fetch = mockFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push({
       url: input.toString(),
       apiKey: new Headers(init?.headers).get("X-API-Key"),
     })
-    return Response.json({traces: [], address_book: {}, metadata: {}})
+    const traces = new URL(input.toString()).searchParams.has("msg_hash")
+      ? [{trace: {tx_hash: root}, actions: [{type: "swap"}]}]
+      : []
+    return Response.json({traces, address_book: {}, metadata: {}})
   })
 
   try {
@@ -1170,7 +1175,9 @@ test("trace and block lookups can use their same-origin proxies", async () => {
       toncenterApiKey: "browser-api-key",
     })
 
-    await client.getTraces("a".repeat(64), {includeActions: true})
+    const result = await lookupTransactionTrace(client, "a".repeat(64), true)
+    expect(result.transactionHash).toBe("b".repeat(64))
+    expect(result.data.traces[0].actions).toEqual([{type: "swap"}])
     await client.getBlocks({workchain: -1, shard: "8000000000000000", seqno: 42, limit: 1})
     await client.getBlockTransactions({
       workchain: -1,
@@ -1188,6 +1195,10 @@ test("trace and block lookups can use their same-origin proxies", async () => {
         },
         {
           "apiKey": null,
+          "url": "https://actonscan.example/api/toncenter/testnet/v3/traces?msg_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&include_actions=true",
+        },
+        {
+          "apiKey": null,
           "url": "https://actonscan.example/api/toncenter/testnet/v3/blocks?workchain=-1&shard=8000000000000000&seqno=42&limit=1",
         },
         {
@@ -1196,6 +1207,53 @@ test("trace and block lookups can use their same-origin proxies", async () => {
         },
       ]
     `)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("a direct transaction hit keeps the selected child and makes just one request", async () => {
+  const originalFetch = globalThis.fetch
+  const client = new TonClient({
+    v2BaseUrl: "https://toncenter.example/api/v2",
+    v3BaseUrl: "https://toncenter.example/api/v3",
+    addressNameBaseUrl: "https://toncenter.example/api",
+  })
+  const requests: string[] = []
+  globalThis.fetch = mockFetch(async input => {
+    requests.push(new URL(input.toString()).search)
+    return Response.json({traces: [{trace: {tx_hash: "b".repeat(64)}}]})
+  })
+
+  try {
+    const {transactionHash} = await lookupTransactionTrace(client, "a".repeat(64), true)
+    expect({transactionHash, requests}).toMatchInlineSnapshot(`
+      {
+        "requests": [
+          "?tx_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&include_actions=true",
+        ],
+        "transactionHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      }
+    `)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("trace lookup propagates a transaction request error without a message retry", async () => {
+  const originalFetch = globalThis.fetch
+  const client = new TonClient({
+    v2BaseUrl: "https://toncenter.example/api/v2",
+    v3BaseUrl: "https://toncenter.example/api/v3",
+    addressNameBaseUrl: "https://toncenter.example/api",
+  })
+  const fetch = mockFetch(async () => Response.json({error: "Rate limited"}, {status: 429}))
+  globalThis.fetch = fetch
+  try {
+    await expect(lookupTransactionTrace(client, "a".repeat(64), false)).rejects.toThrow(
+      "Rate limited",
+    )
+    expect(fetch).toHaveBeenCalledTimes(1)
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -1270,7 +1328,8 @@ test("custom networks keep trace and block lookups on their configured APIs", as
       toncenterApiKey: "custom-browser-key",
     })
 
-    await client.getTraces("a".repeat(64))
+    const result = await lookupTransactionTrace(client, "a".repeat(64), false)
+    expect(result.data.traces).toEqual([])
     await client.getBlocks({workchain: -1, shard: "8000000000000000", seqno: 42})
     await client.getBlockTransactions({
       workchain: -1,
@@ -1284,6 +1343,10 @@ test("custom networks keep trace and block lookups on their configured APIs", as
         {
           "apiKey": "custom-browser-key",
           "url": "https://custom-toncenter.example/api/v3/traces?tx_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        },
+        {
+          "apiKey": "custom-browser-key",
+          "url": "https://custom-toncenter.example/api/v3/traces?msg_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         },
         {
           "apiKey": "custom-browser-key",
