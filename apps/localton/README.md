@@ -173,6 +173,8 @@ Global config: /absolute/path/to/.localton/global.config.json
 
 Keep the bootstrap instance active while you use the network. Press `Ctrl-C` to stop the network.
 
+New networks use global version 19 in configuration parameter 8. To test an earlier protocol, set `global_version = 18` in `genesis.toml` and pass `--genesis genesis.toml` on the first run.
+
 The next run uses the same state and continues the same chain. To try a different TON release, use a new `--state-dir`. Keep the original directory for use with its matching Localton binary.
 
 ### Use an existing TON installation

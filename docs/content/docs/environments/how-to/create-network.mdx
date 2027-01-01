@@ -98,6 +98,8 @@ simplex_target_rate_ms = 500
 
 Missing fields use local development defaults. You do not need to copy the complete configuration into your file.
 
+New Localton networks use global version 19 (configuration parameter 8) by default. To test an earlier protocol version, set `global_version = 18` in `genesis.toml` before creating the network. Existing networks keep their saved version.
+
 <Tabs items={["Studio", "CLI"]}>
 <Tab value="Studio">
 

@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- `StateUpdate::apply` reconstructs a block's state from its predecessor for
+  both legacy Merkle updates and compact updates introduced in global version 19.
+- `BocHeader::with_cache_bits` writes the cell index and cache hints required
+  by TON nodes when loading blocks.
+
 ### Fixed
 
+- Streaming BoC serialization includes the CRC32C trailer in its size check.
 - Require `serde_json` 1.0.157 and Tokio 1.53.3 or later for the optional
   features that use them.
 

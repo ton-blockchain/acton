@@ -345,3 +345,17 @@ fn block_with_compact_state_update() {
     );
     assert_eq!(CellBuilder::build_from(&block).unwrap(), cell);
 }
+
+/// The states on either side of the block were fetched independently from
+/// a TON v2026.12 LiteServer on a Localton network with global version 19.
+#[test]
+fn apply_compact_basechain_block() {
+    let before = Boc::decode(include_bytes!("basechain_state_5.boc")).unwrap();
+    let block = Boc::decode(include_bytes!("basechain_block_6.boc")).unwrap();
+    let after = Boc::decode(include_bytes!("basechain_state_6.boc")).unwrap();
+    let update = block.parse::<Block>().unwrap().state_update;
+
+    assert!(update.is_compact());
+    assert_eq!(update.apply(&before).unwrap(), after);
+    assert_eq!(update.apply(&after), Err(Error::InvalidData));
+}

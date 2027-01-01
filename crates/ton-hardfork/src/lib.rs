@@ -31,7 +31,7 @@ pub mod proof;
 pub mod request;
 
 use anyhow::{Context, bail, ensure};
-use rston::boc::Boc;
+use rston::boc::{Boc, ser::BocHeader};
 use rston::cell::{Cell, CellBuilder, Lazy};
 use rston::dict::Dict;
 use rston::merkle::{FilterAction, MerkleFilter, MerkleUpdate, StateUpdate};
@@ -806,7 +806,16 @@ fn finish_block(
 
     let block_cell =
         CellBuilder::build_from(&block).context("Failed to serialize hardfork block")?;
-    let block_boc = Boc::encode(block_cell.clone());
+
+    // validator-engine reads BlockInfo through the cache-bit index before
+    // accepting a block, including an administrative block from db/static.
+    let header: BocHeader<'_> = BocHeader::with_root(block_cell.as_ref());
+    let mut block_boc = Vec::new();
+    header
+        .with_cache_bits(true)
+        .with_crc(true)
+        .encode(&mut block_boc);
+
     let block_id = BlockId {
         shard,
         seqno,
@@ -1252,14 +1261,14 @@ mod tests {
         )
         .unwrap();
 
+        // The engine requires an index with cache bits before it reads BlockInfo.
+        assert_eq!(plan.masterchain.block_boc[4] & 0xa0, 0xa0);
         let block = Boc::decode(&plan.masterchain.block_boc)
             .unwrap()
             .parse::<Block>()
             .unwrap();
         let applied = block
             .state_update
-            .load()
-            .unwrap()
             .apply(&sources.masterchain_state)
             .unwrap();
         assert_eq!(*applied.repr_hash(), plan.masterchain.state_root_hash);

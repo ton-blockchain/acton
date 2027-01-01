@@ -71,6 +71,11 @@ Test coverage now includes rejection paths that produce no transaction.
 - New networks in Acton and Studio use the Localton image with TON `v2026.12`.
   Localton builds HTTP API v2 from matching TON sources. The V3 indexer
   reads both legacy and compact state update headers.
+- New Localton networks default to global version 19. Localton can reconstruct
+  state from compact block updates for repeated administrative edits and for
+  chains beyond LiteServer's 1000-block state download limit.
+- Administrative account edits produce indexed blocks that TON `v2026.12`
+  can load when the network restarts.
 - Localton can install binaries from custom GitHub releases, including private
   repositories, with SHA-256 verification and separate caches.
   On Intel Macs, supply a compatible build with `--ton-bin-dir` or use Docker.

@@ -50,6 +50,7 @@ pub struct BocHeader<'a, S = ahash::RandomState> {
     cell_count: u32,
     without_hashes: bool,
     include_crc: bool,
+    include_cache_bits: bool,
 }
 
 impl<S: BuildHasher + Default> Default for BocHeader<'_, S> {
@@ -64,6 +65,7 @@ impl<S: BuildHasher + Default> Default for BocHeader<'_, S> {
             cell_count: 0,
             without_hashes: false,
             include_crc: false,
+            include_cache_bits: false,
         }
     }
 }
@@ -92,6 +94,7 @@ where
             cell_count: 0,
             without_hashes: false,
             include_crc: false,
+            include_cache_bits: false,
         }
     }
 
@@ -132,8 +135,8 @@ where
             reference_count: 0,
             cell_count: 0,
             without_hashes: false,
-
             include_crc: false,
+            include_cache_bits: false,
         };
         res.add_root(root);
         res
@@ -181,6 +184,14 @@ where
     #[inline]
     pub fn with_crc(mut self, include_ctc: bool) -> Self {
         self.include_crc = include_ctc;
+        self
+    }
+
+    /// Includes a cell index with cache hints for cells referenced more than
+    /// once. TON nodes use this index to read block headers without decoding
+    /// the whole tree. Ordinary BoCs omit it by default.
+    pub fn with_cache_bits(mut self, enabled: bool) -> Self {
+        self.include_cache_bits = enabled;
         self
     }
 
@@ -243,6 +254,7 @@ where
 
         if let Some(crc) = crc {
             ok!(writer.write_all(&crc.to_le_bytes()));
+            total_size += 4;
         }
 
         debug_assert_eq!(total_size, header.total_size);
@@ -299,7 +311,13 @@ where
         let total_cells_size = self.total_data_size
             + (self.cell_count as u64 * 2) // all descriptor bytes
             + (ref_size as u64 * self.reference_count);
-        let offset_size = number_of_bytes_to_fit(total_cells_size);
+        let offset_size =
+            number_of_bytes_to_fit(total_cells_size << u32::from(self.include_cache_bits));
+        let index_size = if self.include_cache_bits {
+            u64::from(self.cell_count) * offset_size as u64
+        } else {
+            0
+        };
 
         // 4 bytes - BOC tag
         // 1 byte - flags
@@ -309,12 +327,14 @@ where
         // {ref_size} - absent cell count
         // {offset_size} - total cells size
         // root_count * {ref_size} - root indices
+        // {index_size} - optional cell index with cache bits
         // {total_cells_size} - cells
         // include_crc * 4 - optional CRC32
         let total_size = 4
             + 2
             + (ref_size as u64) * (3 + root_count as u64)
             + (offset_size as u64)
+            + index_size
             + total_cells_size
             + u64::from(self.include_crc) * 4;
 
@@ -340,7 +360,9 @@ where
         // is at least 1, and `total_cells_size` is `u64`
         debug_assert!((1..=8).contains(&stats.offset_size));
 
-        let flags = (stats.ref_size as u8) | (u8::from(self.include_crc) * 0b0100_0000);
+        let flags = (stats.ref_size as u8)
+            | (u8::from(self.include_crc) << 6)
+            | (u8::from(self.include_cache_bits) * 0b1010_0000);
 
         target.reserve(stats.total_size as usize);
 
@@ -356,7 +378,36 @@ where
             target.extend_from_slice(&root_index.to_be_bytes()[4 - stats.ref_size..]);
         }
 
+        if self.include_cache_bits {
+            self.encode_index(&stats, target);
+        }
+
         stats
+    }
+
+    /// References point forward in wire order. By the time a cell is emitted,
+    /// all incoming edges (including entries in the root list) have been counted.
+    fn encode_index(&self, stats: &BocHeaderStats, target: &mut Vec<u8>) {
+        let mut incoming = vec![0u8; self.rev_cells.len()];
+        for &root in &self.root_rev_indices {
+            let count = &mut incoming[root as usize];
+            *count = count.saturating_add(1);
+        }
+
+        let mut end = 0u64;
+        for (index, cell) in self.rev_cells.iter().enumerate().rev() {
+            let descriptor = cell.descriptor();
+            end += 2
+                + descriptor.byte_len_full(self.without_hashes)
+                + u64::from(descriptor.reference_count()) * stats.ref_size as u64;
+            let entry = (end << 1) | u64::from(incoming[index] > 1);
+            target.extend_from_slice(&entry.to_be_bytes()[8 - stats.offset_size..]);
+
+            for child in cell.references() {
+                let count = &mut incoming[self.rev_indices[child.repr_hash()] as usize];
+                *count = count.saturating_add(1);
+            }
+        }
     }
 
     #[inline]

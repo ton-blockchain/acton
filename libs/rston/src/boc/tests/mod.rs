@@ -2,6 +2,31 @@ use super::*;
 use crate::util::decode_base64;
 
 #[test]
+fn indexed_boc_marks_shared_cells_and_sizes_offsets_with_cache_bits() -> anyhow::Result<()> {
+    let mut leaf = CellBuilder::new();
+    leaf.store_zeros(122 * 8)?;
+    let leaf = leaf.build()?;
+    let root = CellBuilder::build_from((leaf.clone(), leaf))?;
+    let header = ser::BocHeader::<ahash::RandomState>::with_root(root.as_ref())
+        .with_cache_bits(true)
+        .with_crc(true);
+    let mut bytes = Vec::new();
+    header.encode(&mut bytes);
+
+    // The cells end at bytes 4 and 128. Only the second has two references,
+    // so its index entry is 257 and requires a two-byte offset.
+    assert_eq!(&bytes[4..6], &[0xe1, 2]);
+    assert_eq!(&bytes[12..16], &[0, 8, 1, 1]);
+    assert_eq!(header.compute_stats().total_size, bytes.len() as u64);
+    assert_eq!(Boc::decode(&bytes)?, root);
+
+    let mut streamed = Vec::new();
+    header.encode_to_writer(&mut streamed)?;
+    assert_eq!(streamed, bytes);
+    Ok(())
+}
+
+#[test]
 fn decode_any_accepts_hex_and_base64() -> anyhow::Result<()> {
     let child = CellBuilder::build_from(0xcafe_u16)?;
     let mut builder = CellBuilder::new();

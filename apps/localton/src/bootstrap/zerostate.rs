@@ -718,7 +718,7 @@ mod tests {
                 "GLOBAL_CAPABILITIES",
                 &NetworkSettings::default().global_capabilities.to_string(),
             );
-        assert!(rendered.contains("15 1006 config.version!"));
+        assert!(rendered.contains("19 1006 config.version!"));
     }
 
     // The recording adapter writes only the fixed files the workflow consumes;

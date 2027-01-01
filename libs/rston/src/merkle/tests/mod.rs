@@ -168,6 +168,87 @@ fn create_tree(depth: u32, num: u32) -> CellBuilder {
     builder
 }
 
+fn proof_cell(cell: Cell) -> Cell {
+    CellBuilder::build_from(MerkleProof {
+        hash: *cell.hash(0),
+        depth: cell.depth(0),
+        cell,
+    })
+    .unwrap()
+}
+
+/// Builds a compact proof visiting every cell. Each chunk specifies its
+/// dictionary key, inline prefix and number of visit bits independently.
+fn compact_update(old: &Cell, new: Cell, chunks: &[(u32, u32, u16)]) -> StateUpdate {
+    let mut dict = Dict::<u32, CellBuilder>::new();
+    for &(key, prefix, len) in chunks {
+        let mut chunk = CellBuilder::new();
+        chunk.store_u32(prefix).unwrap();
+        chunk.store_ones(len).unwrap();
+        dict.set(key, chunk).unwrap();
+    }
+
+    let mut update = CellBuilder::new();
+    update.store_u8(4).unwrap();
+    update.store_u256(old.repr_hash()).unwrap();
+    update.store_u256(new.hash(0)).unwrap();
+    update.store_u16(old.repr_depth()).unwrap();
+    update.store_u16(new.depth(0)).unwrap();
+    update.store_reference(dict.into_root().unwrap()).unwrap();
+    update.store_reference(proof_cell(new)).unwrap();
+    StateUpdate::from(update.build().unwrap())
+}
+
+#[test]
+fn compact_update_counts_shared_cells_once_across_chunks() {
+    let leaf = CellBuilder::build_from(42u32).unwrap();
+    let mut chain = leaf.clone();
+    for _ in 0..949 {
+        chain = CellBuilder::build_from(chain).unwrap();
+    }
+    let old = CellBuilder::build_from((chain, leaf.clone())).unwrap();
+    let pruned = make_pruned_branch(leaf.as_ref(), 0, Cell::empty_context()).unwrap();
+    let update = compact_update(&old, pruned.clone(), &[(0, 0, 950), (1, 1, 1)]);
+    assert_eq!(update.apply(&old).unwrap(), leaf);
+
+    for chunks in [
+        &[(0, 0, 950)][..],
+        &[(0, 0, 951)],
+        &[(0, 0, 949), (1, 1, 2)],
+        &[(0, 0, 950), (1, 1, 2)],
+        &[(0, 0, 950), (2, 2, 1)],
+        &[(0, 0, 950), (1, 0, 1)],
+    ] {
+        assert!(
+            compact_update(&old, pruned.clone(), chunks)
+                .apply(&old)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn compact_update_resolves_only_previously_seen_branches() {
+    let old = Cell::empty_cell();
+    let leaf = CellBuilder::build_from(123u32).unwrap();
+    let pruned = make_pruned_branch(leaf.as_ref(), 1, Cell::empty_context()).unwrap();
+    let nested = proof_cell(pruned);
+    let forward = CellBuilder::build_from((nested.clone(), leaf.clone())).unwrap();
+    let backward = CellBuilder::build_from((leaf.clone(), nested)).unwrap();
+    let expected = CellBuilder::build_from((leaf.clone(), proof_cell(leaf))).unwrap();
+
+    assert_eq!(
+        compact_update(&old, backward, &[(0, 0, 1)])
+            .apply(&old)
+            .unwrap(),
+        expected
+    );
+    assert_eq!(
+        compact_update(&old, forward, &[(0, 0, 1)]).apply(&old),
+        Err(Error::InvalidData)
+    );
+}
+
 #[test]
 fn test_merkle_update() {
     let build_cell = |num: u32| {
