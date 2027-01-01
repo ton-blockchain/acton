@@ -1,0 +1,18 @@
+Coverage Summary:
+Lines: 5/5 (100.00%)
+Total Hits: 10
+
+File: [ROOT]/contracts/external.tolk
+Annotated Code:
+ 1   |                                                 |
+ 2   | import "@stdlib/gas-payments"                   |
+ 3   |                                                 |
+ 4 ✓ | fun onInternalMessage(_: InMessage) {}          | hits:1 branches:throw=0 continue=1
+ 5   |                                                 |
+ 6   | fun onExternalMessage(body: slice) {            |
+ 7 ✓ |     val value = body.loadUint(8);               | hits:3
+ 8 ✓ |     assert (value > 0) throw 133;               | hits:3 branches:throw=1 continue=2
+ 9 ✓ |     assert (value < 100) throw 134;             | hits:2 branches:throw=1 continue=1
+10 ✓ |     acceptExternalMessage();                    | hits:1
+11   | }                                               |
+

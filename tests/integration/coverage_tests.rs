@@ -217,6 +217,72 @@ fn test_coverage_resolves_contract_deployed_from_generated_dependency_code() {
 }
 
 #[test]
+fn test_coverage_counts_rejected_external_messages() {
+    let project = ProjectBuilder::new("coverage-rejected-externals")
+        .contract(
+            "external",
+            r#"
+import "@stdlib/gas-payments"
+
+fun onInternalMessage(_: InMessage) {}
+
+fun onExternalMessage(body: slice) {
+    val value = body.loadUint(8);
+    assert (value > 0) throw 133;
+    assert (value < 100) throw 134;
+    acceptExternalMessage();
+}
+"#,
+        )
+        .test_file(
+            "external",
+            r#"
+import "../../lib/build"
+import "../../lib/emulation/network"
+import "../../lib/emulation/testing"
+import "../../lib/testing/expect"
+
+struct Request {
+    value: uint8
+}
+
+get fun `test external guards`() {
+    val sender = testing.treasury("sender");
+    val stateInit = ContractState { code: build("external"), data: createEmptyCell() };
+    val dest = AutoDeployAddress { stateInit }.calculateAddress();
+    val deploy = net.send(sender.address, createMessage({
+        bounce: false,
+        value: grams("1"),
+        dest: { stateInit },
+    }));
+    expect(deploy).toHaveSuccessfulDeploy({ to: dest });
+
+    val low = net.sendExternal(net.createExternalMessage(dest, Request { value: 0 }));
+    expect(low).toHaveExternalVmExitCode(133);
+    val high = net.sendExternal(net.createExternalMessage(dest, Request { value: 100 }));
+    expect(high).toHaveExternalVmExitCode(134);
+    val valid = net.sendExternal(net.createExternalMessage(dest, Request { value: 42 }));
+    expect(valid).toBeAccepted();
+}
+"#,
+        )
+        .build();
+
+    project
+        .acton()
+        .test()
+        .with_coverage()
+        .with_coverage_format("text")
+        .run()
+        .success()
+        .assert_passed(1)
+        .assert_file_snapshot_matches(
+            "coverage.txt",
+            "integration/snapshots/coverage/test_coverage_rejected_externals.txt",
+        );
+}
+
+#[test]
 fn test_coverage_matches_contract_deployed_as_library_reference() {
     let project = ProjectBuilder::new("coverage-library-reference")
         .contract(

@@ -6,6 +6,7 @@ use acton_config::config::ActonConfig;
 use acton_debug::replayer::{RuntimeStack, StepMode, Tick, TolkReplayer};
 use comfy_table::{Cell as TableCell, CellAlignment, Color, ContentArrangement, Table};
 use rston::boc::Boc;
+use rston::cell::Cell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -150,51 +151,46 @@ pub(super) fn compile_project_contracts(
     Ok(())
 }
 
-struct SourceMapAndLogs {
+struct SourceMapAndLogs<'a> {
     build_path: PathBuf,
     source_map: Arc<SourceMap>,
-    logs: Arc<str>,
+    logs: &'a str,
 }
 
 /// Collects all source maps and logs that will then be used for coverage calculation.
-fn collect_source_data(
-    emulations: &EmulationsState,
+fn collect_source_data<'a>(
+    emulations: &'a EmulationsState,
     build_cache: &BuildCache,
-) -> Vec<SourceMapAndLogs> {
-    let mut data: Vec<SourceMapAndLogs> = vec![];
-    for message in emulations.messages() {
-        let Some(build_result) = build_cache.result_for_code(&message.code) else {
-            continue;
+) -> Vec<SourceMapAndLogs<'a>> {
+    let mut data = Vec::new();
+    let mut record = |code: &Option<Cell>, logs: &'a str| {
+        let Some((build_path, build)) = build_cache.result_for_code(code) else {
+            return;
         };
-
-        let build_path = build_result.0;
-        let source_map = build_result.1.source_map;
-        let logs = message.vm_log.clone();
-
         data.push(SourceMapAndLogs {
             build_path,
-            source_map,
+            source_map: build.source_map,
             logs,
         });
+    };
+
+    for message in emulations.messages() {
+        record(&message.code, &message.vm_log);
+    }
+
+    // An external message can execute contract code without producing a transaction.
+    for message in emulations.failed_messages() {
+        if message.external_not_accepted
+            && let Some(logs) = message.vm_log.as_deref().filter(|log| !log.is_empty())
+        {
+            record(&message.code, logs);
+        }
     }
 
     for get_result in emulations.get_methods() {
-        let Ok(code) = Boc::decode_base64(get_result.code.as_ref()) else {
-            continue;
-        };
-        let Some(build_result) = build_cache.result_for_code(&Some(code)) else {
-            continue;
-        };
-
-        let build_path = build_result.0;
-        let source_map = build_result.1.source_map;
-        let logs = get_result.vm_log.clone();
-
-        data.push(SourceMapAndLogs {
-            build_path,
-            source_map,
-            logs,
-        });
+        if let Ok(code) = Boc::decode_base64(get_result.code.as_ref()) {
+            record(&Some(code), &get_result.vm_log);
+        }
     }
     data
 }
@@ -221,7 +217,7 @@ enum BranchInstructionKind {
 /// Collects all source code lines and branches that were executed in all execution traces
 /// that was collected in [`collect_source_data`].
 fn collect_executed_lines_per_files(
-    data: &[SourceMapAndLogs],
+    data: &[SourceMapAndLogs<'_>],
     wrapper_roots: &[PathBuf],
     include_wrappers: bool,
     include_tests: bool,
@@ -413,7 +409,7 @@ fn process_branch_instruction(
 }
 
 fn build_executable_lines_per_files(
-    data: &[SourceMapAndLogs],
+    data: &[SourceMapAndLogs<'_>],
     wrapper_roots: &[PathBuf],
     include_wrappers: bool,
     include_tests: bool,

@@ -247,25 +247,17 @@ impl Emulator {
             shard_account_before,
             ..
         } = prepared;
-        let mut missing_libraries = Some(missing_libraries);
 
         let result = match result {
-            EmulationResult::Success(mut result) => {
-                result.missing_libraries = missing_libraries.take().unwrap_or_default();
-                result
-            }
+            EmulationResult::Success(result) => result,
             EmulationResult::Error(mut err) => {
-                let external_not_accepted = err.external_not_accepted
-                    || (is_external && is_external_not_accepted_error(&err.error));
-                err.missing_libraries = missing_libraries.take().unwrap_or_default();
-                return Ok(SendMessageResult::Error(RunTransactionResultError {
-                    error: err.error,
-                    external_not_accepted,
-                    vm_log: err.vm_log,
-                    vm_exit_code: err.vm_exit_code,
-                    executor_logs,
-                    missing_libraries: err.missing_libraries,
-                }));
+                if is_external && is_external_not_accepted_error(&err.error) {
+                    err.external_not_accepted = true;
+                }
+                err.code = code;
+                err.executor_logs = executor_logs;
+                err.missing_libraries = missing_libraries;
+                return Ok(SendMessageResult::Error(err));
             }
         };
 
@@ -291,7 +283,7 @@ impl Emulator {
             actions: result.actions,
             code,
             externals: vec![],
-            missing_libraries: result.missing_libraries,
+            missing_libraries,
         }))
     }
 
@@ -399,23 +391,15 @@ impl Emulator {
         // Tick-tock has no incoming message; the C++ emulator ignores this parameter
         // when is_tick_tock is set.
         let (result, executor_logs) = self.executor.run_transaction("", &args)?;
-        let mut missing_libraries = Some(missing_libraries_ctx.into_set());
+        let missing_libraries = missing_libraries_ctx.into_set();
 
         let result = match result {
-            EmulationResult::Success(mut result) => {
-                result.missing_libraries = missing_libraries.take().unwrap_or_default();
-                result
-            }
+            EmulationResult::Success(result) => result,
             EmulationResult::Error(mut err) => {
-                err.missing_libraries = missing_libraries.take().unwrap_or_default();
-                return Ok(vec![SendMessageResult::Error(RunTransactionResultError {
-                    error: err.error,
-                    external_not_accepted: err.external_not_accepted,
-                    vm_log: err.vm_log,
-                    vm_exit_code: err.vm_exit_code,
-                    executor_logs: Some(executor_logs),
-                    missing_libraries: err.missing_libraries,
-                })]);
+                err.code = code;
+                err.executor_logs = Some(executor_logs);
+                err.missing_libraries = missing_libraries;
+                return Ok(vec![SendMessageResult::Error(err)]);
             }
         };
 
@@ -441,7 +425,7 @@ impl Emulator {
             actions: result.actions,
             code,
             externals: vec![],
-            missing_libraries: result.missing_libraries,
+            missing_libraries,
         };
 
         let mut results = vec![SendMessageResult::Success(main_res)];

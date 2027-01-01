@@ -1,7 +1,7 @@
 use anyhow::Context;
 use num_bigint::{BigInt, Sign};
 use rston::boc::Boc;
-use rston::cell::CellBuilder;
+use rston::cell::{Cell, CellBuilder};
 use rston::models::vm::{Tuple, TupleItem};
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,10 @@ pub struct RunTransactionResultError {
     /// Whether the external-in message was rejected before acceptance.
     #[serde(default)]
     pub external_not_accepted: bool,
+    /// Code selected by the emulator before execution. A rejected message has
+    /// no transaction from which to recover the code for its VM log.
+    #[serde(skip)]
+    pub code: Option<Cell>,
     /// Virtual Machine execution logs (if available).
     pub vm_log: Option<String>,
     /// VM exit code (if available).

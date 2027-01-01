@@ -128,6 +128,9 @@ All notable changes to this project will be documented in this file.
 
 ### Testing
 
+- `acton test --coverage` counts lines and branches executed by external
+  messages rejected before `acceptExternalMessage()`.
+
 - `acton test --mutate` passes compiled contracts to child processes through a
   temporary file so large dependent contracts no longer exceed the operating
   system's command-line length limit.

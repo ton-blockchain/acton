@@ -3951,6 +3951,7 @@ mod tests {
         SendMessageResult::Error(ton_executor::message::RunTransactionResultError {
             error: message.to_string(),
             external_not_accepted: false,
+            code: None,
             vm_log: None,
             vm_exit_code: None,
             executor_logs: None,
