@@ -460,7 +460,7 @@ impl Disassembler {
         let mut builder = CellBuilder::new();
         builder.store_slice(r)?;
         for _ in 0..count_refs {
-            builder.store_reference(dyn_cell_to_cell(slice.load_reference()?))?;
+            builder.store_reference(slice.load_reference_cloned()?)?;
         }
         Ok(builder.build()?)
     }
@@ -573,7 +573,22 @@ mod tests {
     #[test]
     fn test_slice_with_references() {
         // ACCEPT  <b 0xAB 8 u, <b b> ref, b> <s PUSHSLICE
-        let res = disassemble("b5ee9c7201010201000a00010af8008c0357010000");
-        assert!(res.starts_with("ACCEPT\nPUSHSLICE_REFS"), "{res}");
+        assert_eq!(
+            disassemble("b5ee9c7201010201000a00010af8008c0357010000"),
+            "ACCEPT\nPUSHSLICE_REFS boc{b5ee9c72010102010006000102ab010000}\n"
+        );
+    }
+
+    #[test]
+    fn test_pushslice_preserves_library_reference() {
+        // The slice contains 0xAB and a library reference to the empty cell.
+        let library_ref = "08420296a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7";
+        let code = format!("b5ee9c7201010201002c00010cf8008c03577101{library_ref}");
+        let operand = format!("b5ee9c72010102010027000102ab01{library_ref}");
+
+        assert_eq!(
+            disassemble(&code),
+            format!("ACCEPT\nPUSHSLICE_REFS boc{{{operand}}}\nPUSHINT_4 1\n")
+        );
     }
 }

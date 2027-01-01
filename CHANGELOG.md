@@ -87,6 +87,9 @@ All notable changes to this project will be documented in this file.
 
 ### CLI
 
+- `acton disasm` preserves library references and other exotic cells in
+  `PUSHSLICE_REFS`, `PUSHSLICE_LONG`, and `STSLICECONST` operands.
+
 - JUnit reports include a `skipped` count for each test suite and the entire report.
 
 - Update Markdown and compression dependencies to address RustSec advisories
