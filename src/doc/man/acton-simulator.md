@@ -87,6 +87,8 @@ the project default is `[localnet].mine-empty-blocks`.
 {{/option}}
 
 {{#option "`--shard-prefix-bits` _bits_" }}
+Available since Acton 1.3.
+
 Number of leading `account_id` bits that identify a virtual shard. Accounts whose
 `account_id` differ within those bits are treated as living in different shards, and
 internal messages between them are held back by `--cross-shard-delay`.
@@ -95,6 +97,8 @@ Requires `--cross-shard-delay`.
 {{/option}}
 
 {{#option "`--cross-shard-delay` _blocks_" }}
+Available since Acton 1.3.
+
 Blocks an internal message waits before it can be executed when its sender and
 destination sit in different virtual shards.
 

@@ -1,6 +1,5 @@
 import {describe, expect, test} from "bun:test"
 import {createElement} from "react"
-import {renderToStaticMarkup} from "react-dom/server"
 
 import {
   Duration,
@@ -9,6 +8,7 @@ import {
   formatSchedulePeriod,
 } from "../src/components/Duration"
 import {DAY_SECONDS} from "../src/lib/time"
+import {renderSemanticMarkup} from "./renderSemanticMarkup"
 
 describe("duration", () => {
   test("exports the shared number of seconds per day", () => {
@@ -124,7 +124,7 @@ describe("duration", () => {
   })
 
   test("renders duration metadata on the component", () => {
-    const markup = renderToStaticMarkup(
+    const markup = renderSemanticMarkup(
       createElement(Duration, {
         display: "compact",
         value: 3600,

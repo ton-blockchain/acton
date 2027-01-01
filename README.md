@@ -36,8 +36,9 @@ Built for **humans**. Perfect for **AI**.
 - **Debug failures.** Open a failed test in the browser Test UI, or retrace an
   on-chain transaction locally. Source maps connect contract code to VM logs,
   storage changes, actions, and value flow.
-- **Build the dApp.** Once the contracts are tested, generate TypeScript
-  wrappers and connect them to the client application.
+- **Connect an application.** Generate TypeScript wrappers for a frontend or
+  [Go codecs](https://ton-blockchain.github.io/acton/docs/building/wrappers/#generate-go-codecs)
+  for contract messages, storage, and getter results.
 - **Run locally.** Start `acton simulator` to run the contracts and client
   together on a fast simulated TON network, with an optional fork when you need
   state from a public network. You keep full control over network state and

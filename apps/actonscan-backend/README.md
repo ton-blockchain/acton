@@ -19,8 +19,6 @@ The server listens on `127.0.0.1:3008`. It provides these endpoints:
 
 ## Public API
 
-Available since trunk.
-
 The public service uses a separate backend and database for each network.
 Requests do not require an API key.
 
@@ -110,7 +108,7 @@ global_config_path = "global.config.json"
 poll_interval_ms = 1000
 
 [indexer.p2p]
-# Optional read-only profile from ton-sync benchmark-peers (available since trunk)
+# Optional read-only profile from ton-sync benchmark-peers
 # peers_file = "/path/to/peers.json"
 address = "164.132.76.12:19002"
 data_dir = ".actonscan-p2p"
@@ -121,9 +119,9 @@ from_latest = true
 
 Replace `address` with your reachable IPv4 address and UDP port.
 P2P uses ADNL UDP, DHT, and RLDP2 for all block downloads.
-Available since trunk: `parallelism` limits concurrent masterchain and shard download attempts to 1–128, including attempts on competing peers. Its default is 16.
+`parallelism` limits concurrent masterchain and shard download attempts to 1–128, including attempts on competing peers. Its default is 16.
 
-Available since trunk: `from_latest = true` uses LiteServer to select a recent starting block ID for a new index and download directory.
+`from_latest = true` uses LiteServer to select a recent starting block ID for a new index and download directory.
 It checks the server's network zerostate, then closes the LiteServer connections before downloading blocks through P2P.
 Earlier history is skipped. The default is `false`, which uses the global config's initial block without LiteServer.
 

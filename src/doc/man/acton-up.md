@@ -44,7 +44,7 @@ Install the selected release even if Acton is already up to date.
 {{#option "`--rollback`" }}
 Roll back to the previous version from a local backup.
 
-Available since trunk.
+Available since Acton 1.3.
 {{/option}}
 
 {{#option "`--list`" }}
@@ -101,7 +101,7 @@ to the current binary. It works offline and leaves backups unchanged.
 If the backup matches the current version, the command does nothing.
 After a rollback, the restored version determines which options are available.
 
-Available since trunk.
+Available since Acton 1.3.
 
 ## Exit Status
 

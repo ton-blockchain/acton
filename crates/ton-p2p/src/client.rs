@@ -25,10 +25,10 @@ pub struct ClientOptions {
     /// Original block BOCs and the masterchain download checkpoint.
     pub data_dir: PathBuf,
     /// Optional read-only peer profile produced by calibration. Runtime updates
-    /// remain in the data directory. Available since trunk.
+    /// remain in the data directory.
     pub peers_file: Option<PathBuf>,
     /// Shared limit for masterchain and shard download attempts, including competing peers.
-    /// Accepted values are 1..=128. Available since trunk.
+    /// Accepted values are 1..=128.
     pub parallelism: usize,
 }
 

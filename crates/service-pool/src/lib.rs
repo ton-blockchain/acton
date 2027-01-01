@@ -1,4 +1,4 @@
-//! Shared scheduling for interchangeable endpoints. Available since trunk.
+//! Shared scheduling for interchangeable endpoints.
 //!
 //! An attempt owns a complete, replayable operation on one endpoint. Adapters
 //! validate responses and classify failures before returning them to the pool.

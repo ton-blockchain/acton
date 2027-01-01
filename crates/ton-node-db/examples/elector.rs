@@ -1,5 +1,4 @@
 //! Advance a Localton database snapshot over P2P and read its elector account.
-//! Available since trunk.
 
 use std::net::SocketAddrV4;
 use std::path::PathBuf;

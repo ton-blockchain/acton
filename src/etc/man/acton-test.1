@@ -310,7 +310,7 @@ Contract name to mutate during mutation testing.
 .sp
 \fB\-\-mutation\-timeout\fR \fIseconds\fR
 .RS 4
-Available since trunk.
+Available since Acton 1.2.1.
 .sp
 Time limit for compiling and testing each mutant. The default is 60 seconds.
 The value must be greater than zero. Set \fB[test.mutation] timeout\fR to change the project default.
@@ -666,7 +666,7 @@ include\-tests = true
 include\-wrappers = true
 
 [test.mutation]
-# Available since trunk: timeout
+# timeout is available since Acton 1.2.1
 timeout = 60
 diff = "branch"
 diff\-ref = "origin/main"

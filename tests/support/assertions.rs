@@ -99,6 +99,15 @@ fn normalize_file_snapshot_content(
     file_path: &Path,
     project_path: &Path,
 ) -> String {
+    // Workflow templates pin GitHub Actions independently of the CLI. Keep
+    // those pins literal even when a release happens to share their version.
+    if file_path
+        .parent()
+        .is_some_and(|directory| directory.ends_with(".github/workflows"))
+    {
+        return file_content.to_owned();
+    }
+
     if is_json_like_snapshot_file(file_path) && !preserves_json_field_order(file_path) {
         normalize_output_preserve_escapes(file_content, project_path)
     } else {

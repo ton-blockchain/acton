@@ -40,4 +40,14 @@ Message simulation in <kbd>Transaction emulator</kbd> previews execution without
 
 The simulator does not model validator elections, consensus, or shard splitting or merging. Use a [localnet](/docs/environments/localnet/overview) for tests that depend on validator or indexer infrastructure.
 
-It can, however, reproduce the observable cost of cross-shard routing. With `--shard-prefix-bits`, accounts whose `account_id` differ in the leading bits are treated as living in different shards, and internal messages between them wait `--cross-shard-delay` blocks instead of executing in the sender's block. This is off by default; see [`acton simulator`](/docs/commands/simulator).
+## Simulate cross-shard delays
+
+<AvailabilityBadge since="Acton 1.3" />
+
+Use [`acton simulator start`](/docs/commands/simulator#acton-simulator-start) to test how a contract handles late messages. This example groups accounts by the first bit of their `account_id` and delays messages between the two virtual shards by three blocks.
+
+```bash
+acton simulator start --shard-prefix-bits 1 --cross-shard-delay 3
+```
+
+The delay is off by default. [Snapshots](/docs/environments/how-to/snapshots) preserve pending messages. Restarting from the SQLite database alone drops them.

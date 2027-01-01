@@ -1,5 +1,4 @@
 //! Inspect an extracted database and optionally export its blocks and states.
-//! Available since trunk.
 
 use std::fs;
 use std::path::PathBuf;

@@ -68,14 +68,15 @@ update the nearby `meta.json` so navigation stays correct. For richer content,
 reuse the shared MDX components and docs UI instead of embedding one-off markup
 directly into pages.
 
-Use `<AvailabilityBadge since="Acton 1.2" />` for a new page or section introduced
-in Acton 1.2. Keep existing 1.1 markers; do not add markers for earlier releases.
-For an existing API with a new option, place the badge next to that option and
-state which behavior it covers.
+Use `<AvailabilityBadge since="trunk" />` next to a new Acton feature or API
+change. For an existing API with a new option, place the badge next to that
+option and state which behavior it covers. When preparing a release, replace
+`trunk` with the first release that includes the feature, such as `Acton 1.3`
+or `Acton 1.2.1`. Keep earlier availability markers intact.
 
-Generated references use `Available since Acton 1.2.` in their source:
+Generated references use a standalone `Available since trunk.` in their source.
 
-- Add `/// Available since Acton 1.2.` to new public functions and types in `lib/`.
+- Add `/// Available since trunk.` to new public functions and types in `lib/`.
 - Put the version note first in a linter rule's doc comment and update its lifecycle version.
 - Use `v1.0.0` for linter rules released before Acton 1.0; preserve their stable or preview status.
 - Add a standalone version paragraph to the relevant command or option in `src/doc/man/`.

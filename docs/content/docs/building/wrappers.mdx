@@ -1,6 +1,6 @@
 ---
-title: "Tolk wrappers"
-description: "Learn how to generate Tolk wrappers and use them in tests and scripts"
+title: "Contract wrappers and Go codecs"
+description: "Generate Tolk and TypeScript wrappers or Go codecs from a contract ABI"
 ---
 
 [`acton wrapper`](/docs/commands/wrapper) generates a typed Tolk wrapper from a contract's compiler ABI. The wrapper exposes methods to create, deploy, send messages to, and call get methods on the contract — the same API works in both tests and scripts.
@@ -168,7 +168,7 @@ See the [dApps development guide](/docs/dapps) for working with TypeScript wrapp
 
 ## Generate Go codecs
 
-<AvailabilityBadge since="trunk" />
+<AvailabilityBadge since="Acton 1.3" />
 
 Install [Go 1.26.3 or later](https://go.dev/dl/) and put `go` on your `PATH`.
 Choose a single contract, all project contracts, or an existing ABI catalog.
@@ -235,7 +235,7 @@ output-dir = "app/src/wrappers/counter"
 
 Acton resolves each field independently. Omitted per-contract fields inherit the project defaults. CLI output and test options take precedence. For Tolk and TypeScript, `acton wrapper --all` applies these settings separately to each contract.
 
-<AvailabilityBadge since="trunk" />
+<AvailabilityBadge since="Acton 1.3" />
 
 Per-contract Go settings apply only to single-contract generation. `--all --go` generates one package using project defaults and CLI overrides.
 

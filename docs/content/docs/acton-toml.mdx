@@ -219,7 +219,7 @@ Configures default output locations for `acton wrapper`.
 
 ### `[wrappers.go]`
 
-<AvailabilityBadge since="trunk" />
+<AvailabilityBadge since="Acton 1.3" />
 
 | Field        | Type     | Default          | Description |
 |:-------------|:---------|:-----------------|:------------|
@@ -384,7 +384,7 @@ Configures defaults for parameterized tests that explicitly opt into fuzzing wit
 
 ### Mutation testing configuration
 
-The `[test.mutation]` subsection configures default filters for `acton test --mutate`. Available rule IDs are documented in [Mutation Rules](/docs/testing/mutation-testing/rules).
+The `[test.mutation]` subsection configures the timeout and filters for `acton test --mutate`. Available rule IDs are documented in [Mutation Rules](/docs/testing/mutation-testing/rules).
 
 | Field             | Type       | Description                                                       |
 |:------------------|:-----------|:------------------------------------------------------------------|
@@ -394,6 +394,11 @@ The `[test.mutation]` subsection configures default filters for `acton test --mu
 | `minimum-percent` | `float`    | Minimum mutation score required for the run to succeed.           |
 | `disable-rules`   | `string[]` | List of rule IDs to disable during mutation testing.              |
 | `rules-file`      | `string`   | Path to a JSON file with custom query-based mutation rules.       |
+| `timeout`         | `integer`  | Positive time limit in seconds for each mutant. Defaults to 60.  |
+
+<AvailabilityBadge since="Acton 1.2.1" />
+
+The `timeout` setting also applies separately to the initial build and baseline tests. Use [`--mutation-timeout`](/docs/testing/mutation-testing/overview#mutation-timeouts) to override it for one run.
 
 - `diff = "worktree"` compares the current worktree with `HEAD`. Use it for uncommitted local changes. Untracked files are treated as fully changed.
 - `diff = "ref"` compares against an explicit ref, tag, or commit and requires `diff-ref`.

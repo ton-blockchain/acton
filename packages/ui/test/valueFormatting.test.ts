@@ -1,6 +1,5 @@
 import {describe, expect, test} from "bun:test"
 import {createElement} from "react"
-import {renderToStaticMarkup} from "react-dom/server"
 
 import {
   BooleanValue,
@@ -24,6 +23,7 @@ import {
   shortenMiddle,
   truncateEnd,
 } from "../src"
+import {renderSemanticMarkup} from "./renderSemanticMarkup"
 
 describe("shared value formatting", () => {
   test("shortens identifiers without changing short values", () => {
@@ -193,21 +193,21 @@ describe("shared value formatting", () => {
 
   test("renders semantic value components", () => {
     expect({
-      boolean: renderToStaticMarkup(createElement(BooleanValue, {value: true})),
-      bytes: renderToStaticMarkup(createElement(ByteSize, {value: 1536, tooltip: false})),
-      count: renderToStaticMarkup(createElement(CountValue, {value: 2, singular: "transaction"})),
-      number: renderToStaticMarkup(createElement(NumberValue, {value: "12345678901234567"})),
-      percentage: renderToStaticMarkup(createElement(Percentage, {value: "12.5"})),
-      percentageRatio: renderToStaticMarkup(
+      boolean: renderSemanticMarkup(createElement(BooleanValue, {value: true})),
+      bytes: renderSemanticMarkup(createElement(ByteSize, {value: 1536, tooltip: false})),
+      count: renderSemanticMarkup(createElement(CountValue, {value: 2, singular: "transaction"})),
+      number: renderSemanticMarkup(createElement(NumberValue, {value: "12345678901234567"})),
+      percentage: renderSemanticMarkup(createElement(Percentage, {value: "12.5"})),
+      percentageRatio: renderSemanticMarkup(
         createElement(Percentage, {value: 1, total: 8, maximumFractionDigits: 1}),
       ),
-      source: renderToStaticMarkup(
+      source: renderSemanticMarkup(
         createElement(SourceLocationValue, {
           value: {file: "/workspace/tests/a.tolk", line: 2, column: 4},
           maxSegments: 2,
         }),
       ),
-      technical: renderToStaticMarkup(
+      technical: renderSemanticMarkup(
         createElement(TechnicalValue, {value: "1234567890abcdef", tooltip: false}),
       ),
     }).toMatchSnapshot()

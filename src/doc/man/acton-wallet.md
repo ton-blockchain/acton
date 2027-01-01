@@ -111,7 +111,7 @@ The mnemonic scheme defaults to `ton` (24 words). Select `bip39` for a 12- or
 24-word BIP39 phrase, or `rotation` for TG Wallet's anchor and signing halves.
 BIP39 keys use SLIP-0010 Ed25519 at `m/44'/607'/0'`.
 
-Available since trunk.
+Available since Acton 1.2.1.
 
 #### Synopsis
 
@@ -136,7 +136,7 @@ For `rotation`, use `--version tg-wallet`. Enter 12 words before the first
 rotation or 24 words afterward: the anchor half followed by the signing half.
 Each half is validated independently. The anchor fixes the account address.
 
-Available since trunk.
+Available since Acton 1.2.1.
 {{/option}}
 
 {{#option "`--name` _name_" }}
@@ -405,7 +405,7 @@ the wallet name.
 
 ## Wallet ID
 
-Available since trunk.
+Available since Acton 1.2.1.
 
 Set `wallet-id` in a wallet entry to use the same full 32-bit ID on all networks:
 
