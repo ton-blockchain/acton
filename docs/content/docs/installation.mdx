@@ -210,11 +210,24 @@ Once Acton is installed, you can use the built-in `acton up` command to update t
 
 ### Update to latest stable
 
-To update to the latest stable version, run:
+Use `--stable` to select the latest stable release even if you currently run a trunk build.
 
 ```bash
-acton up
+acton up --stable
 ```
+
+### Roll back offline
+
+<AvailabilityBadge since="Acton 1.3" />
+
+If an update causes problems, [restore the latest local backup](/docs/commands/up#rollback) from the directory containing the Acton binary.
+
+```bash
+acton up --rollback
+acton --version
+```
+
+Rollback requires a backup from an earlier update. It leaves the backup in place. If you return to a version older than 1.3.0, use `acton up --stable` to update again.
 
 ### List available versions
 

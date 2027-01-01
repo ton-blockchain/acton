@@ -1,7 +1,5 @@
 # P2P source for TON indexers
 
-Available since trunk.
-
 `P2pBlockSource` wraps a `ton-p2p::Client` and implements
 `ton-indexer-core::BlockSource`. It uses the shared canonical traversal to collect
 all shard predecessors between consecutive masterchain blocks, including splits

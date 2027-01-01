@@ -137,7 +137,7 @@ after readiness checks finish. Use `stop` to shut them down later.
 {{#option "`--port-base` _port_" }}
 First of six consecutive host ports for Config, Admin, API v2, API v3,
 the observability dashboard, and LiteServer, in that order.
-Available since trunk.
+Available since Acton 1.3.
 
 Acton automatically selects an available range starting at 19000 when omitted.
 Saved networks reserve their assigned ports even while stopped.
@@ -152,7 +152,7 @@ sets the target in the initial network configuration.
 {{/option}}
 
 {{#option "`--genesis` _genesis.toml_" }}
-Available since trunk.
+Available since Acton 1.3.
 
 Read genesis parameters from a TOML file when creating a network.
 `ACTON_LOCALNET_GENESIS` can supply the file path instead. Explicit timing
@@ -299,7 +299,7 @@ Use the observability dashboard to inspect election membership.
 
 `--copy-state` copies genesis blockchain data before the new node joins.
 
-Available since trunk.
+Available since Acton 1.3.
 
 The network stops while copying and restarts afterward.
 The new node generates independent keys and synchronizes remaining blocks.
@@ -378,7 +378,7 @@ acton localnet operation <OPERATION_ID> --network dev --wait
 
 ## Genesis Configuration
 
-Available since trunk.
+Available since Acton 1.3.
 
 Create `genesis.toml` with the values that your test network needs:
 
@@ -510,14 +510,14 @@ Acton assigns these endpoints:
 - Dashboard: `http://127.0.0.1:19004` for node health, synchronization, and elections.
 - LiteServer: `tcp://127.0.0.1:19005` for direct authenticated queries.
 
-Available since trunk.
+Available since Acton 1.3.
 
 Download `<config endpoint>/localhost.global.config.json` to connect a LiteServer
 client from the host. This file contains the host port and server public key.
 Networks created with Acton 1.2.1 keep their five ports when restarted or
 restored from a snapshot. Create a new network for direct LiteServer access
 from the host.
-Available since trunk.
+Available since Acton 1.3.
 
 The ports bind to loopback. Use a local Docker engine so Acton can reach
 these endpoints. Port assignments belong to the saved network, so use its

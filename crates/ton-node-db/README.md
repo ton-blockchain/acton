@@ -101,8 +101,6 @@ Split persistent-state files are listed but are not assembled into states.
 
 ## Read an account by address
 
-Available since trunk.
-
 ```sh
 cargo run -p ton-node-db --example account -- database -- \
   '-1:3333333333333333333333333333333333333333333333333333333333333333'
@@ -127,8 +125,6 @@ Cell lookups share a 32 MiB LRU record cache per open snapshot. It fills on dema
 and is separate from each view's cell read budget.
 
 ## Read the elector after Localton block updates
-
-Available since trunk.
 
 Start the Localton network that produced the snapshot. Keep the extracted snapshot directory unchanged.
 The example connects to that network through P2P, starting from the snapshot's masterchain checkpoint:

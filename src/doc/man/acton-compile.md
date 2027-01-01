@@ -48,7 +48,7 @@ Path to the Tolk source file to compile.
 {{#option "`--json`" }}
 Print the compilation result as structured JSON.
 
-Available since trunk.
+Available since Acton 1.2.1.
 
 Source diagnostics use an `errors` array. Each diagnostic preserves its message,
 optional source range, function context, and related locations. Positions use one-based line numbers

@@ -5,6 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server"
 import {buildStorageDiff} from "../src/components/ParsedValueDiffView/buildStorageDiff"
 import {ParsedValueView} from "../src/components/ParsedValueView/ParsedValueView"
 import {ThemeProvider} from "../src/components/Theme/ThemeProvider"
+import {renderSemanticMarkup} from "./renderSemanticMarkup"
 
 describe("ParsedValueView", () => {
   test("renders Cell Inspector actions for parsed cells and slices", () => {
@@ -36,7 +37,7 @@ describe("ParsedValueView", () => {
   })
 
   test("renders only uint256 map keys as hexadecimal", () => {
-    const markup = renderToStaticMarkup(
+    const markup = renderSemanticMarkup(
       createElement(ParsedValueView, {
         value: {
           kind: "map",
@@ -55,7 +56,7 @@ describe("ParsedValueView", () => {
     )
 
     expect(markup).toMatchInlineSnapshot(
-      `"<div><span>map</span><div class="undefined  "><div><div><div>Key</div><div><span>0xff</span></div></div><div><div>Value</div><div><span>1</span></div></div></div><div><div><div>Key</div><div><span>255</span></div></div><div><div>Value</div><div><span>2</span></div></div></div></div></div>"`,
+      `"<div><span>map</span><div><div><div><div>Key</div><div><span>0xff</span></div></div><div><div>Value</div><div><span>1</span></div></div></div><div><div><div>Key</div><div><span>255</span></div></div><div><div>Value</div><div><span>2</span></div></div></div></div></div>"`,
     )
   })
 

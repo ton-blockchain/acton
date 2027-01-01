@@ -221,6 +221,18 @@ disable-rules = ["replace_plus_with_minus"]
 
 CLI flags override `[test.mutation]` for the current run.
 
+### Mutation timeouts
+
+<AvailabilityBadge since="Acton 1.2.1" />
+
+Acton allows 60 seconds to compile and test each mutant. Set `timeout` in [`[test.mutation]`](/docs/acton-toml#mutation-testing-configuration) or override it for a single run.
+
+```bash
+acton test --mutate --mutate-contract Wallet --mutation-timeout 120
+```
+
+The initial build and the baseline test suite each get the same time limit. A timeout in either step stops the run. If an individual mutant times out, Acton marks it `TIMED OUT`, excludes it from the score, and continues. Any timeout makes the command exit with code 1.
+
 ### Requirements
 
 Tests must build the mutated contract by contract name from `Acton.toml`, not by raw file path:

@@ -1,5 +1,4 @@
 //! Read accounts without scanning packages or reconstructing entire states.
-//! Available since trunk.
 
 use std::path::PathBuf;
 use std::time::Instant;

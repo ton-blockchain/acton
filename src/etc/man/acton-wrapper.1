@@ -42,7 +42,7 @@ generated get\-method bindings.
 The command can also generate a Tolk stub test file, a TypeScript wrapper for
 frontend integrations, or Go types, cell codecs, and getter stack codecs.
 .sp
-Available since trunk.
+Available since Acton 1.3.
 .sp
 With \fB\-\-catalog FILE \-\-go\fR, the command reads an existing ABI catalog without
 compiling contract sources. This mode does not require \fBActon.toml\fR or Tolk compilation.
@@ -118,7 +118,7 @@ Generate a TypeScript wrapper through \fB@ton/tolk\-abi\-to\-typescript@0.5.0\fR
 Conflicts with \fB\-\-go\fR and test stub generation.
 .RE
 .SS "Go Options"
-Available since trunk.
+Available since Acton 1.3.
 .sp
 \fB\-\-go\fR
 .RS 4
@@ -268,7 +268,7 @@ Do not put dependencies on the BoC contract itself: it is already compiled.
 Instead, put \fBdepends = ["Precompiled"]\fR on the \fB\&.tolk\fR contract that needs the
 BoC code.
 .SH "GO GENERATION"
-Available since trunk.
+Available since Acton 1.3.
 .sp
 Install Go 1.26.3 or later from https://go.dev/dl/ and ensure \fBgo\fR is on \fBPATH\fR\&.
 Go downloads the pinned generator module on first use.

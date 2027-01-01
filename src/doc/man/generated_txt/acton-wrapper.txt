@@ -44,7 +44,7 @@ DESCRIPTION
        wrapper for frontend integrations, or Go types, cell codecs, and getter
        stack codecs.
 
-       Available since trunk.
+       Available since Acton 1.3.
 
        With --catalog FILE --go, the command reads an existing ABI catalog
        without compiling contract sources. This mode does not require
@@ -110,7 +110,7 @@ OPTIONS
            Conflicts with --go and test stub generation.
 
    Go Options
-       Available since trunk.
+       Available since Acton 1.3.
 
        --go
            Generate Go types, cell codecs, and getter codecs using Acton’s
@@ -230,7 +230,7 @@ CONFIGURATION
        that needs the BoC code.
 
 GO GENERATION
-       Available since trunk.
+       Available since Acton 1.3.
 
        Install Go 1.26.3 or later from https://go.dev/dl/ and ensure go is on
        PATH. Go downloads the pinned generator module on first use.

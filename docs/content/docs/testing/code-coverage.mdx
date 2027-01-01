@@ -25,6 +25,12 @@ acton test --coverage
 
 That collects coverage for the selected tests and prints a summary table afterward.
 
+### Coverage of rejected external messages
+
+<AvailabilityBadge since="Acton 1.3" />
+
+When a contract rejects an external message before calling `acceptExternalMessage()`, Acton counts the lines and branches executed during validation. For example, a test that sends an invalid signature can cover the rejection path even though the message produces no transaction.
+
 ### Coverage in the Test UI
 
 Run tests with `--coverage` and `--ui` together:

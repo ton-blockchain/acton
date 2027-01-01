@@ -44,7 +44,7 @@ generated get-method bindings.
 The command can also generate a Tolk stub test file, a TypeScript wrapper for
 frontend integrations, or Go types, cell codecs, and getter stack codecs.
 
-Available since trunk.
+Available since Acton 1.3.
 
 With `--catalog FILE --go`, the command reads an existing ABI catalog without
 compiling contract sources. This mode does not require `Acton.toml` or Tolk compilation.
@@ -130,7 +130,7 @@ Conflicts with `--go` and test stub generation.
 
 ### Go Options
 
-Available since trunk.
+Available since Acton 1.3.
 
 {{#options}}
 
@@ -247,7 +247,7 @@ BoC code.
 
 ## Go Generation
 
-Available since trunk.
+Available since Acton 1.3.
 
 Install Go 1.26.3 or later from https://go.dev/dl/ and ensure `go` is on `PATH`.
 Go downloads the pinned generator module on first use.

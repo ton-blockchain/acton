@@ -58,7 +58,7 @@ Conflicts with `--wallet`.
 {{#option "`--compiler-version` _version_" }}
 Tolk compiler version to request on the verifier side.
 
-Available since trunk.
+Available since Acton 1.2.1.
 
 Defaults to the bundled Tolk compiler version used for local compilation.
 {{/option}}

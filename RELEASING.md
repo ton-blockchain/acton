@@ -64,6 +64,32 @@ cargo xtask retag --version 0.22.0
 - release notes reviewed in `CHANGELOG.md`
 - no unresolved release-blocking issues for the target version
 
+## Prepare the release commit
+
+Move the release notes from `[Unreleased]` to a dated `[X.Y.Z]` section in
+`CHANGELOG.md`. Leave an empty `[Unreleased]` heading for the next changes.
+Update the [availability notes](docs/README.md#editing-content) in the guides,
+manual sources, and standard library. Check the previous tag for features
+that already shipped in a patch release.
+
+Run the checks on the release branch before merging it into `master`.
+
+```bash
+just docgen
+just check-ci
+just check-security
+bun ci
+just check-ui-ci
+bun run test:unit
+just check-docs
+cd docs && bun run docs-lint
+```
+
+Review generated references and CLI help snapshots together. Check that
+the new documentation builds against the current stable version in
+`docs/.versions`. The release command updates that file along with the
+manifests and lockfiles after the preparation commit lands.
+
 ## What the release xtask does
 
 `cargo xtask release`:
@@ -76,7 +102,7 @@ cargo xtask retag --version 0.22.0
 - fetches `origin/master` and checks local `master` is up to date
 - verifies GitHub Actions builds succeeded for the current `HEAD`
 - updates versions in `Acton.toml`, `Cargo.toml`, `package.json`, and `docs/.versions`
-- runs `cargo update --workspace`
+- runs `cargo update --workspace` for the root, Localton, and Actonscan backend manifests
 - creates commit `chore(acton): bump to version \`X.Y.Z\``
 - creates tag `vX.Y.Z`
 - shows the created commit diff stat

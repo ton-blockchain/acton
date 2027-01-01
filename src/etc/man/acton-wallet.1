@@ -119,7 +119,7 @@ The mnemonic scheme defaults to \fBton\fR (24 words). Select \fBbip39\fR for a 1
 24\-word BIP39 phrase, or \fBrotation\fR for TG Wallet\[cq]s anchor and signing halves.
 BIP39 keys use SLIP\-0010 Ed25519 at \fBm/44'/607'/0'\fR\&.
 .sp
-Available since trunk.
+Available since Acton 1.2.1.
 .SS "Synopsis"
 \fBacton wallet import\fR [\fIoptions\fR] [\fImnemonics\fR\[u2026]]
 .SS "Options"
@@ -141,7 +141,7 @@ For \fBrotation\fR, use \fB\-\-version tg\-wallet\fR\&. Enter 12 words before th
 rotation or 24 words afterward: the anchor half followed by the signing half.
 Each half is validated independently. The anchor fixes the account address.
 .sp
-Available since trunk.
+Available since Acton 1.2.1.
 .RE
 .sp
 \fB\-\-name\fR \fIname\fR
@@ -448,7 +448,7 @@ To show a mnemonic, run \fBacton wallet export\-mnemonic <name>\fR from the proj
 directory. The command requires an interactive terminal and asks you to confirm
 the wallet name.
 .SH "WALLET ID"
-Available since trunk.
+Available since Acton 1.2.1.
 .sp
 Set \fBwallet\-id\fR in a wallet entry to use the same full 32\-bit ID on all networks:
 .sp

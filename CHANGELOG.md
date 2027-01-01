@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 01.01.2027
+
 This release adds **Go wrapper generation** for Tolk contracts and ABI catalogs.
 **Simulator** can delay messages between virtual shards, and **Acton Studio**
 lets you configure local validators, elections, and fees at network creation.

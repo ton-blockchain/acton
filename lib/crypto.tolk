@@ -54,7 +54,7 @@ fun crypto.createMnemonic(): Mnemonic {
 /// Accepts a valid 24-word TON [Mnemonic] (`array<string>`),
 /// for example as returned by [crypto.createMnemonic].
 /// Also accepts 12-word BIP39 phrases, deriving the first TON account with
-/// SLIP-0010 Ed25519 at `m/44'/607'/0'`. Available since trunk.
+/// SLIP-0010 Ed25519 at `m/44'/607'/0'`. Available since Acton 1.2.1.
 ///
 /// Example:
 /// ```tolk

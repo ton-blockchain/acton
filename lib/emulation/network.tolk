@@ -1563,7 +1563,7 @@ fun Expectation<SendResultList>.toHaveBouncedTx<Msg = unknown>(
 /// });
 /// ```
 ///
-/// An exit-code predicate receives the actual compute exit code (available since trunk):
+/// An exit-code predicate receives the actual compute exit code (available since Acton 1.2.1):
 /// ```tolk
 /// expect(txs).toHaveFailedTx({
 ///     to: counter.address,

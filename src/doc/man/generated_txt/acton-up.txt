@@ -34,7 +34,7 @@ OPTIONS
        --rollback
            Roll back to the previous version from a local backup.
 
-           Available since trunk.
+           Available since Acton 1.3.
 
        --list
            List available release tags and exit.
@@ -108,7 +108,7 @@ ROLLBACK
        nothing. After a rollback, the restored version determines which options
        are available.
 
-       Available since trunk.
+       Available since Acton 1.3.
 
 EXIT STATUS
        o  0: The requested release information was listed, Acton was already up

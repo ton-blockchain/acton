@@ -42,9 +42,17 @@ A full node can take about 20 seconds to start with images already available. Im
 
 For an existing MyLocalTon workflow, use the [migration guide](/docs/environments/localnet/migrate-from-mylocalton).
 
+### Existing networks after an upgrade
+
+<AvailabilityBadge since="Acton 1.3" />
+
+Networks created with Acton 1.2.1 keep their five host ports, Docker deployment, and snapshots. You can start them alongside new networks without changing the saved configuration.
+
+New networks reserve a sixth port for [direct LiteServer access](/docs/commands/localnet#connecting-scripts-and-applications). Run `acton localnet status dev --json` to check whether a network named `dev` exposes `endpoints.liteserver`.
+
 ## Configure genesis
 
-<AvailabilityBadge since="trunk" />
+<AvailabilityBadge since="Acton 1.3" />
 
 Create a network from a separate `genesis.toml` file:
 
