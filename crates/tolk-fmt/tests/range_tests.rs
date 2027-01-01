@@ -135,6 +135,138 @@ fn test_range_formats_only_selected_statement() {
 }
 
 #[test]
+fn test_range_preserves_blank_lines_between_functions() {
+    check_selection(
+        r"fun before() {
+    <selection>val   x =  1;</selection>
+}
+
+
+
+fun after() {
+    val   y =  2;
+}",
+        80,
+        expect![[r"
+            fun before() {
+                val x = 1;
+            }
+
+
+
+            fun after() {
+                val   y =  2;
+            }"]],
+    );
+}
+
+#[test]
+fn test_range_preserves_blank_lines_at_file_and_block_boundaries() {
+    check_selection(
+        r"
+
+// header
+
+
+fun foo() {
+
+    <selection>val x=1;</selection>
+
+
+}
+
+
+",
+        80,
+        expect![[r"
+
+
+            // header
+
+
+            fun foo() {
+
+                val x = 1;
+
+
+            }
+
+        "]],
+    );
+}
+
+#[test]
+fn test_range_preserves_spacing_around_comments_between_declarations() {
+    check_selection(
+        r"fun first() {} /* a
+   multiline
+   comment */
+
+
+// next function
+
+
+<selection>fun second(){}</selection>",
+        80,
+        expect![[r"
+            fun first() {} /* a
+               multiline
+               comment */
+
+
+            // next function
+
+
+            fun second() {}"]],
+    );
+}
+
+#[test]
+fn test_range_normalizes_only_blank_lines_between_selected_statements() {
+    check_selection(
+        r"fun foo() {
+    val a=0; /* first
+                value */
+
+
+    // selected pair
+
+
+    <selection>val x=1;
+
+
+    val y=2;</selection>
+
+
+    val b=3;
+
+
+    // done
+}",
+        80,
+        expect![[r"
+            fun foo() {
+                val a=0; /* first
+                            value */
+
+
+                // selected pair
+
+
+                val x = 1;
+
+                val y = 2;
+
+
+                val b=3;
+
+
+                // done
+            }"]],
+    );
+}
+
+#[test]
 fn test_range_formats_function_signature_without_reformatting_body() {
     check_selection(
         r"<selection>fun foo(){</selection>
