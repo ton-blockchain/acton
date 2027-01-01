@@ -1,17 +1,13 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::{Component, Path},
     time::Instant,
 };
 
 use axum::{
     Json,
     body::Bytes,
-    extract::{
-        Multipart as MultipartExtractor, State,
-        multipart::{Field, Multipart},
-    },
-    http::HeaderMap,
+    extract::{Multipart as MultipartExtractor, State, multipart::Multipart},
+    http::{HeaderMap, header::USER_AGENT},
     response::IntoResponse,
 };
 use serde::{Deserialize, Serialize};
@@ -19,8 +15,11 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 use crate::{
-    blockchain::{is_valid_code_hash, is_valid_hash, normalize_code_hash, normalize_hash},
-    compilers::{CompileGeneratedSource, CompileRequest, CompileSource},
+    blockchain::{is_valid_hash, normalize_code_hash, normalize_hash},
+    client_compatibility::is_legacy_acton_client,
+    compilers::{
+        CompileGeneratedSource, CompileOutput, CompileRequest, CompileSource, CompilerError,
+    },
     error::ApiError,
     payment::PaymentAttemptOutcome,
     registry::VerifiedBundleRequest,
@@ -28,16 +27,22 @@ use crate::{
         SourceBundleCompiler, SourceBundleFile, SourceBundleInput, SourceBundleSource,
         compute_source_bundle_hash,
     },
-    source_storage::{CompilerMetadata, SourceStorageFile, StoreSourceBundleRequest},
+    source_storage::{
+        CompilerMetadata, SourceStorageFile, StoreSourceBundleRequest, StoredSourceBundle,
+    },
     state::AppState,
     verification::{ResolvedVerificationTarget, VerificationTarget},
 };
 
 mod languages;
+mod path_validation;
+mod upload_limits;
+
+use path_validation::{validate_import_mappings, validate_source_path};
+
+use super::validation;
 
 const API_KEY_HEADER: &str = "x-verifier-key";
-const MAX_SOURCE_PATH_CHARS: usize = 128;
-const MAX_UPLOADED_FILES: usize = 256;
 
 #[utoipa::path(
     post,
@@ -50,15 +55,18 @@ const MAX_UPLOADED_FILES: usize = 256;
     ),
     responses(
         (status = 200, description = "Verification completed", body = VerifyResponse),
-        (status = 400, description = "Invalid verification request or compilation failure", body = crate::error::ErrorResponse),
+        (status = 400, description = "Invalid verification request, missing or invalid User-Agent, unsupported Blueprint version, or compilation failure", body = crate::error::ErrorResponse),
         (status = 401, description = "A valid API key is required to set verified_at or skip payment", body = crate::error::ErrorResponse),
         (status = 402, description = "Payment is missing or invalid", body = crate::error::ErrorResponse),
+        (status = 403, description = "Code hash blocked or compiler disabled by server configuration", body = crate::error::ErrorResponse),
         (status = 404, description = "Current code hash was not found for the requested address", body = crate::error::ErrorResponse),
-        (status = 409, description = "Payment is already used or in progress", body = crate::error::ErrorResponse),
+        (status = 409, description = "Payment is already used or in progress, or the address exists on both TON networks", body = crate::error::ErrorResponse),
+        (status = 413, description = "The request exceeds the configured upload limit", body = crate::error::ErrorResponse),
         (status = 502, description = "Compiler, blockchain, payment provider, or source storage failure", body = crate::error::ErrorResponse),
-        (status = 503, description = "Payment history recovery is in progress", body = crate::error::ErrorResponse)
+        (status = 503, description = "Verifier is read-only or payment history recovery is in progress", body = crate::error::ErrorResponse)
     ),
     params(
+        ("User-Agent" = String, Header, description = "Required non-empty client identifier. Blueprint versions below 0.47.1 are rejected. Acton at or below 1.2.0 is exempt from compiler restrictions"),
         ("X-Verifier-Key" = Option<String>, Header, description = "API key used to authorize verified_at and verification without payment")
     ),
     tag = "verification"
@@ -76,6 +84,11 @@ async fn handle_multipart(
     headers: &HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Json<VerifyResponse>, ApiError> {
+    let started = Instant::now();
+    let user_agent = headers
+        .get(USER_AGENT)
+        .map_or("<missing>", |value| value.to_str().unwrap_or("<invalid>"))
+        .to_owned();
     let mut address = None;
     let mut code_hash = None;
     let mut language = None;
@@ -86,11 +99,7 @@ async fn handle_multipart(
     let mut files = Vec::new();
     let mut seen_fields = BTreeSet::new();
 
-    while let Some(field) = multipart
-        .next_field()
-        .await
-        .map_err(|err| ApiError::bad_request(err.to_string()))?
-    {
+    while let Some(field) = multipart.next_field().await.map_err(ApiError::from)? {
         if let Some(name) = field.name()
             && name != "files"
             && !seen_fields.insert(name.to_owned())
@@ -101,43 +110,22 @@ async fn handle_multipart(
         }
         match field.name() {
             Some("address") => {
-                address = Some(
-                    field
-                        .text()
-                        .await
-                        .map_err(|err| ApiError::bad_request(err.to_string()))?,
-                );
+                address = Some(field.text().await.map_err(ApiError::from)?);
             }
             Some("code_hash") => {
-                code_hash = Some(
-                    field
-                        .text()
-                        .await
-                        .map_err(|err| ApiError::bad_request(err.to_string()))?,
-                );
+                code_hash = Some(field.text().await.map_err(ApiError::from)?);
             }
             Some("language") => {
-                language = Some(
-                    field
-                        .text()
-                        .await
-                        .map_err(|err| ApiError::bad_request(err.to_string()))?,
-                );
+                language = Some(field.text().await.map_err(ApiError::from)?);
             }
             Some("compile_params") => {
-                let raw_params = field
-                    .text()
-                    .await
-                    .map_err(|err| ApiError::bad_request(err.to_string()))?;
+                let raw_params = field.text().await.map_err(ApiError::from)?;
                 compile_params = serde_json::from_str(&raw_params).map_err(|err| {
                     ApiError::bad_request(format!("invalid compile_params JSON: {err}"))
                 })?;
             }
             Some("sources") => {
-                let raw_sources = field
-                    .text()
-                    .await
-                    .map_err(|err| ApiError::bad_request(err.to_string()))?;
+                let raw_sources = field.text().await.map_err(ApiError::from)?;
                 sources = Some(
                     serde_json::from_str::<Vec<SourceMetadata>>(&raw_sources).map_err(|err| {
                         ApiError::bad_request(format!("invalid sources JSON: {err}"))
@@ -145,30 +133,18 @@ async fn handle_multipart(
                 );
             }
             Some("verified_at") => {
-                let value = field
-                    .text()
-                    .await
-                    .map_err(|err| ApiError::bad_request(err.to_string()))?;
+                let value = field.text().await.map_err(ApiError::from)?;
                 let verified_at_millis = value
                     .parse::<u64>()
                     .map_err(|err| ApiError::bad_request(format!("invalid verified_at: {err}")))?;
                 verified_at = Some(verified_at_millis / 1_000);
             }
             Some("tx_hash") => {
-                tx_hash = Some(
-                    field
-                        .text()
-                        .await
-                        .map_err(|err| ApiError::bad_request(err.to_string()))?,
-                );
+                tx_hash = Some(field.text().await.map_err(ApiError::from)?);
             }
             Some("files") => {
-                if files.len() >= MAX_UPLOADED_FILES {
-                    return Err(ApiError::bad_request(format!(
-                        "at most {MAX_UPLOADED_FILES} source files may be uploaded"
-                    )));
-                }
-                files.push(read_file_part(field).await?);
+                upload_limits::ensure_file_slot(files.len())?;
+                files.push(upload_limits::read_file_part(field).await?);
             }
             _ => {}
         }
@@ -185,18 +161,8 @@ async fn handle_multipart(
         ));
     }
 
-    let code_hash = match non_empty_text(code_hash) {
-        Some(code_hash) => {
-            let code_hash = normalize_code_hash(code_hash.trim());
-            if !is_valid_code_hash(&code_hash) {
-                return Err(ApiError::bad_request(
-                    "code_hash must contain exactly 64 hexadecimal characters".to_owned(),
-                ));
-            }
-            Some(code_hash)
-        }
-        None => None,
-    };
+    let address = validation::optional_address(address)?;
+    let code_hash = validation::optional_code_hash(code_hash)?;
 
     let language = language
         .filter(|value| !value.trim().is_empty())
@@ -207,134 +173,226 @@ async fn handle_multipart(
         ));
     }
 
-    let target = VerificationTarget {
-        address: non_empty_text(address),
-        code_hash,
-    };
+    let target = VerificationTarget { address, code_hash };
 
     let resolved_target = state.verification_service().resolve_target(target).await?;
-    if let Some(bundle) = state
-        .verification_registry()
-        .verified_bundle(VerifiedBundleRequest {
-            code_hash: resolved_target.code_hash.clone(),
-        })
-        .await?
-        .bundle
-    {
-        return Ok(Json(VerifyResponse {
-            code_hash: resolved_target.code_hash,
-            compiled_code_hash: None,
-            verification_result: VerificationResult::AlreadyVerified,
-            source_bundle_hash: Some(bundle.manifest.source_bundle_hash),
-            storage_revision: Some(bundle.storage_revision),
-        }));
+    let request_code_hash = resolved_target.code_hash.clone();
+    let verified_bundle = find_verified_bundle(state, &request_code_hash)
+        .await
+        .map_err(|error| error.with_code_hash(&request_code_hash))?;
+
+    let has_submitted_payment = !has_valid_api_key
+        && tx_hash
+            .as_deref()
+            .is_some_and(|value| !value.trim().is_empty());
+
+    if !has_submitted_payment && let Some(bundle) = &verified_bundle {
+        let result = Ok(already_verified_response(resolved_target.code_hash, bundle));
+        log_verification_result(&result, &request_code_hash, &user_agent, &language, started);
+        return result;
     }
+
+    if verified_bundle.is_none() && state.read_only() {
+        return Err(ApiError::read_only().with_code_hash(&request_code_hash));
+    }
+
+    let compile_input = if verified_bundle.is_none() {
+        let input = prepare_compile_input(&language, &compile_params, sources, files)
+            .map_err(|error| error.with_code_hash(&request_code_hash))?;
+        if !is_legacy_acton_client(headers) {
+            state
+                .ensure_compiler_allowed(
+                    &input.configuration.language,
+                    &input.configuration.compiler_version,
+                )
+                .map_err(|error| ApiError::from(error).with_code_hash(&request_code_hash))?;
+        }
+        Some(input)
+    } else {
+        None
+    };
 
     let payment_claim = if has_valid_api_key {
         None
     } else {
         let tx_hash = non_empty_text(tx_hash).ok_or_else(|| {
             ApiError::payment_required("missing required field: tx_hash".to_owned())
+                .with_code_hash(&request_code_hash)
         })?;
-        let tx_hash = normalize_hash(&tx_hash);
-        if !is_valid_hash(&tx_hash) {
-            return Err(ApiError::bad_request(
-                "payment_tx_hash_invalid: transaction hash must be 64 hexadecimal characters or a 32-byte base64 value"
-                    .to_owned(),
-            ));
-        }
+        let tx_hash = normalize_payment_transaction_hash(&tx_hash)
+            .map_err(|error| error.with_code_hash(&request_code_hash))?;
         Some(
             state
                 .payment_verifier()
-                .claim(&tx_hash, &resolved_target.code_hash)
-                .await?,
+                .claim(&tx_hash, &request_code_hash)
+                .await
+                .map_err(|error| ApiError::from(error).with_code_hash(&request_code_hash))?,
         )
     };
     let payment_tx_hash = payment_claim
         .as_ref()
         .map(|claim| claim.transaction_hash.clone());
+    let task_state = state.clone();
+    let task_code_hash = request_code_hash.clone();
+    let task = state.spawn_background_task(async move {
+        let target_hash = task_code_hash;
+        let result = verify_target(
+            &task_state,
+            resolved_target,
+            verified_bundle,
+            &language,
+            compile_params,
+            compile_input,
+            verified_at,
+            payment_tx_hash,
+            &user_agent,
+        )
+        .await;
 
-    let started = Instant::now();
-    let target_hash = resolved_target.code_hash.clone();
-    tracing::info!(
-        operation = "verify",
-        target = %target_hash,
-        outcome = "started",
-        "verification started"
-    );
-    let result = verify_unverified(
-        state,
-        resolved_target,
-        language,
-        compile_params,
-        sources,
-        files,
-        verified_at,
-        payment_tx_hash,
-    )
-    .await;
-
-    tracing::info!(
-        operation = "verify",
-        target = %target_hash,
-        duration_ms = started.elapsed().as_millis(),
-        outcome = if result.is_ok() { "completed" } else { "failed" },
-        "verification finished"
-    );
-
-    if let Some(claim) = payment_claim {
-        let outcome = if result.as_ref().is_err_and(ApiError::is_payment_retryable) {
-            PaymentAttemptOutcome::Retryable
+        let result = if let Some(claim) = payment_claim {
+            let outcome = if result.as_ref().is_err_and(ApiError::is_payment_retryable) {
+                PaymentAttemptOutcome::Retryable
+            } else {
+                PaymentAttemptOutcome::Consumed
+            };
+            match task_state.payment_verifier().finish(&claim, outcome) {
+                Ok(()) => result,
+                Err(error) => Err(ApiError::from(error)),
+            }
         } else {
-            PaymentAttemptOutcome::Consumed
+            result
         };
-        state.payment_verifier().finish(&claim, outcome)?;
-    }
+        let result = result.map_err(|error| error.with_code_hash(&target_hash));
 
-    result
+        log_verification_result(&result, &target_hash, &user_agent, &language, started);
+
+        result
+    });
+
+    task.await.map_err(|error| {
+        ApiError::internal(format!("verification task failed: {error}"))
+            .with_code_hash(&request_code_hash)
+    })?
+}
+
+fn log_verification_result(
+    result: &Result<Json<VerifyResponse>, ApiError>,
+    code_hash: &str,
+    user_agent: &str,
+    language: &str,
+    started: Instant,
+) {
+    let duration_ms = started.elapsed().as_millis();
+    match result {
+        Ok(Json(response)) => match response.verification_result {
+            VerificationResult::Match => tracing::info!(
+                operation = "verify",
+                code_hash = %code_hash,
+                user_agent = %user_agent,
+                language = %language,
+                compiled_code_hash = response.compiled_code_hash.as_deref(),
+                source_bundle_hash = response.source_bundle_hash.as_deref(),
+                duration_ms,
+                outcome = "match",
+                "verification succeeded: code hashes match"
+            ),
+            VerificationResult::Mismatch => tracing::warn!(
+                operation = "verify",
+                code_hash = %code_hash,
+                user_agent = %user_agent,
+                language = %language,
+                compiled_code_hash = response.compiled_code_hash.as_deref(),
+                duration_ms,
+                outcome = "mismatch",
+                "verification failed: compiled code hash does not match expected code hash"
+            ),
+            VerificationResult::AlreadyVerified => tracing::info!(
+                operation = "verify",
+                code_hash = %code_hash,
+                user_agent = %user_agent,
+                language = %language,
+                source_bundle_hash = response.source_bundle_hash.as_deref(),
+                duration_ms,
+                outcome = "already_verified",
+                "code is already verified"
+            ),
+        },
+        Err(error) => tracing::error!(
+            operation = "verify",
+            code_hash = %code_hash,
+            user_agent = %user_agent,
+            language = %language,
+            duration_ms,
+            outcome = "error",
+            error = ?error,
+            "verification failed with an error"
+        ),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn verify_unverified(
+async fn verify_target(
     state: &AppState,
     resolved_target: ResolvedVerificationTarget,
-    language: String,
+    verified_bundle: Option<StoredSourceBundle>,
+    language: &str,
     compile_params: Value,
-    sources: Option<Vec<SourceMetadata>>,
-    files: Vec<ReceivedFile>,
+    compile_input: Option<CompileInput>,
     verified_at: Option<u64>,
     payment_tx_hash: Option<String>,
+    user_agent: &str,
 ) -> Result<Json<VerifyResponse>, ApiError> {
-    let compile_input = prepare_compile_input(&language, &compile_params, sources, files)?;
-    let compiled = state
-        .compiler_service()
-        .compile(CompileRequest {
-            language: compile_input.language.clone(),
-            compiler_version: compile_input.compiler_version.clone(),
-            entrypoint: compile_input.entrypoint.clone(),
-            import_mappings: compile_input.import_mappings.clone(),
-            compile_params: compile_params.clone(),
-            sources: compile_input.compile_sources,
-        })
-        .await?;
+    let verified_bundle = match verified_bundle {
+        Some(bundle) => Some(bundle),
+        None => find_verified_bundle(state, &resolved_target.code_hash).await?,
+    };
+    if let Some(bundle) = verified_bundle {
+        return Ok(already_verified_response(
+            resolved_target.code_hash,
+            &bundle,
+        ));
+    }
+
+    let CompileInput {
+        configuration,
+        sources: mut retained_sources,
+    } = compile_input
+        .ok_or_else(|| ApiError::internal("missing prepared compiler input".to_owned()))?;
+
+    tracing::info!(
+        operation = "verify",
+        code_hash = %resolved_target.code_hash,
+        user_agent = %user_agent,
+        language = %language,
+        file_count = retained_sources.len(),
+        outcome = "started",
+        "verification started"
+    );
+
+    let compiled = run_compiler(
+        state,
+        &resolved_target.code_hash,
+        &configuration,
+        &compile_params,
+        retained_sources.clone(),
+    )
+    .await?;
     let compiled_code_hash = normalize_code_hash(&compiled.code_hash);
-    let compiled_source_map_data = compiled.source_map.clone();
     let mut verification_result =
         VerificationResult::from_hashes(&resolved_target.code_hash, &compiled_code_hash);
     let (source_bundle_hash, storage_revision) = match verification_result {
         VerificationResult::Match => {
-            let mut stored_sources = compile_input.sources.clone();
-            let mut storage_files = compile_input.storage_files.clone();
-            merge_generated_sources(
-                &mut stored_sources,
-                &mut storage_files,
-                compiled.generated_sources,
-            )?;
+            if let Some(used_source_paths) = compiled.used_source_paths.clone() {
+                retained_sources = select_used_sources(&retained_sources, &used_source_paths)?;
+            }
+
+            let mut storage_files = storage_files_from_sources(&retained_sources);
+            merge_generated_sources(&mut storage_files, compiled.generated_sources)?;
             let source_bundle_hash = compute_source_bundle_hash(SourceBundleInput {
                 compiler: SourceBundleCompiler {
-                    language: &compile_input.language,
-                    version: &compile_input.compiler_version,
-                    entrypoint: &compile_input.entrypoint,
+                    language: &configuration.language,
+                    version: &configuration.compiler_version,
+                    entrypoint: &configuration.entrypoint,
                     params: &compile_params,
                 },
                 sources: storage_files
@@ -349,6 +407,7 @@ async fn verify_unverified(
                     })
                     .collect(),
             })?;
+            let storage_started = Instant::now();
             let stored = state
                 .verification_registry()
                 .store_verified_bundle(StoreSourceBundleRequest {
@@ -357,15 +416,24 @@ async fn verify_unverified(
                     payment_tx_hash,
                     verified_at,
                     compiler: CompilerMetadata {
-                        language: compile_input.language.clone(),
-                        version: compile_input.compiler_version.clone(),
-                        entrypoint: compile_input.entrypoint.clone(),
+                        language: configuration.language.clone(),
+                        version: configuration.compiler_version.clone(),
+                        entrypoint: configuration.entrypoint.clone(),
                         params: compile_params.clone(),
                     },
                     files: storage_files,
-                    source_map: compiled_source_map_data,
+                    source_map: compiled.source_map,
                 })
-                .await?;
+                .await;
+            tracing::debug!(
+                operation = "verify",
+                code_hash = %resolved_target.code_hash,
+                phase = "source_storage",
+                duration_ms = storage_started.elapsed().as_millis(),
+                outcome = if stored.is_ok() { "completed" } else { "failed" },
+                "source bundle storage finished"
+            );
+            let stored = stored.map_err(ApiError::from_registry_write)?;
             if !stored.storage.created {
                 verification_result = VerificationResult::AlreadyVerified;
             }
@@ -380,16 +448,6 @@ async fn verify_unverified(
         }
     };
 
-    tracing::info!(
-        operation = "verify",
-        target = %resolved_target.code_hash,
-        language = %compile_input.language,
-        compiled_code_hash = %compiled_code_hash,
-        source_bundle_hash,
-        outcome = %verification_result,
-        "verification result"
-    );
-
     Ok(Json(VerifyResponse {
         code_hash: resolved_target.code_hash,
         compiled_code_hash: Some(compiled_code_hash),
@@ -399,18 +457,129 @@ async fn verify_unverified(
     }))
 }
 
+async fn run_compiler(
+    state: &AppState,
+    code_hash: &str,
+    configuration: &CompileConfiguration,
+    compile_params: &Value,
+    sources: Vec<CompileSource>,
+) -> Result<CompileOutput, CompilerError> {
+    state
+        .compile(
+            code_hash,
+            CompileRequest {
+                language: configuration.language.clone(),
+                compiler_version: configuration.compiler_version.clone(),
+                entrypoint: configuration.entrypoint.clone(),
+                import_mappings: configuration.import_mappings.clone(),
+                compile_params: compile_params.clone(),
+                sources,
+            },
+        )
+        .await
+}
+
+fn select_used_sources(
+    sources: &[CompileSource],
+    used_source_paths: &[String],
+) -> Result<Vec<CompileSource>, CompilerError> {
+    if used_source_paths.is_empty() {
+        return Err(CompilerError::InvalidOutput(
+            "used_source_paths must contain at least one source".to_owned(),
+        ));
+    }
+    if used_source_paths
+        .windows(2)
+        .any(|paths| paths[0] >= paths[1])
+    {
+        return Err(CompilerError::InvalidOutput(
+            "used_source_paths must be sorted and duplicate-free".to_owned(),
+        ));
+    }
+
+    let available_paths = sources
+        .iter()
+        .map(|source| source.path.as_str())
+        .collect::<BTreeSet<_>>();
+    for path in used_source_paths {
+        if !available_paths.contains(path.as_str()) {
+            return Err(CompilerError::InvalidOutput(format!(
+                "used_source_paths contains a path absent from the compiler request: {path}"
+            )));
+        }
+    }
+
+    let used_paths = used_source_paths
+        .iter()
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>();
+    let selected = sources
+        .iter()
+        .filter(|source| used_paths.contains(source.path.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
+    if selected.len() != used_source_paths.len() {
+        return Err(CompilerError::InvalidOutput(
+            "used_source_paths could not be mapped to compiler sources".to_owned(),
+        ));
+    }
+
+    Ok(selected)
+}
+
+fn storage_files_from_sources(sources: &[CompileSource]) -> Vec<SourceStorageFile> {
+    sources
+        .iter()
+        .map(|source| SourceStorageFile {
+            path: source.path.clone(),
+            content: source.content.clone(),
+            include_in_command: source.include_in_command,
+            is_stdlib: source.is_stdlib,
+            has_include_directives: source.has_include_directives,
+        })
+        .collect()
+}
+
 fn non_empty_text(value: Option<String>) -> Option<String> {
     value.filter(|value| !value.trim().is_empty())
 }
 
-async fn read_file_part(field: Field<'_>) -> Result<ReceivedFile, ApiError> {
-    let file_name = field.file_name().map(ToOwned::to_owned);
-    let content = field
-        .bytes()
-        .await
-        .map_err(|err| ApiError::bad_request(err.to_string()))?;
+fn normalize_payment_transaction_hash(value: &str) -> Result<String, ApiError> {
+    let transaction_hash = normalize_hash(value);
+    if !is_valid_hash(&transaction_hash) {
+        return Err(ApiError::bad_request(
+            "payment_tx_hash_invalid: transaction hash must be 64 hexadecimal characters or a 32-byte base64 value"
+                .to_owned(),
+        ));
+    }
+    Ok(transaction_hash)
+}
 
-    Ok(ReceivedFile { file_name, content })
+fn already_verified_response(
+    code_hash: String,
+    bundle: &StoredSourceBundle,
+) -> Json<VerifyResponse> {
+    Json(VerifyResponse {
+        code_hash,
+        compiled_code_hash: None,
+        verification_result: VerificationResult::AlreadyVerified,
+        source_bundle_hash: Some(bundle.manifest.source_bundle_hash.clone()),
+        storage_revision: Some(bundle.storage_revision.clone()),
+    })
+}
+
+async fn find_verified_bundle(
+    state: &AppState,
+    code_hash: &str,
+) -> Result<Option<StoredSourceBundle>, ApiError> {
+    Ok(state
+        .verification_registry()
+        .verified_bundle(VerifiedBundleRequest {
+            code_hash: code_hash.to_owned(),
+        })
+        .await
+        .map_err(ApiError::from_registry_write)?
+        .bundle)
 }
 
 fn prepare_compile_input(
@@ -429,157 +598,16 @@ fn prepare_compile_input(
     let import_mappings = language_input.import_mappings;
     validate_import_mappings(&import_mappings)?;
     let compile_sources = build_compile_sources(&sources, files)?;
-    let storage_files = compile_sources
-        .iter()
-        .map(|source| SourceStorageFile {
-            path: source.path.clone(),
-            content: source.content.clone(),
-            include_in_command: source.include_in_command,
-            is_stdlib: source.is_stdlib,
-            has_include_directives: source.has_include_directives,
-        })
-        .collect();
 
     Ok(CompileInput {
-        language,
-        compiler_version,
-        import_mappings,
-        entrypoint,
-        compile_sources,
-        sources,
-        storage_files,
+        configuration: CompileConfiguration {
+            language,
+            compiler_version,
+            import_mappings,
+            entrypoint,
+        },
+        sources: compile_sources,
     })
-}
-
-fn validate_source_path(path: &str) -> Result<(), ApiError> {
-    if path.chars().count() > MAX_SOURCE_PATH_CHARS {
-        return Err(ApiError::bad_request(format!(
-            "source path must be no longer than {MAX_SOURCE_PATH_CHARS} characters"
-        )));
-    }
-
-    validate_relative_path("source path", path)?;
-    validate_source_path_components(path)?;
-    validate_source_extension_count(path)
-}
-
-fn validate_source_path_components(path: &str) -> Result<(), ApiError> {
-    if !path.bytes().all(|character| {
-        character.is_ascii_alphanumeric() || matches!(character, b'/' | b'.' | b'_' | b'-')
-    }) {
-        return Err(ApiError::bad_request(
-            "source path components may contain only ASCII letters, numbers, '.', '_' and '-'"
-                .to_owned(),
-        ));
-    }
-    if path.split('/').any(|component| component.ends_with('.')) {
-        return Err(ApiError::bad_request(
-            "source path component must not end with '.'".to_owned(),
-        ));
-    }
-
-    Ok(())
-}
-
-fn validate_source_extension_count(path: &str) -> Result<(), ApiError> {
-    let file_name = path
-        .rsplit_once('/')
-        .map_or(path, |(_, file_name)| file_name);
-    let source_extension_count = file_name
-        .split('.')
-        .skip(1)
-        .filter(|extension| languages::is_known_source_extension(extension))
-        .take(2)
-        .count();
-    if source_extension_count > 1 {
-        return Err(ApiError::bad_request(
-            "source path must not contain multiple source extensions".to_owned(),
-        ));
-    }
-
-    Ok(())
-}
-
-fn validate_import_mappings(import_mappings: &BTreeMap<String, String>) -> Result<(), ApiError> {
-    for (prefix, target) in import_mappings {
-        validate_relative_path("import mapping prefix", prefix)?;
-        validate_relative_path("import mapping target", target)?;
-    }
-
-    Ok(())
-}
-
-fn validate_relative_path(name: &str, value: &str) -> Result<(), ApiError> {
-    if value.trim().is_empty() {
-        return Err(ApiError::bad_request(format!("{name} is empty")));
-    }
-    if value.trim() != value {
-        return Err(ApiError::bad_request(format!(
-            "{name} has leading or trailing whitespace"
-        )));
-    }
-    if value.chars().any(char::is_control) {
-        return Err(ApiError::bad_request(format!(
-            "{name} contains a control character"
-        )));
-    }
-    if value.contains('\\') {
-        return Err(ApiError::bad_request(format!(
-            "{name} must use '/' separators"
-        )));
-    }
-    if value.starts_with('~') {
-        return Err(ApiError::bad_request(format!(
-            "{name} must not start with '~'"
-        )));
-    }
-    if matches!(
-        value.as_bytes(),
-        [drive, b':', ..] if drive.is_ascii_alphabetic()
-    ) {
-        return Err(ApiError::bad_request(format!(
-            "{name} must not use a Windows drive prefix"
-        )));
-    }
-
-    let path = Path::new(value);
-    if path.is_absolute() {
-        return Err(ApiError::bad_request(format!("{name} must be relative")));
-    }
-
-    for component in value.split('/') {
-        if component.is_empty() {
-            return Err(ApiError::bad_request(format!(
-                "{name} contains an empty component"
-            )));
-        }
-        if component == "." {
-            return Err(ApiError::bad_request(format!(
-                "{name} contains an invalid component"
-            )));
-        }
-        if component.eq_ignore_ascii_case(".git") {
-            return Err(ApiError::bad_request(format!(
-                "{name} contains reserved '.git' component"
-            )));
-        }
-    }
-
-    for component in path.components() {
-        match component {
-            Component::Normal(_) => {}
-            Component::CurDir
-            | Component::ParentDir
-            | Component::RootDir
-            | Component::Prefix(_) => {
-                return Err(ApiError::bad_request(format!(
-                    "{name} contains an invalid component"
-                )));
-            }
-        }
-    }
-
-    Ok(())
 }
 
 fn match_files_to_sources(
@@ -649,7 +677,6 @@ fn build_compile_sources(
 }
 
 fn merge_generated_sources(
-    sources: &mut Vec<SourceMetadata>,
     files: &mut Vec<SourceStorageFile>,
     generated_sources: Vec<CompileGeneratedSource>,
 ) -> Result<(), ApiError> {
@@ -672,19 +699,8 @@ fn merge_generated_sources(
                 has_include_directives: None,
             }),
         }
-
-        if !sources.iter().any(|source| source.path == generated.path) {
-            sources.push(SourceMetadata {
-                path: generated.path,
-                is_entrypoint: false,
-                include_in_command: None,
-                is_stdlib: None,
-                has_include_directives: None,
-            });
-        }
     }
 
-    sources.sort_by(|left, right| left.path.cmp(&right.path));
     files.sort_by(|left, right| left.path.cmp(&right.path));
 
     Ok(())
@@ -702,13 +718,15 @@ impl<'a> SourceBundleSource<'a> {
 }
 
 struct CompileInput {
+    configuration: CompileConfiguration,
+    sources: Vec<CompileSource>,
+}
+
+struct CompileConfiguration {
     language: String,
     compiler_version: String,
     import_mappings: BTreeMap<String, String>,
     entrypoint: String,
-    compile_sources: Vec<CompileSource>,
-    sources: Vec<SourceMetadata>,
-    storage_files: Vec<SourceStorageFile>,
 }
 
 #[derive(Debug)]
@@ -756,7 +774,7 @@ pub(super) struct VerifyMultipartRequest {
     /// Requires a valid `X-Verifier-Key` header.
     #[schema(nullable = false, example = 1_700_000_000_000_u64)]
     verified_at: Option<u64>,
-    /// Finalized TON testnet transaction hash for this verification attempt.
+    /// Finalized TON transaction hash for this verification attempt.
     tx_hash: Option<String>,
     #[schema(
         value_type = String,
@@ -805,33 +823,49 @@ impl std::fmt::Display for VerificationResult {
 
 #[cfg(test)]
 mod tests {
-    use super::{validate_relative_path, validate_source_path};
+    use super::select_used_sources;
+    use crate::compilers::{CompileSource, CompilerError};
 
-    #[test]
-    fn source_path_rejects_control_characters() {
-        for path in ["main\0.tolk", "main\n.tolk", "main\r.tolk", "main\t.tolk"] {
-            assert!(
-                validate_source_path(path).is_err(),
-                "path should be rejected: {path:?}"
-            );
+    fn compile_source(path: &str) -> CompileSource {
+        CompileSource {
+            path: path.to_owned(),
+            content: path.to_owned(),
+            is_entrypoint: path == "main.tolk",
+            include_in_command: None,
+            is_stdlib: None,
+            has_include_directives: None,
         }
     }
 
     #[test]
-    fn import_mapping_rejects_unsafe_paths() {
-        for path in [
-            "../contracts",
-            "~/contracts",
-            "C:/contracts",
-            "contracts/./imports",
-            "contracts//imports",
-            ".git/imports",
-            "contracts\n",
+    fn used_source_selection_preserves_only_reported_sources() {
+        let sources = [
+            compile_source("z.tolk"),
+            compile_source("main.tolk"),
+            compile_source("unused.tolk"),
+        ];
+        let selected =
+            select_used_sources(&sources, &["main.tolk".to_owned(), "z.tolk".to_owned()])
+                .expect("valid worker paths should be selected");
+
+        assert_eq!(selected.len(), 2);
+        assert_eq!(selected[0].path, "z.tolk");
+        assert_eq!(selected[1].path, "main.tolk");
+    }
+
+    #[test]
+    fn used_source_selection_rejects_malformed_worker_output() {
+        let sources = [compile_source("main.tolk"), compile_source("unused.tolk")];
+        for paths in [
+            Vec::new(),
+            vec!["unused.tolk".to_owned(), "main.tolk".to_owned()],
+            vec!["main.tolk".to_owned(), "main.tolk".to_owned()],
+            vec!["missing.tolk".to_owned()],
         ] {
-            assert!(
-                validate_relative_path("import mapping target", path).is_err(),
-                "import mapping path should be rejected: {path:?}"
-            );
+            assert!(matches!(
+                select_used_sources(&sources, &paths),
+                Err(CompilerError::InvalidOutput(_))
+            ));
         }
     }
 }

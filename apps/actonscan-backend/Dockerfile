@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1.97.1-slim-bookworm AS rust-builder
+FROM rust:1.100.0-slim-bookworm AS rust-builder
 
 WORKDIR /build/apps/actonscan-backend
 
@@ -11,11 +11,12 @@ RUN apt-get update \
 COPY Cargo.toml build.rs /build/
 COPY src /build/src
 COPY crates /build/crates
+COPY libs/rston /build/libs/rston
 COPY xtask /build/xtask
 COPY apps/actonscan-backend/Cargo.toml apps/actonscan-backend/Cargo.lock apps/actonscan-backend/rust-toolchain.toml ./
 COPY apps/actonscan-backend/src ./src
 
-RUN cargo build --release --locked --bin actonscan-backend
+RUN cargo build --release --locked --bin actonscan-backend --target-dir /build/target
 
 FROM debian:bookworm-slim AS runtime
 ARG BUILD_VERSION=dev
@@ -32,7 +33,9 @@ LABEL org.opencontainers.image.title="actonscan-backend" \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 tini wget \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --create-home --home-dir /var/lib/actonscan actonscan
+    && groupadd --system --gid 10003 actonscan \
+    && useradd --system --uid 10003 --gid actonscan --create-home \
+        --home-dir /var/lib/actonscan --shell /usr/sbin/nologin actonscan
 
 WORKDIR /var/lib/actonscan
 
@@ -40,7 +43,7 @@ COPY --from=rust-builder /build/target/release/actonscan-backend /usr/local/bin/
 COPY crates/ton-indexer-liteserver/fixtures/mainnet-global.config.json /etc/actonscan/mainnet-global.config.json
 COPY apps/actonscan-backend/docker/config.toml /etc/actonscan/config.toml
 
-USER actonscan
+USER 10003:10003
 
 ENV ACTONSCAN_CONFIG=/etc/actonscan/config.toml
 

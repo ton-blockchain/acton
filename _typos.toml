@@ -1,5 +1,14 @@
 [files]
 extend-exclude = [
+  "*.csv",
+  "apps/localton/tests/snapshots/**",
+  "block.tlb",
+  "crates/acton-abi-catalog/data/data-abis.json",
+  "crates/tasm-core/spec/**",
+  "crates/tolk-compiler/assets/**",
+  "crates/ton-indexer-liteserver/fixtures/mainnet-global.config.json",
+  "libs/rston/src/tl/schemas/**",
+  "crates/ton-state/src/storage-decoder.js",
   "dist-workspace.toml",
   "docs/.next/**",
   "docs/.source/**",
@@ -9,22 +18,15 @@ extend-exclude = [
   "docs/out/**",
   "docs/public/resources/**",
   "docs/src/lib/og/**",
-  "block.tlb",
-  "crates/tasm-core/spec/**",
-  "crates/tolk-compiler/assets/**",
-  "src/ffi/testdata/**",
-  "tests/**/snapshots/**",
-  "src/commands/new/templates/*/app/**",
-  "src/commands/new/templates/*/wrappers-ts/**",
-  "src/commands/new/templates/*/package-lock.json",
-  "crates/acton-abi-catalog/data/data-abis.json",
-  "*.csv",
-  "crates/ton-liteapi/src/tl/schemas/**",
-  "crates/ton-indexer-liteserver/fixtures/mainnet-global.config.json",
-  "packages/explorer-core/src/cell-inspector/block.tlb.generated.ts",
   "packages/address-registry/src/jettons.json",
   "packages/address-registry/src/mainnet.json",
   "packages/address-registry/src/testnet.json",
+  "packages/explorer-core/src/cell-inspector/block.tlb.generated.ts",
+  "src/commands/new/templates/*/app/**",
+  "src/commands/new/templates/*/package-lock.json",
+  "src/commands/new/templates/*/wrappers-ts/**",
+  "src/ffi/testdata/**",
+  "tests/**/snapshots/**",
 ]
 
 [default]
@@ -44,4 +46,5 @@ extend-ignore-re = [
   "ba",
   "lazer",
   "\\b(?:vart|fo|FO|Fo|tou|overfl|bui|tru|TNam)\\b", # completion prefixes
+  "\\b(?:CapDelections|CapGroth16|Groth16|entires|ded_)\\b", # rston identifiers and hex fixtures
 ]

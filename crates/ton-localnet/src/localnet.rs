@@ -1,13 +1,13 @@
 use crate::LocalnetError;
 use crate::executor::TvmEmulatorAdapter;
 use crate::jetton_faucet;
-use crate::node::{Node, NodeClockInfo, StateSource};
-use crate::node_snapshot::{NodeStateSnapshot, snapshot_from_json, snapshot_to_json};
+use crate::node::{CrossShardDelay, Node, NodeClockInfo, StateSource};
 use crate::remote::{
     RemoteProvider, fetch_remote_block_header_v2, fetch_remote_block_transactions_ext_v2,
     fetch_remote_block_transactions_v2, fetch_remote_block_v2, fetch_remote_blocks_v3,
     fetch_remote_lookup_block_v2, fetch_remote_shards_v2, fetch_remote_transactions_v3,
 };
+use crate::snapshots::{Snapshot, SnapshotStore};
 use crate::storage;
 use crate::storage::{AccountStatus, BlockMeta, MasterchainBlockMeta, MsgMeta, TransactionInfo};
 use crate::streaming::StreamingCommitEvent;
@@ -15,6 +15,11 @@ use crate::types::{Addr, BocBytes, ExtraCurrency, Hash256, Lt, Seqno};
 use anyhow::Context;
 use crc::{CRC_16_XMODEM, Crc};
 use num_bigint::BigInt;
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, CellFamily, Store};
+use rston::dict::Dict;
+use rston::models::vm::{Tuple, TupleItem};
+use rston::models::{Block, Message, MsgInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -26,13 +31,8 @@ use ton_executor::DEFAULT_CONFIG;
 use ton_executor::ExecutorVerbosity;
 use ton_executor::get::{GetExecutor, GetMethodResult, RunGetMethodArgs};
 use ton_executor::message::PrevBlockId;
-use tvm_ffi::json_stack::{TvmStackEntry, json_to_legacy_stack, std_stack_into_tuple};
-use tvm_ffi::stack::{Tuple, TupleItem};
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, CellFamily, Store};
-use tycho_types::dict::Dict;
-use tycho_types::models::{Block, ExtInMsgInfo, Message, MsgInfo};
-use tycho_types::num::Tokens;
+use toncenter::v2::stack::TvmStackEntry;
+use tvm_ffi::json_stack::{json_to_legacy_stack, std_stack_into_tuple};
 
 const CRC16: Crc<u16> = Crc::<u16>::new(&CRC_16_XMODEM);
 
@@ -91,7 +91,7 @@ impl LocalnetBlockId {
 }
 
 fn localnet_block_id_from_v2(
-    block: &ton_api::toncenter::v2::TonBlockIdExt,
+    block: &toncenter::v2::responses::TonBlockIdExt,
 ) -> anyhow::Result<LocalnetBlockId> {
     let shard = block.shard.trim();
     let shard = if shard.starts_with('-') {
@@ -104,7 +104,10 @@ fn localnet_block_id_from_v2(
         u64::from_str_radix(hex, 16)? as i64
     };
     Ok(LocalnetBlockId {
-        workchain: block.workchain,
+        workchain: block
+            .workchain
+            .try_into()
+            .context("Remote workchain does not fit i32")?,
         shard,
         seqno: Seqno::try_from(block.seqno)
             .context("Remote block seqno does not fit localnet block numbering")?,
@@ -338,7 +341,11 @@ pub struct LocalnetMessage {
     pub init_state: BocBytes,
     pub opcode: Option<u32>,
     pub fwd_fee: u128,
+    /// Legacy TON Center response field; current TON messages have no IHR fee.
     pub ihr_fee: u128,
+    /// TON bounce flags from the internal message header; zero for external messages.
+    #[serde(default)]
+    pub extra_flags: u8,
     pub created_lt: u64,
     #[serde(default)]
     pub extra_currencies: Vec<ExtraCurrency>,
@@ -400,12 +407,6 @@ impl Default for LocalnetMiningMode {
             skip_empty_blocks: true,
         }
     }
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct LocalnetCheckpointResult {
-    pub name: String,
-    pub block_seqno: Seqno,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -681,49 +682,29 @@ pub(crate) enum Request {
         address: Addr,
         resp: oneshot::Sender<anyhow::Result<LocalnetContractData>>,
     },
-    DumpStateToPath {
-        path: String,
+    CreateSnapshot {
+        name: Option<String>,
+        resp: oneshot::Sender<anyhow::Result<Snapshot>>,
+    },
+    ListSnapshots {
+        resp: oneshot::Sender<anyhow::Result<Vec<Snapshot>>>,
+    },
+    RestoreSnapshot {
+        id: String,
+        resp: oneshot::Sender<anyhow::Result<Snapshot>>,
+    },
+    DeleteSnapshot {
+        id: String,
         resp: oneshot::Sender<anyhow::Result<()>>,
     },
-    LoadStateFromPath {
-        path: String,
-        resp: oneshot::Sender<anyhow::Result<()>>,
-    },
-    DumpState {
+    ExportSnapshot {
+        id: String,
         resp: oneshot::Sender<anyhow::Result<Vec<u8>>>,
     },
-    LoadState {
+    ImportSnapshot {
+        name: Option<String>,
         json: Vec<u8>,
-        resp: oneshot::Sender<anyhow::Result<()>>,
-    },
-    CreateCheckpoint {
-        name: String,
-        force: bool,
-        resp: oneshot::Sender<anyhow::Result<LocalnetCheckpointResult>>,
-    },
-    ListCheckpoints {
-        resp: oneshot::Sender<anyhow::Result<Vec<LocalnetCheckpointResult>>>,
-    },
-    RestoreCheckpoint {
-        name: String,
-        resp: oneshot::Sender<anyhow::Result<LocalnetCheckpointResult>>,
-    },
-    DeleteCheckpoint {
-        name: String,
-        resp: oneshot::Sender<anyhow::Result<LocalnetCheckpointResult>>,
-    },
-    ClearCheckpoints {
-        resp: oneshot::Sender<anyhow::Result<usize>>,
-    },
-    ExportCheckpoint {
-        name: String,
-        resp: oneshot::Sender<anyhow::Result<Vec<u8>>>,
-    },
-    ImportCheckpoint {
-        name: String,
-        json: Vec<u8>,
-        force: bool,
-        resp: oneshot::Sender<anyhow::Result<LocalnetCheckpointResult>>,
+        resp: oneshot::Sender<anyhow::Result<Snapshot>>,
     },
     MineBlocks {
         count: u32,
@@ -757,172 +738,62 @@ pub struct Localnet {
     tx: mpsc::Sender<Request>,
     events_tx: broadcast::Sender<StreamingCommitEvent>,
     started_at: SystemTime,
-    block_interval_ms: u64,
+    block_time_ms: u64,
     auto_mining: bool,
 }
 
-#[derive(Default)]
-struct Checkpoints {
-    points: Vec<Checkpoint>,
-}
-
-struct Checkpoint {
-    name: String,
-    snapshot: NodeStateSnapshot,
-}
-
-impl Checkpoints {
-    fn create(
-        &mut self,
-        node: &Node,
-        name: String,
-        force: bool,
-    ) -> anyhow::Result<LocalnetCheckpointResult> {
-        let name = normalize_checkpoint_name(name)?;
-        let replacement_index = self.replacement_index(&name, force)?;
-        let snapshot = node.build_snapshot()?;
-        Ok(self.store_snapshot(snapshot, name, replacement_index))
-    }
-
-    fn import(
-        &mut self,
-        json: &[u8],
-        name: String,
-        force: bool,
-    ) -> anyhow::Result<LocalnetCheckpointResult> {
-        let name = normalize_checkpoint_name(name)?;
-        let replacement_index = self.replacement_index(&name, force)?;
-        let snapshot = snapshot_from_json(json)?;
-        Node::validate_snapshot(&snapshot)?;
-        Ok(self.store_snapshot(snapshot, name, replacement_index))
-    }
-
-    fn store_snapshot(
-        &mut self,
-        snapshot: NodeStateSnapshot,
-        name: String,
-        replacement_index: Option<usize>,
-    ) -> LocalnetCheckpointResult {
-        let block_seqno = snapshot.globals.head_seqno;
-        let point = Checkpoint {
-            name: name.clone(),
-            snapshot,
-        };
-        if let Some(index) = replacement_index {
-            self.points[index] = point;
-        } else {
-            self.points.push(point);
-        }
-        LocalnetCheckpointResult { name, block_seqno }
-    }
-
-    fn list(&self) -> Vec<LocalnetCheckpointResult> {
-        self.points
-            .iter()
-            .map(|point| LocalnetCheckpointResult {
-                name: point.name.clone(),
-                block_seqno: point.snapshot.globals.head_seqno,
-            })
-            .collect()
-    }
-
-    fn restore(&self, node: &mut Node, name: String) -> anyhow::Result<LocalnetCheckpointResult> {
-        let index = self.find_index(&name)?;
-        let snapshot = self.points[index].snapshot.clone();
-        let result = self.result_at(index);
-        node.apply_snapshot(snapshot)?;
-        Ok(result)
-    }
-
-    fn delete(&mut self, name: String) -> anyhow::Result<LocalnetCheckpointResult> {
-        let index = self.find_index(&name)?;
-        let result = self.result_at(index);
-        self.points.remove(index);
-        Ok(result)
-    }
-
-    fn export(&self, name: String) -> anyhow::Result<Vec<u8>> {
-        let index = self.find_index(&name)?;
-        snapshot_to_json(&self.points[index].snapshot)
-    }
-
-    fn clear(&mut self) -> usize {
-        let count = self.points.len();
-        self.points.clear();
-        count
-    }
-
-    fn replacement_index(&self, name: &str, force: bool) -> anyhow::Result<Option<usize>> {
-        let index = self.points.iter().position(|point| point.name == name);
-        if index.is_some() && !force {
-            anyhow::bail!("Checkpoint name {name} already exists");
-        }
-        Ok(index)
-    }
-
-    fn find_index(&self, name: &str) -> anyhow::Result<usize> {
-        let name = normalize_checkpoint_name(name.to_owned())?;
-        self.points
-            .iter()
-            .position(|point| point.name == name)
-            .with_context(|| format!("Checkpoint name {name} not found"))
-    }
-
-    fn result_at(&self, index: usize) -> LocalnetCheckpointResult {
-        let point = &self.points[index];
-        LocalnetCheckpointResult {
-            name: point.name.clone(),
-            block_seqno: point.snapshot.globals.head_seqno,
-        }
-    }
-}
-
-fn normalize_checkpoint_name(name: String) -> anyhow::Result<String> {
-    let name = name.trim();
-    if name.is_empty() {
-        anyhow::bail!("Checkpoint name cannot be empty");
-    }
-    Ok(name.to_owned())
-}
-
-pub const DEFAULT_BLOCK_INTERVAL_MS: u64 = 500;
+pub const DEFAULT_BLOCK_TIME_MS: u64 = 500;
 
 impl Localnet {
-    #[must_use]
-    pub fn new(
+    /// Starts the node on its own thread and waits for persistent state and mining
+    /// runtime initialization. Callers can publish HTTP endpoints after this succeeds.
+    /// Initialization errors retain their original causes. Dropping the pending
+    /// future closes the request channel, so the worker exits after initialization.
+    pub async fn new(
         state_source: StateSource,
         db_path: Option<String>,
-        block_interval: Duration,
+        snapshots: SnapshotStore,
+        block_time: Duration,
         auto_mining: bool,
         mining_mode: LocalnetMiningMode,
-    ) -> Self {
+        cross_shard_delay: Option<CrossShardDelay>,
+    ) -> anyhow::Result<Self> {
         let (tx, rx) = mpsc::channel(100);
         let (events_tx, _) = broadcast::channel(1024);
+        let (ready_tx, ready_rx) = oneshot::channel();
         let started_at = SystemTime::now();
         let node_events_tx = events_tx.clone();
-        let block_interval_ms = u64::try_from(block_interval.as_millis()).unwrap_or(u64::MAX);
+        let block_time_ms = u64::try_from(block_time.as_millis()).unwrap_or(u64::MAX);
 
-        std::thread::spawn(move || {
-            if let Err(e) = run_node_loop(
-                rx,
-                node_events_tx,
-                state_source,
-                db_path,
-                block_interval,
-                auto_mining,
-                mining_mode,
-            ) {
-                tracing::error!("Node loop failed: {:?}", e);
-            }
-        });
+        std::thread::Builder::new()
+            .name("acton-simulator".to_owned())
+            .spawn(move || {
+                run_node_loop(
+                    rx,
+                    node_events_tx,
+                    ready_tx,
+                    state_source,
+                    db_path,
+                    snapshots,
+                    block_time,
+                    auto_mining,
+                    mining_mode,
+                    cross_shard_delay,
+                );
+            })
+            .context("Failed to start simulator node thread")?;
 
-        Self {
+        ready_rx
+            .await
+            .context("Simulator node thread exited before initialization completed")??;
+
+        Ok(Self {
             tx,
             events_tx,
             started_at,
-            block_interval_ms,
+            block_time_ms,
             auto_mining,
-        }
+        })
     }
 
     #[must_use]
@@ -932,9 +803,11 @@ impl Localnet {
             .map_or(0, |duration| duration.as_secs())
     }
 
+    /// Reports the configured delay between automatic mining attempts for runtime settings.
+    /// Manual mining does not use this delay; changing mining mode leaves it unchanged.
     #[must_use]
-    pub const fn block_interval_ms(&self) -> u64 {
-        self.block_interval_ms
+    pub const fn block_time_ms(&self) -> u64 {
+        self.block_time_ms
     }
 
     #[must_use]
@@ -1253,7 +1126,7 @@ impl Localnet {
         &self,
         requested_seqno: Option<i32>,
         raw_query: String,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v3::BlocksResponse>> {
+    ) -> anyhow::Result<Option<toncenter::v3::BlocksResponse>> {
         let Some(provider) = self.historical_provider(requested_seqno).await? else {
             return Ok(None);
         };
@@ -1264,7 +1137,7 @@ impl Localnet {
         &self,
         requested_seqno: Option<i32>,
         raw_query: String,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v3::TransactionsResponse>> {
+    ) -> anyhow::Result<Option<toncenter::v3::TransactionsResponse>> {
         let Some(provider) = self.historical_provider(requested_seqno).await? else {
             return Ok(None);
         };
@@ -1276,7 +1149,7 @@ impl Localnet {
     pub async fn get_unpinned_historical_transactions_v3(
         &self,
         raw_query: String,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v3::TransactionsResponse>> {
+    ) -> anyhow::Result<Option<toncenter::v3::TransactionsResponse>> {
         let StateSource::Remote(provider) = self.state_source().await? else {
             return Ok(None);
         };
@@ -1290,21 +1163,21 @@ impl Localnet {
 
     pub async fn get_fork_masterchain_block_v2(
         &self,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v2::BlockHeader>> {
+    ) -> anyhow::Result<Option<toncenter::v2::responses::BlockHeader>> {
         let StateSource::Remote(provider) = self.state_source().await? else {
             return Ok(None);
         };
         let Some(seqno) = provider
             .fork_block_number
-            .map(u32::try_from)
+            .map(i32::try_from)
             .transpose()
             .context("Fork block seqno does not fit TON Center v2 request")?
         else {
             return Ok(None);
         };
-        let request = ton_api::toncenter::v2::BlockHeaderRequest {
+        let request = toncenter::v2::requests::BlockHeaderRequest {
             workchain: (-1).into(),
-            shard: ton_api::toncenter::v2::StringOrNumber::String(i64::MIN.to_string()),
+            shard: i64::MIN.into(),
             seqno: seqno.into(),
             root_hash: None,
             file_hash: None,
@@ -1548,8 +1421,8 @@ impl Localnet {
         workchain: i32,
         shard: i64,
         seqno: u32,
-        request: ton_api::toncenter::v2::BlockHeaderRequest,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v2::BlockHeader>> {
+        request: toncenter::v2::requests::BlockHeaderRequest,
+    ) -> anyhow::Result<Option<toncenter::v2::responses::BlockHeader>> {
         let Some(provider) = self
             .historical_block_provider(workchain, shard, seqno)
             .await?
@@ -1570,8 +1443,8 @@ impl Localnet {
         workchain: i32,
         shard: i64,
         seqno: u32,
-        request: ton_api::toncenter::v2::BlockDataRequest,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v2::BlockData>> {
+        request: toncenter::v2::requests::BlockDataRequest,
+    ) -> anyhow::Result<Option<toncenter::v2::responses::BlockData>> {
         let Some(provider) = self
             .historical_block_provider(workchain, shard, seqno)
             .await?
@@ -1587,8 +1460,8 @@ impl Localnet {
         workchain: i32,
         shard: i64,
         seqno: u32,
-        request: ton_api::toncenter::v2::BlockTransactionsRequest,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v2::BlockTransactions>> {
+        request: toncenter::v2::requests::BlockTransactionsRequest,
+    ) -> anyhow::Result<Option<toncenter::v2::responses::BlockTransactions>> {
         let Some(provider) = self
             .historical_block_provider(workchain, shard, seqno)
             .await?
@@ -1605,8 +1478,8 @@ impl Localnet {
         workchain: i32,
         shard: i64,
         seqno: u32,
-        request: ton_api::toncenter::v2::BlockTransactionsRequest,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v2::BlockTransactionsExt>> {
+        request: toncenter::v2::requests::BlockTransactionsRequest,
+    ) -> anyhow::Result<Option<toncenter::v2::responses::BlockTransactionsExt>> {
         let Some(provider) = self
             .historical_block_provider(workchain, shard, seqno)
             .await?
@@ -1621,7 +1494,7 @@ impl Localnet {
     pub async fn get_historical_shards_v2(
         &self,
         seqno: u32,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v2::Shards>> {
+    ) -> anyhow::Result<Option<toncenter::v2::responses::Shards>> {
         let Some(provider) = self.historical_provider(i32::try_from(seqno).ok()).await? else {
             return Ok(None);
         };
@@ -1666,8 +1539,8 @@ impl Localnet {
         workchain: i32,
         shard: i64,
         requested_seqno: Option<u32>,
-        request: ton_api::toncenter::v2::LookupBlockRequest,
-    ) -> anyhow::Result<Option<ton_api::toncenter::v2::TonBlockIdExt>> {
+        request: toncenter::v2::requests::LookupBlockRequest,
+    ) -> anyhow::Result<Option<toncenter::v2::responses::TonBlockIdExt>> {
         let provider = if let Some(seqno) = requested_seqno {
             let Some(provider) = self
                 .historical_block_provider(workchain, shard, seqno)
@@ -1905,102 +1778,50 @@ impl Localnet {
         rx.await?
     }
 
-    pub async fn dump_state_to_path(&self, path: String) -> anyhow::Result<()> {
+    /// Saves a consistent state between node requests; automatic mining cannot interleave.
+    pub async fn create_snapshot(&self, name: Option<String>) -> anyhow::Result<Snapshot> {
         let (resp, rx) = oneshot::channel();
-        self.tx
-            .send(Request::DumpStateToPath { path, resp })
-            .await?;
+        self.tx.send(Request::CreateSnapshot { name, resp }).await?;
         rx.await?
     }
 
-    pub async fn load_state_from_path(&self, path: String) -> anyhow::Result<()> {
+    /// Reads the durable inventory independently of the current blockchain head.
+    pub async fn list_snapshots(&self) -> anyhow::Result<Vec<Snapshot>> {
         let (resp, rx) = oneshot::channel();
-        self.tx
-            .send(Request::LoadStateFromPath { path, resp })
-            .await?;
+        self.tx.send(Request::ListSnapshots { resp }).await?;
         rx.await?
     }
 
-    pub async fn dump_state(&self) -> anyhow::Result<Vec<u8>> {
+    /// Replaces live and persisted state in the node actor while retaining all saved snapshots.
+    pub async fn restore_snapshot(&self, id: String) -> anyhow::Result<Snapshot> {
         let (resp, rx) = oneshot::channel();
-        self.tx.send(Request::DumpState { resp }).await?;
+        self.tx.send(Request::RestoreSnapshot { id, resp }).await?;
         rx.await?
     }
 
-    pub async fn load_state(&self, json: Vec<u8>) -> anyhow::Result<()> {
+    /// Removes a saved file without modifying the current state.
+    pub async fn delete_snapshot(&self, id: String) -> anyhow::Result<()> {
         let (resp, rx) = oneshot::channel();
-        self.tx.send(Request::LoadState { json, resp }).await?;
+        self.tx.send(Request::DeleteSnapshot { id, resp }).await?;
         rx.await?
     }
 
-    pub async fn create_checkpoint(
+    /// Downloads an immutable saved snapshot, never an implicit dump of live state.
+    pub async fn export_snapshot(&self, id: String) -> anyhow::Result<Vec<u8>> {
+        let (resp, rx) = oneshot::channel();
+        self.tx.send(Request::ExportSnapshot { id, resp }).await?;
+        rx.await?
+    }
+
+    /// Validates and stores a JSON snapshot without restoring it.
+    pub async fn import_snapshot(
         &self,
-        name: String,
-        force: bool,
-    ) -> anyhow::Result<LocalnetCheckpointResult> {
-        let (resp, rx) = oneshot::channel();
-        self.tx
-            .send(Request::CreateCheckpoint { name, force, resp })
-            .await?;
-        rx.await?
-    }
-
-    pub async fn list_checkpoints(&self) -> anyhow::Result<Vec<LocalnetCheckpointResult>> {
-        let (resp, rx) = oneshot::channel();
-        self.tx.send(Request::ListCheckpoints { resp }).await?;
-        rx.await?
-    }
-
-    pub async fn restore_checkpoint(
-        &self,
-        name: String,
-    ) -> anyhow::Result<LocalnetCheckpointResult> {
-        let (resp, rx) = oneshot::channel();
-        self.tx
-            .send(Request::RestoreCheckpoint { name, resp })
-            .await?;
-        rx.await?
-    }
-
-    pub async fn delete_checkpoint(
-        &self,
-        name: String,
-    ) -> anyhow::Result<LocalnetCheckpointResult> {
-        let (resp, rx) = oneshot::channel();
-        self.tx
-            .send(Request::DeleteCheckpoint { name, resp })
-            .await?;
-        rx.await?
-    }
-
-    pub async fn clear_checkpoints(&self) -> anyhow::Result<usize> {
-        let (resp, rx) = oneshot::channel();
-        self.tx.send(Request::ClearCheckpoints { resp }).await?;
-        rx.await?
-    }
-
-    pub async fn export_checkpoint(&self, name: String) -> anyhow::Result<Vec<u8>> {
-        let (resp, rx) = oneshot::channel();
-        self.tx
-            .send(Request::ExportCheckpoint { name, resp })
-            .await?;
-        rx.await?
-    }
-
-    pub async fn import_checkpoint(
-        &self,
-        name: String,
+        name: Option<String>,
         json: Vec<u8>,
-        force: bool,
-    ) -> anyhow::Result<LocalnetCheckpointResult> {
+    ) -> anyhow::Result<Snapshot> {
         let (resp, rx) = oneshot::channel();
         self.tx
-            .send(Request::ImportCheckpoint {
-                name,
-                json,
-                force,
-                resp,
-            })
+            .send(Request::ImportSnapshot { name, json, resp })
             .await?;
         rx.await?
     }
@@ -2062,36 +1883,61 @@ impl Localnet {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_node_loop(
     mut rx: mpsc::Receiver<Request>,
     events_tx: broadcast::Sender<StreamingCommitEvent>,
+    ready_tx: oneshot::Sender<anyhow::Result<()>>,
     state_source: StateSource,
     db_path: Option<String>,
-    block_interval: Duration,
+    snapshots: SnapshotStore,
+    block_time: Duration,
     auto_mining: bool,
     mut mining_mode: LocalnetMiningMode,
-) -> anyhow::Result<()> {
-    let mut node = create_node(events_tx, state_source, db_path)?;
-    let mut checkpoints = Checkpoints::default();
-    tracing::info!(
-        "TON localnet started, block interval: {}ms, auto mining: {}, skip empty blocks: {}",
-        block_interval.as_millis(),
-        auto_mining,
-        mining_mode.skip_empty_blocks
-    );
+    cross_shard_delay: Option<CrossShardDelay>,
+) {
+    // The non-Send executor must be created and used on this worker thread.
+    // Both state loading and runtime creation must succeed before acknowledging startup.
+    let initialized = create_node(events_tx, state_source, db_path).and_then(|node| {
+        let runtime = if auto_mining {
+            Some(
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_time()
+                    .build()
+                    .context("Failed to create simulator node runtime")?,
+            )
+        } else {
+            None
+        };
+        Ok((node, runtime))
+    });
 
-    if !auto_mining {
-        while let Some(req) = rx.blocking_recv() {
-            process_loop_request(&mut node, &mut checkpoints, &mut mining_mode, req);
+    let (mut node, runtime) = match initialized {
+        Ok(initialized) => initialized,
+        Err(error) => {
+            let _ = ready_tx.send(Err(error));
+            return;
         }
-        return Ok(());
+    };
+    node.cross_shard_delay = cross_shard_delay;
+
+    if ready_tx.send(Ok(())).is_err() {
+        return;
     }
 
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_time()
-        .build()
-        .context("Failed to create localnet node runtime")?;
-    runtime.block_on(run_node_loop_async(rx, node, block_interval, mining_mode))
+    if let Some(runtime) = runtime {
+        runtime.block_on(run_node_loop_async(
+            rx,
+            node,
+            snapshots,
+            block_time,
+            mining_mode,
+        ));
+    } else {
+        while let Some(req) = rx.blocking_recv() {
+            process_loop_request(&mut node, &snapshots, &mut mining_mode, req);
+        }
+    }
 }
 
 fn create_node(
@@ -2101,7 +1947,13 @@ fn create_node(
 ) -> anyhow::Result<Node> {
     let executor = Box::new(TvmEmulatorAdapter::new()?);
     let config_boc = BocBytes::from_base64(DEFAULT_CONFIG)?;
-    let mut node = Node::with_db_path(executor, config_boc, state_source, db_path)?;
+    let mut node = Node::with_db_path(executor, config_boc, state_source, db_path.as_deref())
+        .with_context(|| {
+            db_path.map_or_else(
+                || "Failed to initialize simulator state".to_owned(),
+                |path| format!("Failed to initialize simulator database at {path}"),
+            )
+        })?;
     node.streaming_events = Some(events_tx);
     Ok(node)
 }
@@ -2112,28 +1964,28 @@ fn create_node(
 async fn run_node_loop_async(
     mut rx: mpsc::Receiver<Request>,
     mut node: Node,
-    block_interval: Duration,
+    snapshots: SnapshotStore,
+    block_time: Duration,
     mut mining_mode: LocalnetMiningMode,
-) -> anyhow::Result<()> {
-    let mut next_block_at = Instant::now() + block_interval;
-    let mut checkpoints = Checkpoints::default();
+) {
+    let mut next_block_at = Instant::now() + block_time;
 
     loop {
         if Instant::now() >= next_block_at {
-            next_block_at = mine_scheduled_block(&mut node, block_interval, mining_mode);
+            next_block_at = mine_scheduled_block(&mut node, block_time, mining_mode);
             continue;
         }
 
         tokio::select! {
             biased;
             () = tokio::time::sleep_until(next_block_at) => {
-                next_block_at = mine_scheduled_block(&mut node, block_interval, mining_mode);
+                next_block_at = mine_scheduled_block(&mut node, block_time, mining_mode);
             }
             req = rx.recv() => {
                 let Some(req) = req else {
-                    return Ok(());
+                    return;
                 };
-                process_loop_request(&mut node, &mut checkpoints, &mut mining_mode, req);
+                process_loop_request(&mut node, &snapshots, &mut mining_mode, req);
             }
         }
     }
@@ -2141,13 +1993,13 @@ async fn run_node_loop_async(
 
 fn mine_scheduled_block(
     node: &mut Node,
-    block_interval: Duration,
+    block_time: Duration,
     mining_mode: LocalnetMiningMode,
 ) -> Instant {
     if let Err(e) = mine_block_with_mode(node, mining_mode) {
         tracing::error!("Block mining failed: {:?}", e);
     }
-    Instant::now() + block_interval
+    Instant::now() + block_time
 }
 
 fn mine_block_with_mode(
@@ -2194,11 +2046,11 @@ fn handle_mine_blocks(
 
 fn process_loop_request(
     node: &mut Node,
-    checkpoints: &mut Checkpoints,
+    snapshots: &SnapshotStore,
     mining_mode: &mut LocalnetMiningMode,
     req: Request,
 ) {
-    tracing::debug!("Node loop processing request: {:?}", req);
+    tracing::debug!(request = ?std::mem::discriminant(&req), "Processing node request");
     match req {
         Request::SendBoc { boc, resp } => {
             let res = handle_send_boc(node, boc);
@@ -2486,60 +2338,23 @@ fn process_loop_request(
             let res = node.detect_contract_data(&address);
             let _ = resp.send(res);
         }
-        Request::DumpStateToPath { path, resp } => {
-            let res = node.dump_state_to_path(path);
-            let _ = resp.send(res);
+        Request::CreateSnapshot { name, resp } => {
+            let _ = resp.send(snapshots.create(node, name));
         }
-        Request::LoadStateFromPath { path, resp } => {
-            let res = node.load_state_from_path(path);
-            if res.is_ok() {
-                checkpoints.clear();
-            }
-            let _ = resp.send(res);
+        Request::ListSnapshots { resp } => {
+            let _ = resp.send(snapshots.list());
         }
-        Request::DumpState { resp } => {
-            let res = node.dump_state_to_json();
-            let _ = resp.send(res);
+        Request::RestoreSnapshot { id, resp } => {
+            let _ = resp.send(snapshots.restore(node, &id));
         }
-        Request::LoadState { json, resp } => {
-            let res = node.load_state_from_json(&json);
-            if res.is_ok() {
-                checkpoints.clear();
-            }
-            let _ = resp.send(res);
+        Request::DeleteSnapshot { id, resp } => {
+            let _ = resp.send(snapshots.delete(&id));
         }
-        Request::CreateCheckpoint { name, force, resp } => {
-            let res = checkpoints.create(node, name, force);
-            let _ = resp.send(res);
+        Request::ExportSnapshot { id, resp } => {
+            let _ = resp.send(snapshots.export(&id));
         }
-        Request::ListCheckpoints { resp } => {
-            let res = Ok(checkpoints.list());
-            let _ = resp.send(res);
-        }
-        Request::RestoreCheckpoint { name, resp } => {
-            let res = checkpoints.restore(node, name);
-            let _ = resp.send(res);
-        }
-        Request::DeleteCheckpoint { name, resp } => {
-            let res = checkpoints.delete(name);
-            let _ = resp.send(res);
-        }
-        Request::ClearCheckpoints { resp } => {
-            let res = Ok(checkpoints.clear());
-            let _ = resp.send(res);
-        }
-        Request::ExportCheckpoint { name, resp } => {
-            let res = checkpoints.export(name);
-            let _ = resp.send(res);
-        }
-        Request::ImportCheckpoint {
-            name,
-            json,
-            force,
-            resp,
-        } => {
-            let res = checkpoints.import(&json, name, force);
-            let _ = resp.send(res);
+        Request::ImportSnapshot { name, json, resp } => {
+            let _ = resp.send(snapshots.import(&json, name));
         }
         Request::MineBlocks { count, resp } => {
             let res = handle_mine_blocks(node, count, *mining_mode);
@@ -3350,6 +3165,7 @@ pub(crate) fn convert_to_tx_struct(
             opcode: None,
             fwd_fee: 0,
             ihr_fee: 0,
+            extra_flags: 0,
             created_lt: 0,
             extra_currencies: Vec::new(),
         }
@@ -3382,28 +3198,9 @@ pub(crate) fn convert_to_tx_struct(
 }
 
 pub(crate) fn compute_normalized_ext_in_hash(msg: &Message<'_>) -> anyhow::Result<Hash256> {
-    let MsgInfo::ExtIn(info) = &msg.info else {
-        anyhow::bail!("TEP-467 normalization only applies to external-in messages");
-    };
-
-    let mut body_builder = CellBuilder::new();
-    body_builder.store_slice(msg.body)?;
-    let body_cell = body_builder.build()?;
-
-    let normalized_info = ExtInMsgInfo {
-        src: None,
-        dst: info.dst.clone(),
-        import_fee: Tokens::ZERO,
-    };
-
-    let ctx = Cell::empty_context();
-    let mut builder = CellBuilder::new();
-    builder.store_small_uint(0b10, 2)?;
-    normalized_info.store_into(&mut builder, ctx)?;
-    builder.store_bit_zero()?;
-    builder.store_bit_one()?;
-    builder.store_reference(body_cell)?;
-    Ok(Hash256::from(builder.build()?.repr_hash()))
+    Ok(Hash256::from(
+        &ton_indexer_core::normalized_external_message_hash(msg)?,
+    ))
 }
 
 fn normalized_ext_in_hash_from_boc(boc: &[u8]) -> anyhow::Result<Option<Hash256>> {
@@ -3433,12 +3230,12 @@ pub(crate) fn convert_to_message_struct(
     let body_hash = Hash256::from(body_cell.repr_hash());
     let body_bytes = Boc::encode(body_cell);
 
-    let (fwd_fee, ihr_fee, bounce, bounced, extra_currencies) = match &msg.info {
+    let (fwd_fee, extra_flags, bounce, bounced, extra_currencies) = match &msg.info {
         MsgInfo::Int(info) => {
             let extra_currencies = ExtraCurrency::from_collection(&info.value.other)?;
             (
                 info.fwd_fee.into(),
-                info.ihr_fee.into(),
+                info.extra_flags.bits(),
                 info.bounce,
                 info.bounced,
                 extra_currencies,
@@ -3447,17 +3244,8 @@ pub(crate) fn convert_to_message_struct(
         _ => (0, 0, false, false, Vec::new()),
     };
 
-    // Extract opcode, skipping the bounce prefix for bounced internal messages.
-    let mut opcode = None;
-    let mut body_slice = msg.body;
-    if bounced {
-        let _ = body_slice.load_uint(32);
-    }
-    if body_slice.size_bits() >= 32
-        && let Ok(op) = body_slice.load_uint(32)
-    {
-        opcode = Some(op as u32);
-    }
+    let opcode = tvm_ffi::message::original_message_body(msg.body, bounced)
+        .and_then(|mut body| body.load_u32().ok());
 
     let mut init_state_bytes = Vec::new();
     if let Some(init) = msg.init {
@@ -3481,7 +3269,8 @@ pub(crate) fn convert_to_message_struct(
         init_state: init_state_bytes.into(),
         opcode,
         fwd_fee,
-        ihr_fee,
+        ihr_fee: 0,
+        extra_flags,
         created_lt: meta.created_lt.unwrap_or(0),
         extra_currencies,
     })
@@ -3633,8 +3422,7 @@ fn handle_get_consensus_block(node: &Node) -> anyhow::Result<LocalnetConsensusBl
     let consensus_block = node.globals.head_seqno;
     let timestamp = node
         .get_masterchain_block_header(consensus_block)
-        .map(|block| block.gen_utime)
-        .unwrap_or_default();
+        .map_or_default(|block| block.gen_utime);
 
     Ok(LocalnetConsensusBlock {
         consensus_block,
@@ -3807,14 +3595,40 @@ mod tests {
     use super::*;
     use crate::executor::{ExecContext, ExecResult, TvmExecutor};
     use crate::remote::RemoteProvider;
+    use rston::boc::BocRepr;
+    use rston::cell::{CellSliceParts, HashBytes};
+    use rston::models::config::BlockchainConfigParams;
+    use rston::models::{CurrencyCollection, IntAddr, IntMsgInfo, OwnedMessage, StdAddr};
     use ton_networks::Network;
-    use tycho_types::boc::BocRepr;
-    use tycho_types::cell::{CellSliceParts, HashBytes};
-    use tycho_types::models::config::BlockchainConfigParams;
-    use tycho_types::models::{CurrencyCollection, IntAddr, IntMsgInfo, OwnedMessage, StdAddr};
 
     const REGULAR_OPCODE: u32 = 0x178d_4519;
     const BOUNCE_PREFIX: u32 = 0xffff_ffff;
+
+    #[test]
+    fn internal_message_extra_flags_reach_v3_without_changing_fees() {
+        for flags in [0, 1, 3] {
+            let mut message: OwnedMessage =
+                BocRepr::decode(internal_message_boc(false, &[REGULAR_OPCODE])).unwrap();
+            let MsgInfo::Int(info) = &mut message.info else {
+                panic!("expected an internal message");
+            };
+            info.extra_flags = rston::models::MessageExtraFlags::from_bits(flags).unwrap();
+            info.fwd_fee = rston::num::Tokens::new(13);
+            let boc: BocBytes = BocRepr::encode(message).unwrap().into();
+            let hash = boc.hash().unwrap();
+            let mapped = convert_to_message_struct(&message_meta(hash), &boc).unwrap();
+
+            assert_eq!(mapped.extra_flags, flags);
+            assert_eq!(mapped.ihr_fee, 0);
+            assert_eq!(mapped.fwd_fee, 13);
+
+            let v3 = crate::api::toncenter_v3::map_v3_message(&mapped, &hash, 0, false);
+            assert_eq!(v3.hash, hash.to_base64());
+            assert_eq!(v3.extra_flags, Some(flags.to_string()));
+            assert_eq!(v3.ihr_fee.as_deref(), Some("0"));
+            assert_eq!(v3.fwd_fee.as_deref(), Some("13"));
+        }
+    }
 
     #[test]
     fn convert_to_message_struct_extracts_regular_internal_opcode() {
@@ -3834,6 +3648,31 @@ mod tests {
         let mapped =
             convert_to_message_struct(&message_meta(hash), &message).expect("message must map");
 
+        assert_eq!(mapped.opcode, Some(REGULAR_OPCODE));
+        assert!(mapped.bounced);
+    }
+
+    #[test]
+    fn convert_to_message_struct_extracts_rich_bounced_opcode_from_original_body() {
+        let mut message: OwnedMessage =
+            BocRepr::decode(internal_message_boc(true, &[REGULAR_OPCODE])).unwrap();
+        let original_body =
+            CellBuilder::build_from(message.body.0.apply(&message.body.1).unwrap()).unwrap();
+        let mut rich = CellBuilder::new();
+        rich.store_u32(0xffff_fffe).unwrap();
+        rich.store_reference(original_body).unwrap();
+        let mut original_info = CellBuilder::new();
+        original_info.store_zeros(101).unwrap();
+        rich.store_reference(original_info.build().unwrap())
+            .unwrap();
+        rich.store_u8(0).unwrap();
+        rich.store_u32((-14_i32) as u32).unwrap();
+        rich.store_bit_zero().unwrap();
+        message.body = CellSliceParts::from(rich.build().unwrap());
+        let message: BocBytes = BocRepr::encode(message).unwrap().into();
+
+        let hash = message.hash().unwrap();
+        let mapped = convert_to_message_struct(&message_meta(hash), &message).unwrap();
         assert_eq!(mapped.opcode, Some(REGULAR_OPCODE));
         assert!(mapped.bounced);
     }
@@ -4249,7 +4088,7 @@ mod tests {
                 src: IntAddr::Std(test_std_addr(0x11)),
                 dst: IntAddr::Std(test_std_addr(0x22)),
                 value: CurrencyCollection::new(1),
-                ihr_fee: Default::default(),
+                extra_flags: Default::default(),
                 fwd_fee: Default::default(),
                 created_at: 0,
                 created_lt: 0,

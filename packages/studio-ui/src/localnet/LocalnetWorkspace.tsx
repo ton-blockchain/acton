@@ -27,12 +27,13 @@ import {ConfigPage} from "@acton/explorer-core/pages/ConfigPage"
 import {EmulatePage} from "@acton/explorer-core/pages/EmulatePage"
 import {ExplorerIndexPage} from "@acton/explorer-core/pages/ExplorerIndexPage"
 import {FavoriteAccountsPage} from "@acton/explorer-core/pages/FavoriteAccountsPage"
-import {FaucetPage as TestnetFaucetPage} from "@acton/explorer-ui/faucet/FaucetPage"
-import {ValidatorsPage} from "@acton/explorer-ui/pages/ValidatorsPage"
+import {FaucetPage as TestnetFaucetPage} from "@acton/faucet-ui"
+import {ValidatorsPage} from "@acton/explorer-core/pages/ValidatorsPage"
 import {SuspendedAddressesPage} from "@acton/explorer-core/pages/SuspendedAddressesPage"
 import {TransactionPage} from "@acton/explorer-core/pages/TransactionPage"
 import {AddressBookProvider} from "@acton/explorer-core/hooks/useAddressBook"
 import {MetadataRegistryProvider} from "@acton/explorer-core/metadata/MetadataRegistryProvider"
+import {verifierVerificationUrl} from "@acton/explorer-core/metadata/verifierRegistry"
 import {FaucetPage} from "./dashboard/pages/FaucetPage"
 import {HomePage} from "./dashboard/pages/HomePage"
 import {NetworkConfigPage} from "./dashboard/pages/NetworkConfigPage"
@@ -74,9 +75,9 @@ const LOCALNET_PAGE_TITLES: Readonly<Record<string, string>> = {
   "/network/stats": "Stats",
   "/faucet": "Faucet",
   "/wallets": "Wallets",
-  "/simulator": "Simulator",
-  "/cell-inspector": "Cell Inspector",
-  "/address-converter": "Address Converter",
+  "/transaction-emulator": "Transaction emulator",
+  "/cell-inspector": "Cell inspector",
+  "/address-converter": "Address converter",
   "/contracts": "Contracts",
   "/contracts/sources": "Sources",
   "/contracts/abi": "ABI",
@@ -89,26 +90,26 @@ const LOCALNET_PAGE_TITLES: Readonly<Record<string, string>> = {
   "/admin": "Admin actions",
   "/snapshots": "Snapshots",
   "/integrate": "Integrate",
-  "/api-reference/v2": "API Reference v2",
-  "/api-reference/v3": "API Reference v3",
-  "/api-reference/admin": "Admin API Reference",
-  "/api-reference/config": "Config API Reference",
-  "/api-reference/control": "Control API Reference",
-  "/api-calls": "API Calls",
+  "/api-reference/v2": "API reference v2",
+  "/api-reference/v3": "API reference v3",
+  "/api-reference/admin": "Admin API reference",
+  "/api-reference/config": "Config API reference",
+  "/api-reference/control": "Control API reference",
+  "/api-calls": "API calls",
 }
 
 const LOCALNET_PAGE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "/dashboard": "Network status and recent activity",
   "/network/health": "API readiness, indexer lag and service health",
   "/network/config": "Update on-chain configuration parameters",
-  "/network/activity": "Generate on-chain transfers, tokens and NFTs in your Full localnet",
+  "/network/activity": "Generate on-chain transfers, tokens and NFTs in your localnet",
   "/network": "Throughput, topology and consensus health",
   "/network/nodes": "Node availability, synchronization and diagnostics",
   "/network/validators": "Elections, validator sets and block production",
   "/network/stats": "Validator session timing, block limits and message queues",
   "/faucet": "Fund accounts in this environment",
   "/wallets": "Project wallets available on this network, ready for TON Connect",
-  "/simulator": "Build and replay messages against this network",
+  "/transaction-emulator": "Build and replay messages against this network",
   "/cell-inspector": "Decode cells and inspect serialized TON data",
   "/address-converter": "Convert TON addresses and inspect their flags",
   "/contracts": "Track deployed contracts and match them with source artifacts",
@@ -125,8 +126,8 @@ const LOCALNET_PAGE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "/integrate": "Connect Acton projects, applications and TON-compatible tools to this network",
   "/api-reference/v2": "Explore the v2 API",
   "/api-reference/v3": "Explore the v3 API",
-  "/api-reference/admin": "Inspect and manage Full localnet services",
-  "/api-reference/config": "Read Full localnet configuration and connection endpoints",
+  "/api-reference/admin": "Inspect and manage localnet services",
+  "/api-reference/config": "Read localnet configuration and connection endpoints",
   "/api-reference/control": "Explore network management methods",
   "/api-calls": "Review requests made to this environment",
 }
@@ -143,7 +144,6 @@ export interface LocalnetWorkspaceShellState {
   readonly pageDescription: string
   readonly pageTitle: string
   readonly primaryAction?: LocalnetWorkspaceShellAction
-  readonly rpcUrl?: string
 }
 
 export interface LocalnetWorkspaceShellAction {
@@ -251,7 +251,7 @@ const AppContent: FC<AppContentProps> = ({
       ? "ABI"
       : (LOCALNET_PAGE_TITLES[localPathname] ??
         contractDetailsPageTitle(localPathname) ??
-        "Virtual Environment")
+        "Virtual environment")
   const pageDescription =
     configSeqno === undefined
       ? (LOCALNET_PAGE_DESCRIPTIONS[localPathname] ??
@@ -270,10 +270,6 @@ const AppContent: FC<AppContentProps> = ({
     }
     return undefined
   }, [localPathname, openAddContract, runtime.environment])
-  const primaryEndpoint =
-    runtime.environment?.endpoints.apiV3 ??
-    runtime.environment?.endpoints.apiV2 ??
-    runtime.environment?.endpoints.control
   const headerActions =
     localPathname === "/network/config"
       ? configActions
@@ -291,9 +287,8 @@ const AppContent: FC<AppContentProps> = ({
       pageDescription,
       pageTitle,
       primaryAction,
-      rpcUrl: primaryEndpoint ? absoluteUrl(primaryEndpoint) : undefined,
     })
-  }, [onShellChange, pageDescription, pageTitle, primaryAction, primaryEndpoint, headerActions])
+  }, [onShellChange, pageDescription, pageTitle, primaryAction, headerActions])
 
   useEffect(() => {
     if (localPathname !== "/contracts") setIsAddContractOpen(false)
@@ -302,7 +297,7 @@ const AppContent: FC<AppContentProps> = ({
   return (
     <>
       <LocalnetDocumentTitle
-        environmentName={runtime.environment?.name ?? "Virtual Environment"}
+        environmentName={runtime.environment?.name ?? "Virtual environment"}
         pageTitle={pageTitle}
       />
       <div className={`${styles.app} ${allowsOverflow ? styles.allowsOverflow : ""}`}>
@@ -490,7 +485,12 @@ const AppContent: FC<AppContentProps> = ({
               element={withCapability(
                 "wallets",
                 <DashboardPage>
-                  <WalletsPage client={client} />
+                  <WalletsPage
+                    client={client}
+                    faucetEnabled={
+                      supports(runtime.environment, "testnetFaucet") || runtime.gramFaucetEnabled
+                    }
+                  />
                 </DashboardPage>,
               )}
             />
@@ -807,12 +807,12 @@ const AppContent: FC<AppContentProps> = ({
               element={withCapability(
                 "simulator",
                 <DashboardPage embedded>
-                  <CellInspectorPage />
+                  <CellInspectorPage getVerificationUrl={verifierVerificationUrl} />
                 </DashboardPage>,
               )}
             />
             <Route
-              path={path("/simulator")}
+              path={path("/transaction-emulator")}
               element={withCapability(
                 "simulator",
                 <DashboardPage embedded>
@@ -934,14 +934,6 @@ function contractDetailsPageDescription(localPathname: string): string | undefin
     : undefined
 }
 
-function absoluteUrl(value: string): string {
-  try {
-    return new URL(value, globalThis.location.origin).href
-  } catch {
-    return value
-  }
-}
-
 function networkDashboardView(path: "/network" | "/network/nodes" | "/network/validators") {
   if (path === "/network/nodes") return "nodes"
   if (path === "/network/validators") return "validators"
@@ -978,8 +970,8 @@ const LocalnetAuthOverlay: FC<LocalnetAuthOverlayProps> = ({
   const title = required ? "Localnet API token required" : "Localnet API token"
   const description =
     required && localnetApiToken
-      ? "The saved token was rejected by simulated localnet — paste its current API token"
-      : "For simulated localnet started with --require-auth, use the token printed at startup or set through ACTON_LOCALNET_AUTH_TOKEN — it is saved only in this browser"
+      ? "The saved token was rejected by simulator — paste its current API token"
+      : "For simulator started with --require-auth, use the token printed at startup or set through ACTON_LOCALNET_AUTH_TOKEN — it is saved only in this browser"
 
   return (
     <Dialog

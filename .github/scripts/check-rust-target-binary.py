@@ -9,19 +9,26 @@ _TARGET_PATTERN: re.Pattern[str] = re.compile(r"^(?P<arch>[^-]+)-(?P<vendor>[^-]
 _VERSION_PATTERNS: dict[str, re.Pattern[str]] = {
     "GLIBC": re.compile(r"\bGLIBC_(?P<version>\d+\.\d+(?:\.\d+)?)\b"),
     "GLIBCXX": re.compile(r"\bGLIBCXX_(?P<version>\d+\.\d+(?:\.\d+)?)\b"),
-    "OPENSSL": re.compile(r"\bOPENSSL_(?P<version>\d+\.\d+(?:\.\d+)?)\b"),
 }
 
-_TARGET_MAP: dict[str, dict[str, str]] = {
+_READELF_NEEDED_PATTERN: re.Pattern[str] = re.compile(r"\(NEEDED\).*?\[([^]]+)]")
+
+_OTOOL_DEPENDENCY_COMMANDS: list[str] = [
+    "LC_LOAD_DYLIB",
+    "LC_LOAD_WEAK_DYLIB",
+    "LC_REEXPORT_DYLIB",
+    "LC_LOAD_UPWARD_DYLIB",
+    "LC_LAZY_LOAD_DYLIB",
+]
+
+_TARGET_VERSION_MAP: dict[str, dict[str, str]] = {
     "x86_64-unknown-linux-gnu": {
         "GLIBC": "2.34",
         "GLIBCXX": "3.4.29",
-        "OPENSSL": "3.0.0",
     },
     "aarch64-unknown-linux-gnu": {
         "GLIBC": "2.34",
         "GLIBCXX": "3.4.29",
-        "OPENSSL": "3.0.0",
     },
     "x86_64-apple-darwin": {
         "LC_VERSION_MIN_MACOSX.version": "10.12",
@@ -31,9 +38,48 @@ _TARGET_MAP: dict[str, dict[str, str]] = {
     },
 }
 
+_TARGET_DEPENDENCY_MAP: dict[str, list[str]] = {
+    "x86_64-unknown-linux-gnu": [
+        "ld-linux-x86-64.so.2",
+        "libc.so.6",
+        "libgcc_s.so.1",
+        "libm.so.6",
+        "libstdc++.so.6",
+    ],
+    "aarch64-unknown-linux-gnu": [
+        "ld-linux-aarch64.so.1",
+        "libc.so.6",
+        "libgcc_s.so.1",
+        "libm.so.6",
+        "libstdc++.so.6",
+    ],
+    "x86_64-apple-darwin": [
+        "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+        "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+        "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+        "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+        "/usr/lib/libc++.1.dylib",
+        "/usr/lib/libc++abi.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libSystem.B.dylib",
+    ],
+    "aarch64-apple-darwin": [
+        "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+        "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+        "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+        "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+        "/usr/lib/libc++.1.dylib",
+        "/usr/lib/libc++abi.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libSystem.B.dylib",
+    ],
+}
+
 _OTOOL_PATH = "/usr/bin/otool"
 _STRINGS_PATH = "/usr/bin/strings"
-_NM_PATH = "/usr/bin/nm"
+_READELF_PATH = "/usr/bin/readelf"
 
 
 class RustTarget(NamedTuple):
@@ -81,7 +127,8 @@ class OtoolParser:
     def from_binary_path(cls, binary_path: str, arch: str) -> "OtoolParser":
         return cls(cls._run(binary_path, arch))
 
-    def parse_field(self, block_name: str, field_name: str) -> str:
+    def parse_fields(self, block_name: str, field_name: str) -> list[str]:
+        values: list[str] = []
         in_block = False
         field_prefix = f"{field_name} "
 
@@ -93,10 +140,24 @@ class OtoolParser:
                 continue
 
             if in_block and stripped.startswith(field_prefix):
-                return stripped.removeprefix(field_prefix).strip()
+                values.append(stripped.removeprefix(field_prefix).strip())
+
+        return values
+
+    def parse_first_field(self, block_name: str, field_name: str) -> str:
+        values = self.parse_fields(block_name, field_name)
+        if len(values) != 0:
+            return values[0]
 
         message = f"unable to find '{field_name}' in '{block_name}' block"
         raise ValueError(message)
+
+    def parse_dependencies(self) -> list[str]:
+        return [
+            dependency.rsplit(" (offset ", 1)[0]
+            for command in _OTOOL_DEPENDENCY_COMMANDS
+            for dependency in self.parse_fields(command, "name")
+        ]
 
 
 class StringsParser:
@@ -154,6 +215,39 @@ class StringsParser:
         return self.parse_versions(pattern)
 
 
+class ReadelfParser:
+    def __init__(self, output: str) -> None:
+        self.output = output
+
+    @staticmethod
+    def _run(binary_path: str) -> str:
+        try:
+            result = subprocess.run(
+                [_READELF_PATH, "--dynamic", "--wide", "--", binary_path],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except FileNotFoundError as error:
+            message = "readelf is not available"
+            raise ValueError(message) from error
+
+        if result.returncode != 0:
+            message = result.stderr.strip()
+            if len(message) == 0:
+                message = f"readelf failed for '{binary_path}'"
+            raise ValueError(message)
+
+        return result.stdout
+
+    @classmethod
+    def from_binary_path(cls, binary_path: str) -> "ReadelfParser":
+        return cls(cls._run(binary_path))
+
+    def parse_dependencies(self) -> list[str]:
+        return _READELF_NEEDED_PATTERN.findall(self.output)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Parse a Rust target string for GitHub Actions")
     parser.add_argument(
@@ -188,13 +282,13 @@ def parse_target(value: str) -> RustTarget:
 
 def _run_linux_checks(target: RustTarget, binary_path: str) -> list[str]:
     target_key = target.format()
-    expected_versions = _TARGET_MAP[target_key]
-    parser = StringsParser.from_binary_path(binary_path)
+    expected_versions = _TARGET_VERSION_MAP[target_key]
+    strings_parser = StringsParser.from_binary_path(binary_path)
 
     errors: list[str] = []
     for symbol_name, expected_version in expected_versions.items():
         try:
-            versions = parser.parse_symbol_versions(symbol_name)
+            versions = strings_parser.parse_symbol_versions(symbol_name)
             actual_version = versions[-1]
         except ValueError as error:
             errors.append(f"linux check failed for '{target_key}': {error}")
@@ -208,6 +302,21 @@ def _run_linux_checks(target: RustTarget, binary_path: str) -> list[str]:
                     f"possible versions {versions}"
                 ),
             )
+
+    expected_dependencies = set(_TARGET_DEPENDENCY_MAP[target_key])
+    readelf_parser = ReadelfParser.from_binary_path(binary_path)
+    actual_dependencies = set(readelf_parser.parse_dependencies())
+
+    if actual_dependencies != expected_dependencies:
+        missing_dependencies = sorted(expected_dependencies - actual_dependencies)
+        unexpected_dependencies = sorted(actual_dependencies - expected_dependencies)
+        errors.append(
+            (
+                f"linux check failed for '{target_key}': shared library dependencies, "
+                f"missing {missing_dependencies}, "
+                f"unexpected {unexpected_dependencies}"
+            ),
+        )
 
     return errors
 
@@ -224,7 +333,7 @@ def _create_apple_parser(target: RustTarget, binary_path: str) -> OtoolParser:
 
 def _run_apple_checks(target: RustTarget, binary_path: str) -> list[str]:
     target_key = target.format()
-    expected_values = _TARGET_MAP[target_key]
+    expected_values = _TARGET_VERSION_MAP[target_key]
     parser = _create_apple_parser(target, binary_path)
 
     errors: list[str] = []
@@ -235,7 +344,7 @@ def _run_apple_checks(target: RustTarget, binary_path: str) -> list[str]:
             raise ValueError(message)
 
         try:
-            actual_value = parser.parse_field(parts[0], parts[1])
+            actual_value = parser.parse_first_field(parts[0], parts[1])
         except ValueError as error:
             errors.append(f"apple check failed for '{target_key}': {error}")
             continue
@@ -247,6 +356,20 @@ def _run_apple_checks(target: RustTarget, binary_path: str) -> list[str]:
                     f"expected '{expected_value}', actual '{actual_value}'"
                 ),
             )
+
+    expected_dependencies = set(_TARGET_DEPENDENCY_MAP[target_key])
+    actual_dependencies = set(parser.parse_dependencies())
+
+    if actual_dependencies != expected_dependencies:
+        missing_dependencies = sorted(expected_dependencies - actual_dependencies)
+        unexpected_dependencies = sorted(actual_dependencies - expected_dependencies)
+        errors.append(
+            (
+                f"apple check failed for '{target_key}': shared library dependencies, "
+                f"missing {missing_dependencies}, "
+                f"unexpected {unexpected_dependencies}"
+            ),
+        )
 
     return errors
 

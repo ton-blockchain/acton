@@ -1,3 +1,5 @@
+import * as v from "valibot"
+
 import {
   Checkbox,
   CountValue,
@@ -24,8 +26,7 @@ import {useCallback, useDeferredValue, useEffect, useRef, useState, type FC} fro
 
 import type {ExtendedContractABI} from "../api/compilerAbi"
 import {getBundledCompilerAbiCatalog} from "../api/compilerAbiCatalog"
-import {formatAddress} from "../components/utils"
-import {useAddressFormat} from "../hooks/useNetworkInfo"
+import {ExplorerAddressChip} from "../components/ExplorerAddressChip"
 import {type ExplorerNavigationClickEvent, useOpenExplorerPath} from "../hooks/useOpenExplorerPath"
 import {useExplorerRoutePaths} from "../hooks/useExplorerRoutePaths"
 import {useMetadataRegistry} from "../metadata/MetadataRegistryProvider"
@@ -97,7 +98,11 @@ const EMPTY_CELL_INSPECTOR_DRAFT: CellInspectorDraft = {
   customTlbEnabled: false,
 }
 
-export const CellInspectorPage: FC = () => {
+interface CellInspectorPageProps {
+  readonly getVerificationUrl?: (codeHash: string) => string
+}
+
+export const CellInspectorPage: FC<CellInspectorPageProps> = ({getVerificationUrl}) => {
   const metadataRegistry = useMetadataRegistry()
   const resolveVerifiedSourceByCodeHash = useCallback(
     async (codeHash: string): Promise<ContractVerifiedSource | undefined> => {
@@ -305,7 +310,7 @@ export const CellInspectorPage: FC = () => {
 
   return (
     <section className={styles.container}>
-      <div className={styles.workspace}>
+      <div className={styles.workspace} data-snow-ledge="">
         <CellInspectorInputPanel
           input={input}
           onInputChange={handleInputChange}
@@ -338,6 +343,7 @@ export const CellInspectorPage: FC = () => {
               onTabChange={setActiveTab}
               disassembly={disassembly}
               resolveVerifiedSourceByCodeHash={resolveVerifiedSourceByCodeHash}
+              getVerificationUrl={getVerificationUrl}
             />
           ) : null}
         </section>
@@ -637,6 +643,7 @@ function ResultOutput({
   onTabChange,
   disassembly,
   resolveVerifiedSourceByCodeHash,
+  getVerificationUrl,
 }: {
   readonly result: CellInspectorParseResult
   readonly loading: boolean
@@ -646,6 +653,7 @@ function ResultOutput({
   readonly resolveVerifiedSourceByCodeHash: (
     codeHash: string,
   ) => Promise<ContractVerifiedSource | undefined>
+  readonly getVerificationUrl?: (codeHash: string) => string
 }) {
   if (result.status === "error") {
     return <ErrorOutput message={result.error.message} cause={result.error.cause} />
@@ -738,7 +746,7 @@ function ResultOutput({
 
       <PillTabs
         className={styles.outputTabs}
-        ariaLabel="Cell Inspector output"
+        ariaLabel="Cell inspector output"
         data-tvm-code-status={codeTabStatus}
       >
         {outputTabs.map(tab => (
@@ -765,6 +773,7 @@ function ResultOutput({
           <CodeOutput
             state={disassembly}
             resolveVerifiedSourceByCodeHash={resolveVerifiedSourceByCodeHash}
+            getVerificationUrl={getVerificationUrl}
           />
         )}
         {visibleActiveTab === "boc" && <BocOutput result={result} />}
@@ -776,25 +785,27 @@ function ResultOutput({
 function ParsedOutput({result}: {readonly result: ParsedInspectionResult}) {
   const routes = useExplorerRoutePaths()
   const openExplorerPath = useOpenExplorerPath()
-  const addressFormat = useAddressFormat()
   const handleContractClick = useCallback(
     (address: string, event?: ExplorerNavigationClickEvent) => {
       openExplorerPath(routes.addressPath(address), event)
     },
     [openExplorerPath, routes],
   )
-  const formatParsedAddress = useCallback(
-    (address: string) => formatAddress(address, false, addressFormat),
-    [addressFormat],
-  )
-
   if (result.parsedValue) {
     return (
       <div className={styles.parsedValue}>
         <ParsedValueView
           value={result.parsedValue}
-          formatAddress={formatParsedAddress}
           onContractClick={handleContractClick}
+          renderAddress={address => (
+            <ExplorerAddressChip
+              address={address}
+              onAddressClick={handleContractClick}
+              resolveName={false}
+              shorten={false}
+              variant="inline"
+            />
+          )}
         />
       </div>
     )
@@ -838,11 +849,13 @@ function CodeBlock({
 function CodeOutput({
   state,
   resolveVerifiedSourceByCodeHash,
+  getVerificationUrl,
 }: {
   readonly state: DisassemblyState
   readonly resolveVerifiedSourceByCodeHash: (
     codeHash: string,
   ) => Promise<ContractVerifiedSource | undefined>
+  readonly getVerificationUrl?: (codeHash: string) => string
 }) {
   if (state.loading) {
     return (
@@ -860,13 +873,14 @@ function CodeOutput({
 
   return (
     <CodeCellDetails
-      cell={{bocHex: state.source, fieldName: "Cell Inspector root"}}
+      cell={{bocHex: state.source, fieldName: "Cell inspector root"}}
       verifiedSourcesByCodeHash={
         state.codeHash && state.verifiedSource
           ? new Map([[state.codeHash, state.verifiedSource]])
           : undefined
       }
       resolveVerifiedSourceByCodeHash={resolveVerifiedSourceByCodeHash}
+      verificationUrl={state.codeHash ? getVerificationUrl?.(state.codeHash) : undefined}
     />
   )
 }
@@ -1009,6 +1023,20 @@ function replaceCellInspectorQueryParameter(name: "cell" | "options", value?: st
   )
 }
 
+const CellInspectorDraftSchema = v.pipe(
+  v.unknown(),
+  v.check(value => !Array.isArray(value)),
+  v.object({
+    input: v.fallback(v.string(), ""),
+    rootIndex: v.unknown(),
+    strict: v.fallback(v.boolean(), false),
+    maxDepth: v.unknown(),
+    customTlb: v.fallback(v.string(), ""),
+    customTlbEnabled: v.fallback(v.optional(v.boolean()), undefined),
+    customTlbVisible: v.fallback(v.boolean(), false),
+  }),
+)
+
 function readCellInspectorDraft(urlCell: string | null = null): CellInspectorDraft {
   try {
     const raw = globalThis.localStorage?.getItem(CELL_INSPECTOR_DRAFT_KEY)
@@ -1017,25 +1045,15 @@ function readCellInspectorDraft(urlCell: string | null = null): CellInspectorDra
         ? EMPTY_CELL_INSPECTOR_DRAFT
         : {...EMPTY_CELL_INSPECTOR_DRAFT, input: urlCell}
     }
-    const value = JSON.parse(raw) as unknown
-    if (!isRecord(value)) {
-      return urlCell === null
-        ? EMPTY_CELL_INSPECTOR_DRAFT
-        : {...EMPTY_CELL_INSPECTOR_DRAFT, input: urlCell}
-    }
+    const draft = v.parse(CellInspectorDraftSchema, JSON.parse(raw))
 
     return {
-      input: urlCell ?? (typeof value.input === "string" ? value.input : ""),
-      rootIndex: boundedInteger(String(value.rootIndex ?? ""), 0, 0, Number.MAX_SAFE_INTEGER),
-      strict: typeof value.strict === "boolean" ? value.strict : false,
-      maxDepth: boundedInteger(String(value.maxDepth ?? ""), 8, 0, 128),
-      customTlb: typeof value.customTlb === "string" ? value.customTlb : "",
-      customTlbEnabled:
-        typeof value.customTlbEnabled === "boolean"
-          ? value.customTlbEnabled
-          : typeof value.customTlbVisible === "boolean"
-            ? value.customTlbVisible
-            : false,
+      input: urlCell ?? draft.input,
+      rootIndex: boundedInteger(String(draft.rootIndex ?? ""), 0, 0, Number.MAX_SAFE_INTEGER),
+      strict: draft.strict,
+      maxDepth: boundedInteger(String(draft.maxDepth ?? ""), 8, 0, 128),
+      customTlb: draft.customTlb,
+      customTlbEnabled: draft.customTlbEnabled ?? draft.customTlbVisible,
     }
   } catch {
     return urlCell === null
@@ -1050,10 +1068,6 @@ function writeCellInspectorDraft(draft: CellInspectorDraft): void {
   } catch {
     // Storage can be unavailable or full. Inspection itself must keep working.
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value)
 }
 
 function nonNegativeInteger(value: string, fallback: number): number {

@@ -1,6 +1,8 @@
 use crate::commands::common::error_fmt;
 use acton_config::color::OwoColorize;
 use anyhow::anyhow;
+use rston::boc::Boc;
+use rston::cell::{Cell, HashBytes};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
@@ -12,8 +14,6 @@ use tasm_core::types::{ArgValue, Code, Instruction};
 use tolk_compiler::SourceMap;
 use tolk_source_map::SourceLocation;
 use ton_api::{Network, TonApiClient};
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, HashBytes};
 
 mod remote;
 
@@ -61,9 +61,7 @@ pub fn disasm_cmd(
         // BoC file can be binary file or file with hex/base64 encoded data
         let binary_data =
             fs::read(&path).map_err(|err| anyhow!("Cannot access {}: {err}", path.yellow()))?;
-        if let Ok(cell) = Boc::decode_base64(binary_data.trim_ascii()) {
-            Boc::encode_hex(cell)
-        } else if let Ok(cell) = Boc::decode_hex(binary_data.trim_ascii()) {
+        if let Ok(cell) = Boc::decode_any(binary_data.trim_ascii()) {
             Boc::encode_hex(cell)
         } else {
             hex::encode(binary_data)
@@ -87,15 +85,8 @@ pub fn disasm_cmd(
         );
     };
 
-    let cell = if let Ok(cell) = Boc::decode_hex(&boc_data) {
-        cell
-    } else if let Ok(cell) = Boc::decode_base64(&boc_data) {
-        cell
-    } else {
-        return Err(anyhow::anyhow!(
-            "Failed to decode BoC data as hex or base64"
-        ));
-    };
+    let cell = Boc::decode_any(&boc_data)
+        .map_err(|_| anyhow!("Failed to decode BoC data as hex or base64"))?;
 
     let disassembler = Disassembler::new();
     let mut final_cell = cell;

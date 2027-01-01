@@ -7,7 +7,7 @@ use acton_localnet::{
     client::Client,
     process::Launcher,
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::path::{Path, PathBuf};
 use tokio::{process::Child, sync::Mutex};
 
@@ -156,6 +156,16 @@ pub(crate) fn configuration(
 ) -> EnvironmentConfig {
     let ports = network.config.ports();
     EnvironmentConfig::FullTonNetwork {
+        global_id: network
+            .config
+            .genesis
+            .as_ref()
+            .map_or(-3, |genesis| genesis.global_id),
+        genesis_toml: network.config.genesis.as_ref().map(|genesis| {
+            genesis
+                .to_toml()
+                .expect("persisted genesis is TOML-compatible")
+        }),
         api_v2_port: ports.api_v2,
         api_v3_port: ports.api_v3,
         admin_port: ports.admin,
@@ -164,6 +174,12 @@ pub(crate) fn configuration(
         block_time_ms: network.config.block_time_ms,
         election_time_seconds: network.config.election_time_seconds,
         imported_accounts,
+        accounts: network
+            .config
+            .startup_wallets
+            .iter()
+            .map(|wallet| wallet.name.clone())
+            .collect(),
         nodes: network.nodes.clone(),
     }
 }
@@ -197,9 +213,9 @@ pub(crate) fn snapshot_operation(operation: &Operation) -> EnvironmentSnapshotOp
     };
     let started_ms = operation.started_at.saturating_mul(1000);
     let timestamp = |ms: u64| {
-        DateTime::<Utc>::from_timestamp_millis(ms as i64)
+        Timestamp::from_millisecond(ms as i64)
             .unwrap_or_default()
-            .to_rfc3339()
+            .to_string()
     };
     EnvironmentSnapshotOperation {
         kind: if operation.kind == "createSnapshot" {

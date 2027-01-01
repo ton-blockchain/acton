@@ -219,7 +219,7 @@ annotation_tests!(
     (
         annotation_inline,
         "@<caret>inline\nfun f() {}",
-        "Function with this annotation will be automatically inlined during compilation"
+        "Requests in-place inlining: the compiler inserts the function body at each direct call site. If this is not possible, compilation fails.\n\nTolk 1.5 supports early `return` in `if` and `match` statements. Each such statement must leave at most one path to the following code. A fully terminating `if` or `match` that contains `return` must be the last statement in its block.\n\nInlining is not supported for:\n\n- Recursive functions or functions used as values\n- Contract entrypoints, getters, or functions with `@method_id`\n- Functions without a Tolk body, such as `asm` functions\n- `return` inside loops, `try/catch`, standalone blocks, or expressions"
     ),
     (
         annotation_inline_ref,
@@ -233,8 +233,8 @@ annotation_tests!(
     ),
     (
         annotation_pure,
-        "@<caret>pure\nfun f() {}",
-        "Function with this annotation has no side effects and can be optimized away by the compiler"
+        "@<caret>pure\nfun f(): int asm \"ZERO\"",
+        "Marks an `asm` or `builtin` function as having no side effects, allowing the compiler to remove calls whose results are unused. Tolk 1.5 does not allow `@pure` on functions with a Tolk body."
     ),
     (
         annotation_deprecated,

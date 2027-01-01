@@ -2,11 +2,11 @@ use std::sync::LazyLock;
 
 use crate::common::{run_get_method, run_get_method_with_stack};
 use num_bigint::BigInt;
+use rston::cell::{Cell, CellBuilder, CellDataBuilder, HashBytes, Load};
+use rston::dict::{Dict, DictKey, LoadDictKey};
+use rston::models::vm::{Tuple, TupleItem};
+use rston::models::{IntAddr, StdAddr, StdAddrFormat};
 use sha2::{Digest, Sha256};
-use tvm_ffi::stack::{Tuple, TupleItem};
-use tycho_types::cell::{Cell, CellBuilder, CellDataBuilder, HashBytes, Load};
-use tycho_types::dict::{Dict, DictKey, LoadDictKey};
-use tycho_types::models::{IntAddr, StdAddr, StdAddrFormat};
 
 pub const DOT_TON_DNS_ROOT_MAINNET: &str = "EQC3dNlesgVD8YbAazcauIrXBPfiVhMMr5YYk2in0Mtsz0Bz";
 pub const DOT_TON_DNS_ROOT_TESTNET: &str = "kQDjPtM6QusgMgWfl9kMcG-EALslbTITnKcH8VZK1pnH3f3K";
@@ -489,22 +489,12 @@ pub fn get_telemint_data(
         bidder_address: state
             .as_ref()
             .and_then(|state| state.bidder_address.clone()),
-        bid: state
-            .as_ref()
-            .map(|state| state.bid.clone())
-            .unwrap_or_default(),
-        bid_ts: state
-            .as_ref()
-            .map(|state| state.bid_ts.clone())
-            .unwrap_or_default(),
-        min_bid: state
-            .as_ref()
-            .map(|state| state.min_bid.clone())
-            .unwrap_or_default(),
+        bid: state.as_ref().map_or_default(|state| state.bid.clone()),
+        bid_ts: state.as_ref().map_or_default(|state| state.bid_ts.clone()),
+        min_bid: state.as_ref().map_or_default(|state| state.min_bid.clone()),
         end_time: state
             .as_ref()
-            .map(|state| state.end_time.clone())
-            .unwrap_or_default(),
+            .map_or_default(|state| state.end_time.clone()),
         beneficiary_address: config.beneficiary_address,
         initial_min_bid: config.initial_min_bid,
         max_bid: config.max_bid,

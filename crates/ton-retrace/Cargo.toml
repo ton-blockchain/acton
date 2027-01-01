@@ -11,9 +11,12 @@ repository = { workspace = true }
 license = { workspace = true }
 
 [dependencies]
+toncenter = { workspace = true }
 ton-executor = { workspace = true }
+tasm-core = { workspace = true }
 tvm-logs = { workspace = true }
-tycho-types = { workspace = true }
+tvm-ffi = { workspace = true }
+rston = { workspace = true }
 num-bigint = { workspace = true }
 anyhow = { workspace = true }
 tokio = { workspace = true }
@@ -24,6 +27,14 @@ base64 = { workspace = true }
 ton-networks = { workspace = true }
 toncenter-keys = { workspace = true }
 log = { workspace = true }
+
+[dev-dependencies]
+expect-test = { workspace = true }
+tolk-compiler = { workspace = true }
+
+[[test]]
+name = "retrace"
+required-features = ["only_ci"]
 
 [features]
 only_ci = []

@@ -55,8 +55,7 @@ fn classify_type_identifier(document: &DocumentSnapshot, node: Node<'_>) -> Sema
     let name = node
         .utf8_text(document.text().as_bytes())
         .ok()
-        .map(str::trim)
-        .unwrap_or_default();
+        .map_or_default(str::trim);
 
     if is_builtin_type(name) {
         return SemanticTokenType::Macro;

@@ -54,6 +54,10 @@
   display: none;
 }
 
+.mobileScrollHint {
+  display: none;
+}
+
 .treeWrapper {
   height: 100%;
   position: relative;
@@ -364,8 +368,30 @@
 }
 
 @media (max-width: 520px) {
+  .mobileScrollHint {
+    display: block;
+    margin: 4px 8px 12px;
+    color: var(--acton-color-text-muted);
+    font-size: var(--acton-font-size-xs);
+    text-align: right;
+  }
+
   .treeContainer {
-    padding-bottom: 0;
+    padding-bottom: 8px;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--acton-color-border-strong) transparent;
+  }
+
+  .treeContainer::-webkit-scrollbar {
+    display: block;
+    height: 5px;
+  }
+
+  .treeContainer::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: var(--acton-color-border-strong);
   }
 
   .transactionDetails {
@@ -436,9 +462,26 @@
   cursor: pointer;
 }
 
+.nodeCircle:focus {
+  outline: none;
+}
+
+.nodeFocusRing {
+  visibility: hidden;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--acton-color-focus-ring);
+  stroke-width: 2px;
+}
+
+.nodeCircle:focus-visible + .nodeFocusRing {
+  visibility: visible;
+}
+
 .transactionNodeSelected:not(.transactionNodeFailed, .transactionNodeActionHighlighted)
   .nodeCircle {
   fill: var(--acton-color-text);
+  stroke: var(--acton-color-text);
 }
 
 .transactionNodeSelected:not(.transactionNodeFailed, .transactionNodeActionHighlighted) .nodeText {
@@ -455,11 +498,6 @@
 
 .failedBadge {
   pointer-events: none;
-}
-
-.nodeCircle:focus-visible {
-  outline: 2px solid var(--acton-color-focus-ring);
-  outline-offset: 2px;
 }
 
 .nodeText {

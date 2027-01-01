@@ -1,4 +1,9 @@
+// biome-ignore lint/performance/noNamespaceImport: Valibot supports tree shaking through its namespace API
+import * as v from "valibot"
+
+import {FaucetPage} from "@acton/faucet-ui"
 import {Checkbox, Input, Popover, ThemeSwitch, ToastProvider, useToast} from "@acton/ui"
+import {useTheme} from "@acton/ui/components/theme-provider"
 import {
   createVerifierApi,
   readVerifiedContractsPage,
@@ -21,14 +26,17 @@ import {
   X,
 } from "lucide-react"
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react"
-import type {FC, ReactNode} from "react"
+import type {FC, PointerEvent as ReactPointerEvent, ReactNode} from "react"
+import {createPortal} from "react-dom"
 import {
   BrowserRouter,
   Link,
+  NavLink,
   Navigate,
   Route,
   Routes,
   useLocation,
+  useMatch,
   useNavigate,
   useParams,
 } from "react-router"
@@ -37,7 +45,6 @@ import {TonClient} from "@acton/explorer-core/api/client"
 import {getBundledCompilerAbis} from "@acton/explorer-core/api/compilerAbiCatalog"
 import {AddressBookProvider} from "@acton/explorer-core/hooks/useAddressBook"
 import {ExplorerRoutesProvider} from "@acton/explorer-core/hooks/useExplorerRoutes"
-import {useExplorerRoutePaths} from "@acton/explorer-core/hooks/useExplorerRoutePaths"
 import {StaticNetworkInfoProvider} from "@acton/explorer-core/hooks/StaticNetworkInfoProvider"
 import {BrowserMetadataRegistry} from "@acton/explorer-core/metadata/browserRegistry"
 import {BundledAbiRegistry} from "@acton/explorer-core/metadata/bundledAbiRegistry"
@@ -59,20 +66,24 @@ import {ExplorerIndexPage} from "@acton/explorer-core/pages/ExplorerIndexPage"
 import {FavoriteAccountsPage} from "@acton/explorer-core/pages/FavoriteAccountsPage"
 import {SuspendedAddressesPage} from "@acton/explorer-core/pages/SuspendedAddressesPage"
 import {TransactionPage} from "@acton/explorer-core/pages/TransactionPage"
+import {ValidatorsPage} from "@acton/explorer-core/pages/ValidatorsPage"
 import "@acton/ui/styles/tokens.css"
 import "@acton/explorer-core/styles.css"
 import actonScanCustomLogo from "./assets/acton-scan-custom-logo-dark.svg"
 import actonScanLogo from "./assets/acton-scan-logo-dark.svg"
 import actonScanTestnetLogo from "./assets/acton-scan-testnet-logo-dark.svg"
 import {DeveloperExplorerBanner} from "./components/DeveloperExplorerBanner"
-import {EXPLORER_NETWORK_QUERY_PARAM, explorerNetworkSearch} from "./explorerNetworkUrl"
-import {AddressConverterPage} from "./pages/AddressConverterPage"
-import {FaucetPage} from "./faucet/FaucetPage"
-import {AbiCatalogPage, AbiDetailsPage} from "./pages/abi-pages"
-import {SourceCatalogPage} from "./pages/SourceCatalogPage"
-import {ValidatorsPage} from "./pages/ValidatorsPage"
-import {CellInspectorExplorerPage, EmulateExplorerPage} from "./pages/explorer-tool-pages"
-import {loadNetworkTps} from "./actonscanBackend"
+import {NewYearScene, useNewYear} from "./components/new-year/NewYear"
+import {Snowfall} from "./components/new-year/Snowfall"
+import {
+  AbiCatalogPage,
+  AbiDetailsPage,
+  AddressConverterPage,
+  CellInspectorExplorerPage,
+  EmulateExplorerPage,
+  SourceCatalogPage,
+} from "./pages/explorer-pages"
+import {createNetworkTpsLoader} from "./actonscanBackend"
 import styles from "./ExplorerApp.module.css"
 
 type BuiltinSelectableExplorerNetworkId = "mainnet" | "testnet"
@@ -94,9 +105,10 @@ type NetworkFormMode =
   | {readonly type: "edit"; readonly networkId: CustomExplorerNetworkId}
 
 const EXPLORER_NETWORK_STORAGE_KEY = "explorerNetwork"
+const EXPLORER_NETWORK_QUERY_PARAM = "network"
 const EXPLORER_CUSTOM_NETWORKS_STORAGE_KEY = "explorerCustomNetworks"
 const ACTON_VERIFIER_API = createVerifierApi({
-  baseUrl: "https://verifier-staging.ton.org/api/v1",
+  baseUrl: "https://verifier.ton.org/api/v1",
 })
 const DEFAULT_CUSTOM_NETWORK_NAME = "Devnet"
 const SHARED_NETWORK_NAME_QUERY_PARAM = "network.name"
@@ -161,9 +173,6 @@ const customNetworkLabel = (v3BaseUrl: string): string => {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
 const EXPLORER_API_CONFIGS = {
   mainnet: {
     id: "mainnet",
@@ -214,44 +223,42 @@ const EXPLORER_NETWORKS: readonly SelectableExplorerNetwork[] = [
   EXPLORER_API_CONFIGS.testnet,
 ]
 
+const StoredCustomNetworkSchema = v.object({
+  id: v.fallback(v.optional(v.pipe(v.string(), v.startsWith("custom:"))), undefined),
+  label: v.fallback(v.pipe(v.string(), v.trim()), ""),
+  testOnly: v.fallback(v.boolean(), false),
+  supportsActions: v.fallback(v.boolean(), false),
+  api: v.object({
+    v2BaseUrl: v.string(),
+    v3BaseUrl: v.string(),
+    toncenterApiKey: v.fallback(v.optional(v.string()), undefined),
+  }),
+})
+
+const StoredCustomNetworksSchema = v.array(v.unknown())
+
 const parseStoredCustomNetwork = (value: unknown): SelectableExplorerNetwork | undefined => {
-  if (!isRecord(value) || !isRecord(value.api)) {
+  const result = v.safeParse(StoredCustomNetworkSchema, value)
+  if (!result.success) {
     return undefined
   }
 
-  const v2BaseUrl =
-    typeof value.api.v2BaseUrl === "string"
-      ? normalizeStoredCustomApiUrl(value.api.v2BaseUrl)
-      : undefined
-  const v3BaseUrl =
-    typeof value.api.v3BaseUrl === "string"
-      ? normalizeStoredCustomApiUrl(value.api.v3BaseUrl)
-      : undefined
+  const stored = result.output
+  const v2BaseUrl = normalizeStoredCustomApiUrl(stored.api.v2BaseUrl)
+  const v3BaseUrl = normalizeStoredCustomApiUrl(stored.api.v3BaseUrl)
   if (!v2BaseUrl || !v3BaseUrl) {
     return undefined
   }
 
-  const id =
-    typeof value.id === "string" && value.id.startsWith("custom:")
-      ? (value.id as CustomExplorerNetworkId)
-      : customNetworkId(v3BaseUrl)
-  const label =
-    typeof value.label === "string" && value.label.trim()
-      ? value.label.trim()
-      : customNetworkLabel(v3BaseUrl)
-
   return {
-    id,
-    label,
-    testOnly: value.testOnly === true,
-    supportsActions: value.supportsActions === true,
+    id: stored.id ? (stored.id as CustomExplorerNetworkId) : customNetworkId(v3BaseUrl),
+    label: stored.label || customNetworkLabel(v3BaseUrl),
+    testOnly: stored.testOnly,
+    supportsActions: stored.supportsActions,
     api: {
       v2BaseUrl,
       v3BaseUrl,
-      toncenterApiKey:
-        typeof value.api.toncenterApiKey === "string"
-          ? cleanApiKey(value.api.toncenterApiKey)
-          : undefined,
+      toncenterApiKey: cleanApiKey(stored.api.toncenterApiKey),
     },
   }
 }
@@ -271,10 +278,7 @@ const readCustomExplorerNetworks = (): readonly SelectableExplorerNetwork[] => {
       return []
     }
 
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) {
-      return []
-    }
+    const parsed = v.parse(StoredCustomNetworksSchema, JSON.parse(raw))
 
     return parsed.flatMap(value => {
       const network = parseStoredCustomNetwork(value)
@@ -604,6 +608,7 @@ function NetworkDropdown({
       <button
         type="button"
         className={styles.networkTrigger}
+        data-snow-ledge=""
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
@@ -835,6 +840,13 @@ const ExplorerHeaderFrame: FC<{readonly children: ReactNode}> = ({children}) => 
   return <header className={headerClassName}>{children}</header>
 }
 
+function ExplorerPageSnow({area}: {readonly area: "header" | "details"}) {
+  const {pathname} = useLocation()
+  const isConfig = useMatch("/config/*")
+  if (isConfig || (area === "details" && pathname === "/")) return null
+  return <Snowfall key={area === "header" ? area : pathname} area={area} />
+}
+
 const ExplorerNetworkUrlSync: FC<{
   readonly networkId: SelectableExplorerNetworkId
 }> = ({networkId}) => {
@@ -842,8 +854,16 @@ const ExplorerNetworkUrlSync: FC<{
   const navigate = useNavigate()
 
   useEffect(() => {
-    const search = explorerNetworkSearch(location.search, networkId)
-    if (search === new URLSearchParams(location.search).toString()) return
+    const searchParams = new URLSearchParams(location.search)
+    const previousSearch = searchParams.toString()
+    if (networkId === "mainnet" || networkId === "testnet") {
+      searchParams.set(EXPLORER_NETWORK_QUERY_PARAM, networkId)
+    } else {
+      searchParams.delete(EXPLORER_NETWORK_QUERY_PARAM)
+    }
+
+    const search = searchParams.toString()
+    if (search === previousSearch) return
 
     void navigate(
       {
@@ -872,7 +892,6 @@ const MobileHeaderRouteSync: FC<{readonly onNavigate: () => void}> = ({onNavigat
 }
 
 const DesktopMoreMenu: FC = () => {
-  const routes = useExplorerRoutePaths()
   const [open, setOpen] = useState(false)
   const closeMenu = () => setOpen(false)
 
@@ -909,19 +928,19 @@ const DesktopMoreMenu: FC = () => {
                 <span className={styles.desktopMoreItemDescription}>Discover active tokens</span>
               </span>
             </Link>
-            <Link className={styles.desktopMoreItem} to={routes.configPath()} onClick={closeMenu}>
+            <Link className={styles.desktopMoreItem} to="/abi" onClick={closeMenu}>
               <span className={styles.desktopMoreItemCopy}>
-                <span className={styles.desktopMoreItemTitle}>Config</span>
+                <span className={styles.desktopMoreItemTitle}>ABI</span>
                 <span className={styles.desktopMoreItemDescription}>
-                  Read protocol parameters and limits
+                  Look up get methods and message types
                 </span>
               </span>
             </Link>
-            <Link className={styles.desktopMoreItem} to="/elections" onClick={closeMenu}>
+            <Link className={styles.desktopMoreItem} to="/sources" onClick={closeMenu}>
               <span className={styles.desktopMoreItemCopy}>
-                <span className={styles.desktopMoreItemTitle}>Elections</span>
+                <span className={styles.desktopMoreItemTitle}>Sources</span>
                 <span className={styles.desktopMoreItemDescription}>
-                  Follow validator elections and rounds
+                  Manage contract source artifacts
                 </span>
               </span>
             </Link>
@@ -946,7 +965,7 @@ const DesktopMoreMenu: FC = () => {
             </Link>
             <Link className={styles.desktopMoreItem} to="/address-converter" onClick={closeMenu}>
               <span className={styles.desktopMoreItemCopy}>
-                <span className={styles.desktopMoreItemTitle}>Address Converter</span>
+                <span className={styles.desktopMoreItemTitle}>Address converter</span>
                 <span className={styles.desktopMoreItemDescription}>
                   Convert raw and friendly TON addresses
                 </span>
@@ -954,7 +973,7 @@ const DesktopMoreMenu: FC = () => {
             </Link>
             <Link className={styles.desktopMoreItem} to="/cell" onClick={closeMenu}>
               <span className={styles.desktopMoreItemCopy}>
-                <span className={styles.desktopMoreItemTitle}>Cell Inspector</span>
+                <span className={styles.desktopMoreItemTitle}>Cell inspector</span>
                 <span className={styles.desktopMoreItemDescription}>
                   Inspect and decode TON cells
                 </span>
@@ -1106,15 +1125,79 @@ const VerifiedContractRoute: FC = () => {
 }
 
 export const ExplorerApp: FC = () => {
+  const {theme, setTheme} = useTheme()
+  const decorated = useNewYear()
   const [networkState, setNetworkState] = useState<ExplorerNetworkState>(
     readInitialExplorerNetworkState,
   )
   const [mobileHeaderPanel, setMobileHeaderPanel] = useState<"navigation" | "search">()
+  const [mobileNavigationClosing, setMobileNavigationClosing] = useState(false)
   const mobileNavigationRef = useRef<HTMLDivElement>(null)
+  const mobileNavigationPanelRef = useRef<HTMLElement>(null)
+  const mobileNavigationDragRef = useRef({pointerId: -1, startY: 0, startedAt: 0, offset: 0})
   const mobileSearchRef = useRef<HTMLDivElement>(null)
   const mobileNavigationOpen = mobileHeaderPanel === "navigation"
   const mobileSearchOpen = mobileHeaderPanel === "search"
-  const closeMobileHeaderPanels = useCallback(() => setMobileHeaderPanel(undefined), [])
+  const closeMobileHeaderPanels = useCallback(() => {
+    if (
+      mobileNavigationPanelRef.current &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setMobileNavigationClosing(true)
+      return
+    }
+
+    setMobileHeaderPanel(undefined)
+    setMobileNavigationClosing(false)
+  }, [])
+  const handleMobileNavigationDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return
+
+    event.currentTarget.setPointerCapture(event.pointerId)
+    mobileNavigationDragRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startedAt: performance.now(),
+      offset: 0,
+    }
+  }
+  const handleMobileNavigationDragMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = mobileNavigationDragRef.current
+    if (drag.pointerId !== event.pointerId) return
+
+    drag.offset = Math.max(0, event.clientY - drag.startY)
+    const panel = mobileNavigationPanelRef.current
+    if (!panel) return
+
+    panel.style.animation = "none"
+    panel.style.transition = "none"
+    panel.style.transform = `translate(-50%, ${drag.offset}px)`
+  }
+  const handleMobileNavigationDragEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = mobileNavigationDragRef.current
+    if (drag.pointerId !== event.pointerId) return
+
+    mobileNavigationDragRef.current.pointerId = -1
+    const speed = drag.offset / Math.max(1, performance.now() - drag.startedAt)
+    if (drag.offset > 72 || (drag.offset > 24 && speed > 0.6)) {
+      const panel = mobileNavigationPanelRef.current
+      if (panel) {
+        panel.style.animation = ""
+        panel.style.transition = ""
+        panel.style.transform = ""
+      }
+      closeMobileHeaderPanels()
+      return
+    }
+
+    const panel = mobileNavigationPanelRef.current
+    if (panel) {
+      panel.style.transition = matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "none"
+        : "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)"
+      panel.style.transform = "translate(-50%, 0)"
+    }
+  }
   const selectableNetworks = useMemo<readonly SelectableExplorerNetwork[]>(
     () => [...EXPLORER_NETWORKS, ...networkState.customNetworks],
     [networkState.customNetworks],
@@ -1123,6 +1206,10 @@ export const ExplorerApp: FC = () => {
   const networkConfig =
     selectableNetworks.find(network => network.id === networkId) ?? EXPLORER_API_CONFIGS.mainnet
   const networkKind: ExplorerNetworkKind = isCustomNetworkId(networkId) ? "custom" : networkId
+  const loadNetworkTps = useMemo(
+    () => (networkKind === "custom" ? undefined : createNetworkTpsLoader(networkKind)),
+    [networkKind],
+  )
   const brandLogo = EXPLORER_NETWORK_LOGOS[networkKind]
   const client = useMemo(
     () =>
@@ -1235,6 +1322,7 @@ export const ExplorerApp: FC = () => {
       if (
         event.target instanceof Node &&
         (mobileNavigationRef.current?.contains(event.target) ||
+          mobileNavigationPanelRef.current?.contains(event.target) ||
           mobileSearchRef.current?.contains(event.target))
       ) {
         return
@@ -1255,6 +1343,95 @@ export const ExplorerApp: FC = () => {
     }
   }, [closeMobileHeaderPanels, mobileHeaderPanel])
 
+  useEffect(() => {
+    if (!mobileNavigationOpen) return
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [mobileNavigationOpen])
+
+  const pageRoutes = useMemo(
+    () => (
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <ExplorerIndexPage
+              backdrop={decorated && <Snowfall area="home" />}
+              client={client}
+              faucetPath={networkId === "testnet" ? "/faucet" : undefined}
+              fillAvailableHeight
+              illustration={decorated && <NewYearScene />}
+            />
+          }
+        />
+        <Route
+          path="/blocks"
+          element={<BlocksPage key={networkId} client={client} loadNetworkTps={loadNetworkTps} />}
+        />
+        <Route path="/tokens" element={<TokenCatalogPage client={client} />} />
+        <Route path="/config/:seqno" element={<ConfigPage client={client} />} />
+        <Route path="/config" element={<ConfigPage client={client} />} />
+        <Route
+          path="/elections"
+          element={
+            <ValidatorsPage
+              client={client}
+              timelineOverlay={decorated && <Snowfall area="timeline" />}
+            />
+          }
+        />
+        <Route path="/abi" element={<AbiCatalogPage />} />
+        <Route path="/abi/:slug" element={<AbiDetailsPage />} />
+        <Route path="/sources" element={<SourceCatalogPage client={client} />} />
+        <Route
+          path="/faucet"
+          element={
+            <FaucetPage
+              isTestnetSelected={networkId === "testnet"}
+              selectedNetworkLabel={networkConfig.label}
+              testnetClient={testnetClient}
+              onSwitchToTestnet={() => handleNetworkChange("testnet")}
+            />
+          }
+        />
+        <Route path="/verified" element={<VerifiedContractsRoute />} />
+        <Route path="/verified/statistics" element={<StatisticsPage api={ACTON_VERIFIER_API} />} />
+        <Route path="/verified/:target" element={<VerifiedContractRoute />} />
+        <Route path="/address-converter" element={<AddressConverterPage />} />
+        <Route path="/cell" element={<CellInspectorExplorerPage />} />
+        <Route path="/emulate" element={<EmulateExplorerPage client={client} />} />
+        <Route path="/favorites" element={<FavoriteAccountsPage client={client} />} />
+        <Route path="/suspended" element={<SuspendedAddressesPage client={client} />} />
+        <Route path="/block/last" element={<BlockDetailsPage client={client} latest />} />
+        <Route
+          path="/block/:workchain/:shard/:seqno"
+          element={<BlockDetailsPage client={client} />}
+        />
+        <Route path="/address/:address" element={<AccountPage client={client} />} />
+        <Route
+          path="/tx/:hash/trace"
+          element={<TransactionPage client={client} openRetraceOnLoad />}
+        />
+        <Route path="/tx/:hash" element={<TransactionPage client={client} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    ),
+    [
+      client,
+      decorated,
+      handleNetworkChange,
+      loadNetworkTps,
+      networkConfig.label,
+      networkId,
+      testnetClient,
+    ],
+  )
+
   return (
     <BrowserRouter>
       <ExplorerNetworkUrlSync networkId={networkId} />
@@ -1273,8 +1450,9 @@ export const ExplorerApp: FC = () => {
                   <DeveloperExplorerBanner />
                   <ExplorerHeaderFrame>
                     <div className={styles.headerInner}>
+                      {decorated && <ExplorerPageSnow area="header" />}
                       <div className={styles.headerPrimary}>
-                        <Link className={styles.brand} to="/">
+                        <Link className={styles.brand} to="/" data-decorated={decorated}>
                           <img
                             className={styles.brandIcon}
                             src={brandLogo}
@@ -1283,15 +1461,19 @@ export const ExplorerApp: FC = () => {
                           />
                           <span className={styles.brandText}>actonscan</span>
                         </Link>
-                        <nav className={styles.nav} aria-label="Explorer navigation">
+                        <nav
+                          className={styles.nav}
+                          aria-label="Explorer navigation"
+                          data-snow-ledge=""
+                        >
                           <Link className={styles.navLink} to="/blocks">
                             Blocks
                           </Link>
-                          <Link className={styles.navLink} to="/abi">
-                            ABI
+                          <Link className={styles.navLink} to="/elections">
+                            Elections
                           </Link>
-                          <Link className={styles.navLink} to="/sources">
-                            Sources
+                          <Link className={styles.navLink} to="/config">
+                            Config
                           </Link>
                           <DesktopMoreMenu />
                         </nav>
@@ -1325,16 +1507,19 @@ export const ExplorerApp: FC = () => {
                           >
                             {mobileSearchOpen ? <X size={18} /> : <Search size={18} />}
                           </button>
-                          {mobileSearchOpen && (
-                            <div id="explorer-mobile-search" className={styles.mobileSearchPanel}>
-                              <ExplorerSearch
-                                autoFocus
-                                className={styles.mobileSearch}
-                                client={client}
-                                variant="header"
-                              />
-                            </div>
-                          )}
+                          <div
+                            id="explorer-mobile-search"
+                            className={styles.mobileSearchPanel}
+                            hidden={!mobileSearchOpen}
+                          >
+                            <ExplorerSearch
+                              autoFocus={mobileSearchOpen}
+                              className={styles.mobileSearch}
+                              client={client}
+                              enableShortcut={false}
+                              variant="header"
+                            />
+                          </div>
                         </div>
                         <Link
                           className={`${styles.headerIconButton} ${styles.desktopHeaderAction}`}
@@ -1366,150 +1551,204 @@ export const ExplorerApp: FC = () => {
                             }
                             aria-controls="explorer-mobile-navigation"
                             aria-expanded={mobileNavigationOpen}
-                            onClick={() =>
-                              setMobileHeaderPanel(current =>
-                                current === "navigation" ? undefined : "navigation",
-                              )
-                            }
+                            onClick={() => {
+                              if (mobileNavigationOpen) {
+                                closeMobileHeaderPanels()
+                                return
+                              }
+
+                              setMobileNavigationClosing(false)
+                              setMobileHeaderPanel("navigation")
+                            }}
                           >
                             {mobileNavigationOpen ? <X size={18} /> : <Menu size={18} />}
                           </button>
-                          {mobileNavigationOpen && (
-                            <nav
-                              id="explorer-mobile-navigation"
-                              className={styles.mobileNavigation}
-                              aria-label="Mobile explorer navigation"
-                            >
-                              <Link to="/blocks" onClick={closeMobileHeaderPanels}>
-                                Blocks
-                              </Link>
-                              <Link to="/tokens" onClick={closeMobileHeaderPanels}>
-                                Tokens
-                              </Link>
-                              <Link to="/config" onClick={closeMobileHeaderPanels}>
-                                Config
-                              </Link>
-                              <Link to="/elections" onClick={closeMobileHeaderPanels}>
-                                Elections
-                              </Link>
-                              {networkId === "mainnet" && (
-                                <Link to="/suspended" onClick={closeMobileHeaderPanels}>
-                                  Suspended addresses
-                                </Link>
-                              )}
-                              <Link to="/abi" onClick={closeMobileHeaderPanels}>
-                                ABI
-                              </Link>
-                              <Link to="/sources" onClick={closeMobileHeaderPanels}>
-                                Sources
-                              </Link>
-                              <Link to="/faucet" onClick={closeMobileHeaderPanels}>
-                                Faucet
-                              </Link>
-                              <Link to="/verified" onClick={closeMobileHeaderPanels}>
-                                Verified contracts
-                              </Link>
-                              <Link to="/address-converter" onClick={closeMobileHeaderPanels}>
-                                Address Converter
-                              </Link>
-                              <Link to="/cell" onClick={closeMobileHeaderPanels}>
-                                Cell Inspector
-                              </Link>
-                              <Link to="/emulate" onClick={closeMobileHeaderPanels}>
-                                Emulator
-                              </Link>
-                              <Link to="/favorites" onClick={closeMobileHeaderPanels}>
-                                <span>Favorites</span>
-                                <Star size={17} aria-hidden="true" />
-                              </Link>
-                              <a
-                                href="https://github.com/ton-blockchain/acton"
-                                target="_blank"
-                                rel="noreferrer"
-                                onClick={closeMobileHeaderPanels}
-                              >
-                                <span>GitHub</span>
-                                <Github size={17} aria-hidden="true" />
-                              </a>
-                              <div className={styles.mobileThemeRow}>
-                                <span>Appearance</span>
-                                <ThemeSwitch />
-                              </div>
-                            </nav>
-                          )}
+                          {mobileNavigationOpen &&
+                            createPortal(
+                              <>
+                                <button
+                                  type="button"
+                                  className={`${styles.mobileNavigationBackdrop} ${mobileNavigationClosing ? styles.mobileNavigationBackdropClosing : ""}`}
+                                  aria-label="Close navigation"
+                                  onClick={closeMobileHeaderPanels}
+                                />
+                                <nav
+                                  id="explorer-mobile-navigation"
+                                  ref={mobileNavigationPanelRef}
+                                  className={`${styles.mobileNavigation} ${mobileNavigationClosing ? styles.mobileNavigationClosing : ""}`}
+                                  aria-label="Mobile explorer navigation"
+                                  onAnimationEnd={event => {
+                                    if (
+                                      event.target === event.currentTarget &&
+                                      mobileNavigationClosing
+                                    ) {
+                                      setMobileHeaderPanel(undefined)
+                                      setMobileNavigationClosing(false)
+                                    }
+                                  }}
+                                >
+                                  <div
+                                    className={styles.mobileNavigationHeader}
+                                    onPointerDown={handleMobileNavigationDragStart}
+                                    onPointerMove={handleMobileNavigationDragMove}
+                                    onPointerUp={handleMobileNavigationDragEnd}
+                                    onPointerCancel={handleMobileNavigationDragEnd}
+                                  />
+                                  <section
+                                    className={styles.mobileNavigationGrid}
+                                    aria-label="Explore"
+                                  >
+                                    {[
+                                      {
+                                        to: "/blocks",
+                                        label: "Blocks",
+                                        description: "Recent activity",
+                                      },
+                                      {
+                                        to: "/tokens",
+                                        label: "Tokens",
+                                        description: "Browse tokens",
+                                      },
+                                      {
+                                        to: "/config",
+                                        label: "Config",
+                                        description: "Network settings",
+                                      },
+                                      {
+                                        to: "/elections",
+                                        label: "Elections",
+                                        description: "Validator rounds",
+                                      },
+                                      {to: "/abi", label: "ABI", description: "Methods & types"},
+                                      {
+                                        to: "/sources",
+                                        label: "Sources",
+                                        description: "Contract code",
+                                      },
+                                      {
+                                        to: "/verified",
+                                        label: "Verified",
+                                        description: "Verified code",
+                                      },
+                                      ...(networkId === "mainnet"
+                                        ? [
+                                            {
+                                              to: "/suspended",
+                                              label: "Suspended",
+                                              description: "Addresses on hold",
+                                            },
+                                          ]
+                                        : []),
+                                    ].map(({to, label, description}) => (
+                                      <NavLink
+                                        key={to}
+                                        to={to}
+                                        className={({isActive}) =>
+                                          `${styles.mobileNavigationLink} ${isActive ? styles.mobileNavigationLinkActive : ""}`
+                                        }
+                                        onClick={closeMobileHeaderPanels}
+                                      >
+                                        <span className={styles.mobileNavigationLinkTitle}>
+                                          {label}
+                                        </span>
+                                        <span className={styles.mobileNavigationLinkDescription}>
+                                          {description}
+                                        </span>
+                                      </NavLink>
+                                    ))}
+                                  </section>
+                                  <section
+                                    className={styles.mobileNavigationGrid}
+                                    aria-label="Tools"
+                                  >
+                                    {[
+                                      {to: "/faucet", label: "Faucet", description: "Testnet GRAM"},
+                                      {
+                                        to: "/address-converter",
+                                        label: "Addresses",
+                                        description: "Convert formats",
+                                      },
+                                      {
+                                        to: "/cell",
+                                        label: "Cell inspector",
+                                        description: "Decode cells",
+                                      },
+                                      {
+                                        to: "/emulate",
+                                        label: "Emulator",
+                                        description: "Run transactions",
+                                      },
+                                    ].map(({to, label, description}) => (
+                                      <NavLink
+                                        key={to}
+                                        to={to}
+                                        className={({isActive}) =>
+                                          `${styles.mobileNavigationLink} ${isActive ? styles.mobileNavigationLinkActive : ""}`
+                                        }
+                                        onClick={closeMobileHeaderPanels}
+                                      >
+                                        <span className={styles.mobileNavigationLinkTitle}>
+                                          {label}
+                                        </span>
+                                        <span className={styles.mobileNavigationLinkDescription}>
+                                          {description}
+                                        </span>
+                                      </NavLink>
+                                    ))}
+                                    <NavLink
+                                      to="/favorites"
+                                      className={({isActive}) =>
+                                        `${styles.mobileNavigationLink} ${isActive ? styles.mobileNavigationLinkActive : ""}`
+                                      }
+                                      onClick={closeMobileHeaderPanels}
+                                    >
+                                      <span className={styles.mobileNavigationLinkTitle}>
+                                        Favorites
+                                      </span>
+                                      <span className={styles.mobileNavigationLinkDescription}>
+                                        Saved addresses
+                                      </span>
+                                    </NavLink>
+                                    <a
+                                      className={styles.mobileNavigationLink}
+                                      href="https://github.com/ton-blockchain/acton"
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      onClick={closeMobileHeaderPanels}
+                                    >
+                                      <span className={styles.mobileNavigationLinkTitle}>
+                                        GitHub
+                                      </span>
+                                      <span className={styles.mobileNavigationLinkDescription}>
+                                        Project source
+                                      </span>
+                                    </a>
+                                  </section>
+                                  <label className={styles.mobileThemeRow}>
+                                    <span>Theme</span>
+                                    <select
+                                      value={theme}
+                                      onChange={event =>
+                                        setTheme(
+                                          event.currentTarget.value === "dark" ? "dark" : "light",
+                                        )
+                                      }
+                                    >
+                                      <option value="light">Light</option>
+                                      <option value="dark">Dark</option>
+                                    </select>
+                                  </label>
+                                </nav>
+                              </>,
+                              document.body,
+                            )}
                         </div>
                       </div>
                     </div>
                   </ExplorerHeaderFrame>
-                  <main className={styles.main}>
-                    <Routes>
-                      <Route
-                        path="/"
-                        element={
-                          <ExplorerIndexPage
-                            client={client}
-                            faucetPath={networkId === "testnet" ? "/faucet" : undefined}
-                            fillAvailableHeight
-                          />
-                        }
-                      />
-                      <Route
-                        path="/blocks"
-                        element={
-                          <BlocksPage
-                            client={client}
-                            loadNetworkTps={networkId === "mainnet" ? loadNetworkTps : undefined}
-                          />
-                        }
-                      />
-                      <Route path="/tokens" element={<TokenCatalogPage client={client} />} />
-                      <Route path="/config/:seqno" element={<ConfigPage client={client} />} />
-                      <Route path="/config" element={<ConfigPage client={client} />} />
-                      <Route path="/elections" element={<ValidatorsPage client={client} />} />
-                      <Route path="/abi" element={<AbiCatalogPage />} />
-                      <Route path="/abi/:slug" element={<AbiDetailsPage />} />
-                      <Route path="/sources" element={<SourceCatalogPage client={client} />} />
-                      <Route
-                        path="/faucet"
-                        element={
-                          <FaucetPage
-                            isTestnetSelected={networkId === "testnet"}
-                            selectedNetworkLabel={networkConfig.label}
-                            testnetClient={testnetClient}
-                            onSwitchToTestnet={() => handleNetworkChange("testnet")}
-                          />
-                        }
-                      />
-                      <Route path="/verified" element={<VerifiedContractsRoute />} />
-                      <Route
-                        path="/verified/statistics"
-                        element={<StatisticsPage api={ACTON_VERIFIER_API} />}
-                      />
-                      <Route path="/verified/:target" element={<VerifiedContractRoute />} />
-                      <Route path="/address-converter" element={<AddressConverterPage />} />
-                      <Route path="/cell" element={<CellInspectorExplorerPage />} />
-                      <Route path="/emulate" element={<EmulateExplorerPage client={client} />} />
-                      <Route path="/favorites" element={<FavoriteAccountsPage client={client} />} />
-                      <Route
-                        path="/suspended"
-                        element={<SuspendedAddressesPage client={client} />}
-                      />
-                      <Route
-                        path="/block/last"
-                        element={<BlockDetailsPage client={client} latest />}
-                      />
-                      <Route
-                        path="/block/:workchain/:shard/:seqno"
-                        element={<BlockDetailsPage client={client} />}
-                      />
-                      <Route path="/address/:address" element={<AccountPage client={client} />} />
-                      <Route
-                        path="/tx/:hash/trace"
-                        element={<TransactionPage client={client} openRetraceOnLoad />}
-                      />
-                      <Route path="/tx/:hash" element={<TransactionPage client={client} />} />
-                      <Route path="*" element={<Navigate to="/" replace />} />
-                    </Routes>
+                  <main className={styles.main} data-decorated={decorated}>
+                    {decorated && <ExplorerPageSnow area="details" />}
+                    {pageRoutes}
                   </main>
                 </div>
               </AddressBookProvider>

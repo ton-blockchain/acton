@@ -83,8 +83,7 @@ pub(super) fn symbol_detail(symbol: &Symbol, file: &FileInfo, source: &str) -> O
             Some(
                 member
                     .default()
-                    .map(|value| format!(" = {}", value.text(source)))
-                    .unwrap_or_default(),
+                    .map_or_default(|value| format!(" = {}", value.text(source))),
             )
         }
         _ => match file.find_syntax_declaration(symbol.id)? {
@@ -111,8 +110,7 @@ where
 {
     let type_parameters = function
         .type_parameters()
-        .map(|parameters| parameters.text(source))
-        .unwrap_or_default();
+        .map_or_default(|parameters| parameters.text(source));
     let parameters = function
         .parameters()
         .map(|parameter| parameter.text(source))
@@ -120,8 +118,7 @@ where
         .join(", ");
     let return_type = function
         .return_type()
-        .map(|typ| format!(": {}", typ.text(source)))
-        .unwrap_or_default();
+        .map_or_default(|typ| format!(": {}", typ.text(source)));
 
     format!("{type_parameters}({parameters}){return_type}")
 }

@@ -5,8 +5,8 @@ use acton_studio::{
     load_studio_daemon_descriptor, load_test_runs, persist_studio_daemon_descriptor,
     persist_test_run, remove_studio_daemon_descriptor,
 };
-use chrono::{DateTime, Utc};
 use expect_test::expect;
+use jiff::Timestamp;
 
 #[test]
 fn test_history_and_daemon_descriptor_use_the_studio_directory() {
@@ -94,8 +94,6 @@ after owner: false"]]
     .assert_eq(&actual);
 }
 
-fn fixed_time(value: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(value)
-        .expect("fixed test time must be valid")
-        .with_timezone(&Utc)
+fn fixed_time(value: &str) -> Timestamp {
+    value.parse().expect("fixed test time must be valid")
 }

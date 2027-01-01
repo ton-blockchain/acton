@@ -12,20 +12,19 @@ use tolk_ty::InferenceResult;
 /// Checks for calls to `@pure` functions where the result is not used.
 ///
 /// ### Why is this bad?
-/// `@pure` functions have no side effects, so calling them without using the result is a no-op and likely a bug.
+/// An unused result may indicate a missing assignment or check.
+/// A `@pure` call can still throw an exception.
+/// Use the result, or discard it explicitly with `val _ = ...`.
 ///
 /// ### Example
 /// ```tolk twoslash
-/// @pure
-/// fun add(a: int, b: int): int { return a + b; }
-///
 /// fun main() {
-///     add(1, 2);
-/// //  ^^^^^^^^^ E006: result of pure function is not used
+///     createEmptyCell();
+/// //  ^^^^^^^^^^^^^^^^^ E006: result of pure function is not used
 /// }
 /// ```
 #[derive(ViolationMetadata)]
-#[violation_metadata(stable_since = "v0.0.1")]
+#[violation_metadata(stable_since = "v1.0.0")]
 pub struct PureFunctionCallUnused;
 
 impl Violation for PureFunctionCallUnused {
@@ -90,6 +89,6 @@ fn fire_diagnostic(checker: &mut Checker, file_id: FileId, call: &Call, symbol: 
             is_primary: true,
             tags: vec![],
         }])
-        .with_help("functions marked with `@pure` have no side effects. Calling them without using the result does nothing and may indicate a bug");
+        .with_help("use the return value, or discard it explicitly with `val _ = ...`");
     checker.emit_diagnostic(diagnostic);
 }

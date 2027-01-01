@@ -4,6 +4,7 @@
 //! live executors and later pop back to the parent.
 
 use crate::core::evaluate::{evaluate_condition_expression, evaluate_expression};
+use crate::is_internal_function_name;
 use crate::multi::dap_transport::{DapMessage, DapTransport};
 use crate::multi::session::ChildDebugContextSpec;
 use crate::replayer::{
@@ -164,7 +165,7 @@ impl ReplayerDebugSession {
             },
         );
 
-        if leaf_function_name.starts_with("__") {
+        if is_internal_function_name(function_name) {
             return true;
         }
 
@@ -182,8 +183,10 @@ impl ReplayerDebugSession {
             (receiver_name, leaf_function_name),
             (Some("net"), "send")
                 | (Some("net"), "sendExternal")
+                | (Some("GetMethodResult"), "unwrap" | "isSuccess")
                 | (Some("testing"), "processSingleTraceStep")
                 | (Some("testing"), "createTraceIterationCursor")
+                | (Some("testing"), "createExternalTraceIterationCursor")
                 | (Some("TxCursor"), "isDone")
                 | (Some("TxCursor"), "close")
                 | (Some("TxCursor"), "executeN")
@@ -1188,7 +1191,7 @@ impl ReplayerDebugSession {
 impl ReplayerDebugSession {
     pub fn process_incoming_requests(&mut self, terminate_at_end: bool) -> anyhow::Result<bool> {
         for req in &self.transport.req_receiver.clone() {
-            if self.handle_request(req.clone(), terminate_at_end)? {
+            if self.handle_request(req, terminate_at_end)? {
                 break;
             }
         }

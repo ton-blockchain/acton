@@ -6,6 +6,10 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
+use base64::{
+    Engine as _,
+    engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -17,25 +21,29 @@ use verifier::payment::{
 use verifier::source_storage::SourceMapData;
 
 use support::{
-    PAYMENT_ADDRESS, PAYMENT_TX_HASH, StaticPaymentBlockchainClient, app_state,
-    app_state_with_api_key, fail_once_source_storage_app_state, failing_compiler_app_state,
-    failing_compiler_app_state_with_payment_outcomes, failing_source_storage_app_state,
-    failing_source_storage_app_state_with_payment_outcomes, file_part, get,
-    mapped_compiler_app_state, owned_file_part, owned_text_part, payment_error_app_state,
-    payment_transaction, post_verify, post_verify_with_api_key, post_verify_without_payment,
-    recording_app_state, recording_payment_app_state, recording_source_storage_app_state,
+    PAYMENT_ADDRESS, PAYMENT_TX_HASH, StaticPaymentBlockchainClient, TEST_USER_AGENT, app_state,
+    app_state_with_api_key, blocking_verification_app_state, fail_once_source_storage_app_state,
+    failing_compiler_app_state, failing_compiler_app_state_with_payment_outcomes,
+    failing_source_storage_app_state, failing_source_storage_app_state_with_payment_outcomes,
+    file_part, get, head, mapped_compiler_app_state, owned_file_part, owned_text_part,
+    payment_error_app_state, payment_transaction, post_verify, post_verify_with_api_key,
+    post_verify_with_user_agent, post_verify_without_payment, recording_app_state,
+    recording_payment_app_state, recording_source_storage_app_state,
     recording_source_storage_app_state_with_generated_sources,
-    recording_source_storage_app_state_with_source_map_data, recovering_payment_app_state,
+    recording_source_storage_app_state_with_source_map_data,
+    recording_source_storage_app_state_with_used_sources, recovering_payment_app_state,
     response_json, text_part, timing_out_compiler_app_state_with_payment_outcomes,
     unverified_app_state,
 };
 
-const ADDRESS_ONE: &str = "EQD0000000000000000000000000000000000000000000000";
-const ADDRESS_TWO: &str = "EQD1111111111111111111111111111111111111111111111";
+const ADDRESS_ONE: &str = "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c";
+const ADDRESS_TWO: &str = "EQAREREREREREREREREREREREREREREREREREREREREREeYT";
 const CODE_HASH_ONE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const CODE_HASH_ONE_BASE64: &str = "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=";
 const CODE_HASH_TWO: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const CODE_HASH_THREE: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+const PAYMENT_TX_HASH_TWO: &str =
+    "b17d951a702b910d5f65b710ca8ce9667bd0f3d803cf848e01f75744a08d394c";
 const API_KEY: &str = "migration-api-key";
 const ORIGINAL_VERIFIED_AT: &str = "1678647600000";
 const COMPILE_PARAMS_TOLK: &str = r#"{"compiler_version":"1.4.1"}"#;
@@ -56,6 +64,120 @@ const SOURCES_ALIASED_FILES: &str = r#"[
   {"path":"main.tolk","is_entrypoint":true},
   {"path":"contracts/lib.tolk","is_entrypoint":false}
 ]"#;
+
+#[tokio::test]
+async fn legacy_source_file_links_redirect_to_selected_source() {
+    let code_hash = CODE_HASH_ONE;
+    for (file, encoded_file) in [
+        ("src/counter.tolk", "src%2Fcounter.tolk"),
+        ("src/utils/math.fc", "src%2Futils%2Fmath.fc"),
+        ("NOTICE", "NOTICE"),
+        (
+            "src/example%20%2B%26%3F%23%25.tolk",
+            "src%2Fexample+%2B%26%3F%23%25.tolk",
+        ),
+        (
+            "src/%D1%82%D0%B5%D1%81%D1%82.tolk",
+            "src%2F%D1%82%D0%B5%D1%81%D1%82.tolk",
+        ),
+    ] {
+        let path = format!("/{}/{}/files/{file}", &code_hash[..2], &code_hash[2..]);
+        let response = get(app_state(&[], CODE_HASH_ONE), &path).await;
+
+        assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(
+            response.headers()[header::LOCATION],
+            format!("/{code_hash}?file={encoded_file}"),
+        );
+    }
+}
+
+#[tokio::test]
+async fn legacy_source_file_links_normalize_uppercase_hashes_for_head_requests() {
+    let path = format!("/AA/{}/files/contracts/Sale.tolk", "A".repeat(62));
+    let response = head(app_state(&[], CODE_HASH_ONE), &path).await;
+
+    assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(
+        response.headers()[header::LOCATION],
+        format!("/{CODE_HASH_ONE}?file=contracts%2FSale.tolk"),
+    );
+}
+
+#[tokio::test]
+async fn legacy_source_file_links_reject_invalid_hashes() {
+    for (prefix, hash_suffix) in [
+        ("a", "a".repeat(63)),
+        ("aaa", "a".repeat(61)),
+        ("aa", "a".repeat(61)),
+        ("aa", "a".repeat(63)),
+        ("gg", "a".repeat(62)),
+        ("aa", "g".repeat(62)),
+    ] {
+        let path = format!("/{prefix}/{hash_suffix}/files/contracts/Sale.tolk");
+        let response = get(app_state(&[], CODE_HASH_ONE), &path).await;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(!response.headers().contains_key(header::LOCATION));
+    }
+}
+
+#[tokio::test]
+async fn legacy_source_endpoint_returns_blueprint_upgrade_error() {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/source")
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .body(Body::from("this body is intentionally ignored"))
+        .expect("POST /source request should be valid");
+
+    let response = app::router_with_state(app_state(&[], CODE_HASH_ONE).with_max_request_bytes(1))
+        .oneshot(request)
+        .await
+        .expect("router should handle POST /source request");
+
+    assert_eq!(response.status(), StatusCode::GONE);
+    assert_eq!(
+        response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("application/json"),
+    );
+    assert_eq!(
+        response_json::<String>(response).await,
+        "This verifier is no longer supported. Update @ton/blueprint to version 0.47.1 or newer",
+    );
+}
+
+#[tokio::test]
+async fn legacy_source_endpoint_returns_acton_upgrade_error() {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/source")
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header(header::USER_AGENT, "acton/1.1.0")
+        .body(Body::from("this body is intentionally ignored"))
+        .expect("POST /source request should be valid");
+
+    let response = app::router_with_state(app_state(&[], CODE_HASH_ONE).with_max_request_bytes(1))
+        .oneshot(request)
+        .await
+        .expect("router should handle POST /source request");
+
+    assert_eq!(response.status(), StatusCode::GONE);
+    assert_eq!(
+        response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("application/json"),
+    );
+    assert_eq!(
+        response_json::<String>(response).await,
+        "This version of acton verify is no longer supported. Update Acton to version 1.2.0 or newer",
+    );
+}
 
 #[tokio::test]
 async fn verification_admission_rejects_ambiguous_and_excessive_uploads_before_payment() {
@@ -85,7 +207,7 @@ async fn verification_admission_rejects_ambiguous_and_excessive_uploads_before_p
             "files",
             format!("file{index}.tolk"),
             "text/plain",
-            "",
+            "source",
         ));
     }
     let response = post_verify(state, parts).await;
@@ -101,15 +223,298 @@ async fn verification_admission_rejects_ambiguous_and_excessive_uploads_before_p
     );
 }
 
+#[tokio::test]
+async fn verify_rejects_empty_source_file() {
+    let response = post_verify(
+        app_state(&[], CODE_HASH_ONE),
+        vec![
+            text_part("code_hash", CODE_HASH_ONE),
+            text_part("language", "tolk"),
+            text_part("compile_params", COMPILE_PARAMS_TOLK),
+            text_part("sources", SOURCES_MAIN),
+            file_part("files", "main.tolk", "text/plain", ""),
+        ],
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn verify_allows_a_source_file_larger_than_the_removed_per_file_limit() {
+    let content = format!("// {}\nfun main() {{}}", "x".repeat(512 * 1024));
+    let response = post_verify(
+        app_state(&[], CODE_HASH_ONE).with_max_request_bytes(1024 * 1024),
+        vec![
+            text_part("code_hash", CODE_HASH_ONE),
+            text_part("language", "tolk"),
+            text_part("compile_params", COMPILE_PARAMS_TOLK),
+            text_part("sources", SOURCES_MAIN),
+            owned_file_part("files", "main.tolk", "text/plain", content),
+        ],
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn verify_enforces_configured_request_size_limit() {
+    let response = post_verify(
+        app_state(&[], CODE_HASH_ONE).with_max_request_bytes(128),
+        valid_verify_parts(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn verification_requests_require_user_agent_before_body_processing() {
+    for path in ["/api/v1/take_ticket", "/api/v1/verify"] {
+        for user_agent in [
+            None,
+            Some(b"".as_slice()),
+            Some(b" \t ".as_slice()),
+            Some(b"\xff".as_slice()),
+        ] {
+            let (state, compiler_requests) = recording_app_state(&[], CODE_HASH_ONE);
+            let mut request = Request::builder()
+                .method(Method::POST)
+                .uri(path)
+                .header("X-Verifier-Key", API_KEY);
+            if let Some(user_agent) = user_agent {
+                request = request.header(header::USER_AGENT, user_agent);
+            }
+            let response = app::router_with_state(state.with_api_key(Some(API_KEY)))
+                .oneshot(request.body(Body::empty()).expect("verification request"))
+                .await
+                .expect("verification response");
+
+            assert_eq!(
+                response.status(),
+                StatusCode::BAD_REQUEST,
+                "{path}: {user_agent:?}"
+            );
+            assert_eq!(
+                response_json::<Value>(response).await["error"],
+                "a non-empty User-Agent header is required",
+                "{path}: {user_agent:?}",
+            );
+            assert!(
+                compiler_requests
+                    .lock()
+                    .expect("compiler requests")
+                    .is_empty()
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn verification_user_agent_check_preserves_method_not_allowed() {
+    for path in ["/api/v1/take_ticket", "/api/v1/verify"] {
+        let response = get(app_state(&[], CODE_HASH_ONE), path).await;
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn verification_endpoints_reject_old_blueprint_before_processing_requests() {
+    for (method, path) in [
+        (Method::GET, "/api/v1/verification/status"),
+        (Method::POST, "/api/v1/take_ticket"),
+        (Method::POST, "/api/v1/verify"),
+    ] {
+        for user_agents in [
+            vec!["blueprint/0.1.0"],
+            vec!["blueprint/0.45.0"],
+            vec!["blueprint/0.46.0-rc.1"],
+            vec!["blueprint/0.46.0"],
+            vec!["blueprint/0.46.0+build.1"],
+            vec!["blueprint/0.46.1"],
+            vec!["blueprint/0.47.0"],
+            vec!["blueprint/0.47.1-rc.1"],
+            vec!["BLUEPRINT/0.47.0 node/24.0.0"],
+            vec!["blueprint/0.47.1", "blueprint/0.47.0"],
+            vec!["blueprint/0.47.0", "blueprint/0.47.1"],
+        ] {
+            let (state, compiler_requests) = recording_app_state(&[], CODE_HASH_ONE);
+            let mut request = Request::builder()
+                .method(method.clone())
+                .uri(path)
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .header("X-Verifier-Key", API_KEY);
+            for user_agent in &user_agents {
+                request = request.header(header::USER_AGENT, *user_agent);
+            }
+            let response =
+                app::router_with_state(state.with_api_key(Some(API_KEY)).with_max_request_bytes(1))
+                    .oneshot(
+                        request
+                            .body(Body::from("this body is intentionally ignored"))
+                            .expect("verification request"),
+                    )
+                    .await
+                    .expect("verification response");
+
+            assert_eq!(
+                response.status(),
+                StatusCode::BAD_REQUEST,
+                "{path}: {user_agents:?}"
+            );
+            assert_eq!(
+                response_json::<Value>(response).await,
+                json!({
+                    "error": "This version of Blueprint is no longer supported. Update @ton/blueprint to version 0.47.1 or newer"
+                }),
+                "{path}: {user_agents:?}",
+            );
+            assert!(
+                compiler_requests
+                    .lock()
+                    .expect("compiler requests")
+                    .is_empty()
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn supported_blueprint_and_other_clients_can_complete_verification() {
+    for user_agent in [
+        "blueprint/0.47.1",
+        "blueprint/0.47.1+build.1",
+        "BLUEPRINT/0.47.1 node/24.0.0",
+        "blueprint/0.47.2",
+        "blueprint/0.48.0-rc.1",
+        "blueprint/0.100.0",
+        "blueprint/1.0.0",
+        "acton/1.2.0",
+        "curl/8.0.0",
+    ] {
+        let state = app_state(&[], CODE_HASH_ONE);
+        let router = app::router_with_state(state.clone());
+        let status_request = Request::builder()
+            .uri(format!(
+                "/api/v1/verification/status?code_hash={CODE_HASH_ONE}"
+            ))
+            .header(header::USER_AGENT, user_agent)
+            .body(Body::empty())
+            .expect("status request");
+        let response = router
+            .clone()
+            .oneshot(status_request)
+            .await
+            .expect("status response");
+        assert_eq!(response.status(), StatusCode::OK, "{user_agent}");
+
+        let ticket_request = Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/take_ticket")
+            .header(header::USER_AGENT, user_agent)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({
+                    "code_hash": CODE_HASH_ONE,
+                    "compiler": "tolk",
+                    "compiler_version": "1.4.1",
+                })
+                .to_string(),
+            ))
+            .expect("ticket request");
+        let response = router
+            .oneshot(ticket_request)
+            .await
+            .expect("ticket response");
+        assert_eq!(response.status(), StatusCode::OK, "{user_agent}");
+        assert_eq!(
+            response_json::<Value>(response).await["status"],
+            "payment_required"
+        );
+
+        let response = post_verify_with_user_agent(state, valid_verify_parts(), user_agent).await;
+        assert_eq!(response.status(), StatusCode::OK, "{user_agent}");
+        assert_eq!(
+            response_json::<Value>(response).await["verification_result"],
+            "match"
+        );
+    }
+}
+
+#[tokio::test]
+async fn blueprint_version_check_preserves_other_routes_and_method_not_allowed() {
+    for (method, path, expected_status) in [
+        (Method::GET, "/api/v1/status", StatusCode::OK),
+        (Method::GET, "/api/v1/openapi.json", StatusCode::OK),
+        (
+            Method::GET,
+            "/api/v1/verification/source",
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            Method::GET,
+            "/api/v1/take_ticket",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+        (
+            Method::GET,
+            "/api/v1/verify",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+        (
+            Method::POST,
+            "/api/v1/verification/status",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::USER_AGENT, "blueprint/0.47.0")
+            .body(Body::empty())
+            .expect("request");
+        let response = app::router_with_state(app_state(&[], CODE_HASH_ONE))
+            .oneshot(request)
+            .await
+            .expect("response");
+        assert_eq!(response.status(), expected_status, "{path}");
+        if path == "/api/v1/verification/source" {
+            assert!(
+                !response_json::<Value>(response).await["error"]
+                    .as_str()
+                    .expect("error")
+                    .contains("Blueprint")
+            );
+        }
+    }
+}
+
 async fn post_take_ticket(
     state: verifier::state::AppState,
     code_hash: &str,
 ) -> axum::response::Response {
+    post_take_ticket_with_body(
+        state,
+        &json!({
+            "code_hash": code_hash,
+            "compiler": "tolk",
+            "compiler_version": "1.4.1",
+        }),
+    )
+    .await
+}
+
+async fn post_take_ticket_with_body(
+    state: verifier::state::AppState,
+    body: &Value,
+) -> axum::response::Response {
     let request = Request::builder()
         .method(Method::POST)
         .uri("/api/v1/take_ticket")
+        .header(header::USER_AGENT, TEST_USER_AGENT)
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(json!({"code_hash": code_hash}).to_string()))
+        .body(Body::from(body.to_string()))
         .expect("POST /api/v1/take_ticket request should be valid");
 
     app::router_with_state(state)
@@ -161,31 +566,162 @@ async fn healthz_reports_payment_history_recovery() {
 }
 
 #[tokio::test]
-async fn take_ticket_returns_a_testnet_payment_bound_to_the_code_hash() {
-    let response = post_take_ticket(app_state(&[], CODE_HASH_ONE), CODE_HASH_ONE_BASE64).await;
+async fn service_status_reports_read_only_mode() {
+    let writable_response = get(app_state(&[], CODE_HASH_ONE), "/api/v1/status").await;
+    assert_eq!(writable_response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json::<Value>(writable_response).await,
+        json!({"read_only": false})
+    );
 
+    let read_only_response = get(
+        app_state(&[], CODE_HASH_ONE).with_read_only(true),
+        "/api/v1/status",
+    )
+    .await;
+    assert_eq!(read_only_response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json::<Value>(read_only_response).await,
+        json!({"read_only": true})
+    );
+}
+
+#[tokio::test]
+async fn take_ticket_returns_a_payment_bound_to_the_code_hash() {
+    let code_hash = "fb".repeat(32);
+    for input in [
+        code_hash.clone(),
+        code_hash.to_uppercase(),
+        format!(" \t{}\n", code_hash.to_uppercase()),
+        STANDARD.encode([0xfb; 32]),
+        STANDARD_NO_PAD.encode([0xfb; 32]),
+        URL_SAFE.encode([0xfb; 32]),
+        URL_SAFE_NO_PAD.encode([0xfb; 32]),
+    ] {
+        let response = post_take_ticket(app_state(&[], &code_hash), &input).await;
+
+        assert_eq!(response.status(), StatusCode::OK, "{input:?}");
+        assert_eq!(
+            response_json::<Value>(response).await,
+            json!({
+                "status": "payment_required",
+                "code_hash": code_hash,
+                "network": "testnet",
+                "payment_address": "0:1111111111111111111111111111111111111111111111111111111111111111",
+                "amount_nano": "10000000",
+                "comment": format!("acton-verify:v1:{code_hash}")
+            }),
+            "{input:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn take_ticket_accepts_compiler_metadata_without_changing_the_payment_quote() {
+    let response = post_take_ticket(app_state(&[], CODE_HASH_ONE), CODE_HASH_ONE).await;
+    let expected = response_json::<Value>(response).await;
+
+    for (compiler, compiler_version) in [
+        ("tolk", "1.4.2"),
+        ("func", "0.4.6"),
+        ("tact", "1.6.13"),
+        ("unknown-compiler", "unknown-version"),
+    ] {
+        let response = post_take_ticket_with_body(
+            app_state(&[], CODE_HASH_ONE),
+            &json!({
+                "code_hash": CODE_HASH_ONE,
+                "compiler": compiler,
+                "compiler_version": compiler_version,
+            }),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response_json::<Value>(response).await, expected);
+    }
+}
+
+#[tokio::test]
+async fn take_ticket_requires_compiler_metadata_when_null_without_legacy_user_agent() {
+    let response = post_take_ticket_with_body(
+        app_state(&[], CODE_HASH_ONE),
+        &json!({
+            "code_hash": CODE_HASH_ONE,
+            "compiler": null,
+            "compiler_version": null,
+        }),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response_json::<Value>(response).await["error"],
+        "compiler and compiler_version are required"
+    );
+}
+
+#[tokio::test]
+async fn take_ticket_rejects_incomplete_compiler_metadata() {
+    let verified_state = app_state(&[], CODE_HASH_ONE);
+    let response = post_verify(verified_state.clone(), valid_verify_parts()).await;
     assert_eq!(response.status(), StatusCode::OK);
+
+    for state in [app_state(&[], CODE_HASH_ONE), verified_state] {
+        for body in [
+            json!({"code_hash": CODE_HASH_ONE, "compiler": "tact"}),
+            json!({"code_hash": CODE_HASH_ONE, "compiler_version": "1.6.13"}),
+            json!({"code_hash": CODE_HASH_ONE, "compiler": "tact", "compiler_version": null}),
+            json!({"code_hash": CODE_HASH_ONE, "compiler": null, "compiler_version": "1.6.13"}),
+        ] {
+            let response = post_take_ticket_with_body(state.clone(), &body).await;
+
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(
+                response_json::<Value>(response).await,
+                json!({"error": "compiler and compiler_version must be provided together"})
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn take_ticket_rejects_new_contracts_in_read_only_mode() {
+    let response = post_take_ticket(
+        app_state(&[], CODE_HASH_ONE).with_read_only(true),
+        CODE_HASH_ONE,
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
         response_json::<Value>(response).await,
-        json!({
-            "status": "payment_required",
-            "code_hash": CODE_HASH_ONE,
-            "payment_address": "0:1111111111111111111111111111111111111111111111111111111111111111",
-            "amount_nano": "10000000",
-            "comment": format!("acton-verify:v1:{CODE_HASH_ONE}")
-        })
+        json!({"error": "verifier_read_only: verification of new contracts is disabled"})
     );
 }
 
 #[tokio::test]
 async fn take_ticket_rejects_an_invalid_code_hash() {
-    let response = post_take_ticket(app_state(&[], CODE_HASH_ONE), "not-a-code-hash").await;
+    for input in [
+        String::new(),
+        " \t\n".to_owned(),
+        "not-a-code-hash".to_owned(),
+        "a".repeat(63),
+        "a".repeat(65),
+        "g".repeat(64),
+        "é".repeat(32),
+        STANDARD.encode([0; 31]),
+        STANDARD.encode([0; 33]),
+    ] {
+        let response = post_take_ticket(app_state(&[], CODE_HASH_ONE), &input).await;
 
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(
-        response_json::<Value>(response).await,
-        json!({"error": "code_hash must contain exactly 64 hexadecimal characters"})
-    );
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{input:?}");
+        assert_eq!(
+            response_json::<Value>(response).await,
+            json!({"error": "code_hash must contain exactly 64 hexadecimal characters"}),
+            "{input:?}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -218,6 +754,21 @@ async fn verify_requires_a_payment_for_unverified_code() {
     assert_eq!(
         response_json::<Value>(response).await,
         json!({"error": "missing required field: tx_hash"})
+    );
+}
+
+#[tokio::test]
+async fn verify_rejects_new_contracts_in_read_only_mode_before_payment() {
+    let response = post_verify(
+        payment_error_app_state(CODE_HASH_ONE, PaymentError::AlreadyUsed).with_read_only(true),
+        valid_verify_parts(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        response_json::<Value>(response).await,
+        json!({"error": "verifier_read_only: verification of new contracts is disabled"})
     );
 }
 
@@ -285,12 +836,36 @@ async fn verify_rejects_an_invalid_direct_code_hash_before_claiming_payment() {
 }
 
 #[tokio::test]
+async fn verify_rejects_an_invalid_address_before_claiming_payment() {
+    let response = post_verify_without_payment(
+        app_state(&[], CODE_HASH_ONE),
+        vec![
+            text_part(
+                "address",
+                "db94261627fb6a8282159d45e03d287a6417905887c77d1e6172b4f50a3a9f0p",
+            ),
+            text_part("language", "tolk"),
+            text_part("compile_params", COMPILE_PARAMS_TOLK),
+            text_part("sources", SOURCES_MAIN),
+            file_part("files", "main.tolk", "text/plain", "fun main() {}"),
+        ],
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response_json::<Value>(response).await,
+        json!({"error": "invalid TON address"})
+    );
+}
+
+#[tokio::test]
 async fn verify_maps_payment_failures_to_stable_http_contracts() {
     let cases = [
         (
             PaymentError::TransactionNotFound,
             StatusCode::PAYMENT_REQUIRED,
-            "payment_not_found: transaction was not found on TON testnet".to_owned(),
+            "payment_not_found: transaction was not found on the configured TON network".to_owned(),
         ),
         (
             PaymentError::InvalidTransaction,
@@ -365,7 +940,36 @@ async fn take_ticket_skips_payment_for_already_verified_code() {
 }
 
 #[tokio::test]
-async fn robots_txt_disallows_crawling() {
+async fn read_only_mode_keeps_already_verified_contracts_available() {
+    let state = app_state(&[], CODE_HASH_ONE);
+    let verify_response = post_verify(state.clone(), valid_verify_parts()).await;
+    assert_eq!(verify_response.status(), StatusCode::OK);
+
+    let read_only_state = state.with_read_only(true);
+    let response = post_take_ticket(read_only_state.clone(), CODE_HASH_ONE).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json::<Value>(response).await["status"],
+        "already_verified"
+    );
+
+    let response = post_verify(read_only_state.clone(), valid_verify_parts()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json::<Value>(response).await["verification_result"],
+        "already_verified"
+    );
+
+    let response = get(
+        read_only_state,
+        &format!("/api/v1/verification/source?code_hash={CODE_HASH_ONE}"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn robots_txt_configures_crawler_access() {
     let response = get(app_state(&[], CODE_HASH_ONE), "/robots.txt").await;
 
     assert_eq!(response.status(), StatusCode::OK);
@@ -379,7 +983,10 @@ async fn robots_txt_disallows_crawling() {
     let body = to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("robots.txt response body should be readable");
-    assert_eq!(body.as_ref(), b"User-agent: *\nDisallow: /\n");
+    assert_eq!(
+        body.as_ref(),
+        b"User-agent: meta-externalagent\nDisallow: /\n\nUser-agent: ChatGPT-User\nAllow: /\n\nUser-agent: Claude-User\nAllow: /\n\nUser-agent: *\nDisallow: /\n"
+    );
 }
 
 #[tokio::test]
@@ -402,36 +1009,91 @@ async fn openapi_json_documents_verifier_api() {
     let body = response_json::<Value>(response).await;
     assert_eq!(body["openapi"], "3.1.0");
     assert!(body["paths"]["/api/v1/take_ticket"].is_object());
+    assert!(body["paths"]["/api/v1/status"].is_object());
     assert!(body["paths"]["/api/v1/verify"].is_object());
     assert!(body["paths"]["/api/v1/last_verified"].is_object());
+    assert!(body["paths"]["/api/v1/last_verified"]["head"].is_object());
     assert!(body["paths"]["/api/v1/statistics"].is_object());
     assert!(body["paths"]["/api/v1/statistics/history"].is_object());
     assert!(body["paths"]["/api/v1/abi"].is_object());
+    assert!(body["paths"]["/api/v1/abi"]["head"].is_object());
     assert!(body["paths"]["/api/v1/verification/status"].is_object());
     assert!(body["paths"]["/api/v1/verification/source"].is_object());
     assert!(body["components"]["schemas"]["VerifyResponse"].is_object());
+    assert!(body["components"]["schemas"]["ServiceStatusResponse"].is_object());
     assert!(body["components"]["schemas"]["VerificationSourceResponse"].is_object());
     assert!(body["components"]["schemas"]["VerificationStatisticsResponse"].is_object());
     assert!(body["components"]["schemas"]["VerificationStatisticsHistoryResponse"].is_object());
     assert!(body["components"]["schemas"]["SourceFileResponse"].is_object());
+    let take_ticket_request = &body["components"]["schemas"]["TakeTicketRequest"];
+    assert_eq!(take_ticket_request["required"], json!(["code_hash"]));
+    assert!(take_ticket_request["properties"]["compiler"].is_object());
+    assert!(take_ticket_request["properties"]["compiler_version"].is_object());
+    assert!(
+        body["components"]["schemas"]["AbiContractsResponse"]["properties"]["total"].is_object()
+    );
 
     let take_ticket = &body["paths"]["/api/v1/take_ticket"]["post"];
+    let service_status = &body["paths"]["/api/v1/status"]["get"];
     let verify = &body["paths"]["/api/v1/verify"]["post"];
     let abi = &body["paths"]["/api/v1/abi"]["get"];
+    let abi_head = &body["paths"]["/api/v1/abi"]["head"];
+    let last_verified = &body["paths"]["/api/v1/last_verified"]["get"];
+    let last_verified_head = &body["paths"]["/api/v1/last_verified"]["head"];
     let source = &body["paths"]["/api/v1/verification/source"]["get"];
+    let verification_status = &body["paths"]["/api/v1/verification/status"]["get"];
     assert_eq!(take_ticket["operationId"], "take_ticket");
+    assert_eq!(service_status["operationId"], "service_status");
+    assert_eq!(response_statuses(service_status), ["200"]);
     assert_eq!(verify["operationId"], "verify");
-    assert_eq!(response_statuses(take_ticket), ["200", "400", "502", "503"]);
+    for (operation, required) in [
+        (take_ticket, true),
+        (verify, true),
+        (verification_status, false),
+    ] {
+        let user_agent = operation["parameters"]
+            .as_array()
+            .expect("operation parameters")
+            .iter()
+            .find(|parameter| parameter["name"] == "User-Agent")
+            .expect("User-Agent parameter");
+        assert_eq!(user_agent["in"], "header");
+        assert_eq!(user_agent["required"], required);
+        assert!(
+            user_agent["description"]
+                .as_str()
+                .expect("User-Agent description")
+                .contains("0.47.1")
+        );
+    }
+    assert_eq!(
+        response_statuses(take_ticket),
+        ["200", "400", "403", "502", "503"]
+    );
     assert_eq!(
         response_statuses(verify),
-        ["200", "400", "401", "402", "404", "409", "502", "503"]
+        [
+            "200", "400", "401", "402", "403", "404", "409", "413", "502", "503"
+        ]
     );
-    assert_eq!(response_statuses(abi), ["200", "404", "502"]);
-    assert_eq!(response_statuses(source), ["200", "400", "404", "502"]);
+    assert_eq!(response_statuses(abi), ["200", "400", "404", "502"]);
+    assert_eq!(response_statuses(abi_head), ["200", "400", "404", "502"]);
+    assert_eq!(response_statuses(last_verified), ["200", "502"]);
+    assert_eq!(response_statuses(last_verified_head), ["200", "502"]);
+    assert!(abi["responses"]["200"]["headers"]["Last-Modified"].is_object());
+    assert!(last_verified["responses"]["200"]["headers"]["Last-Modified"].is_object());
+    assert_eq!(
+        response_statuses(source),
+        ["200", "400", "404", "409", "502"]
+    );
+    assert_eq!(
+        response_statuses(verification_status),
+        ["200", "400", "404", "409", "502"]
+    );
 }
 
 #[tokio::test]
-async fn api_routes_allow_browser_cors() {
+async fn api_routes_do_not_handle_browser_cors() {
     let state = app_state(&[], CODE_HASH_ONE);
     let preflight_request = Request::builder()
         .method(Method::OPTIONS)
@@ -444,15 +1106,14 @@ async fn api_routes_allow_browser_cors() {
     let preflight_response = app::router_with_state(state.clone())
         .oneshot(preflight_request)
         .await
-        .expect("router should handle CORS preflight");
+        .expect("router should return a response to an OPTIONS request");
 
-    assert_eq!(preflight_response.status(), StatusCode::OK);
-    assert_eq!(
+    assert_eq!(preflight_response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert!(
         preflight_response
             .headers()
             .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-            .and_then(|value| value.to_str().ok()),
-        Some("*")
+            .is_none()
     );
 
     let get_request = Request::builder()
@@ -465,15 +1126,14 @@ async fn api_routes_allow_browser_cors() {
     let get_response = app::router_with_state(state)
         .oneshot(get_request)
         .await
-        .expect("router should handle browser GET request");
+        .expect("router should handle GET request with an Origin header");
 
     assert_eq!(get_response.status(), StatusCode::NOT_FOUND);
-    assert_eq!(
+    assert!(
         get_response
             .headers()
             .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-            .and_then(|value| value.to_str().ok()),
-        Some("*")
+            .is_none()
     );
 }
 
@@ -501,6 +1161,12 @@ async fn last_verified_returns_latest_verified_contracts() {
     let response = get(state.clone(), "/api/v1/last_verified?limit=500&offset=0").await;
 
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::LAST_MODIFIED),
+        Some(&header::HeaderValue::from_static(
+            "Tue, 14 Nov 2023 22:13:20 GMT"
+        ))
+    );
 
     let body = response_json::<LastVerifiedResponse>(response).await;
     assert_eq!(body.total, 1);
@@ -513,8 +1179,31 @@ async fn last_verified_returns_latest_verified_contracts() {
     assert!(!body.items[0].has_tolk_abi);
     assert_eq!(body.items[0].abi_name, None);
 
+    let response = head(state.clone(), "/api/v1/last_verified").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::LAST_MODIFIED),
+        Some(&header::HeaderValue::from_static(
+            "Tue, 14 Nov 2023 22:13:20 GMT"
+        ))
+    );
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE),
+        Some(&header::HeaderValue::from_static("application/json"))
+    );
+    let body = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("HEAD response body should be readable");
+    assert!(body.is_empty());
+
     let response = get(state, "/api/v1/last_verified?offset=500").await;
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::LAST_MODIFIED),
+        Some(&header::HeaderValue::from_static(
+            "Tue, 14 Nov 2023 22:13:20 GMT"
+        ))
+    );
     let body = response_json::<LastVerifiedResponse>(response).await;
     assert_eq!(body.total, 1);
     assert!(body.items.is_empty());
@@ -674,10 +1363,34 @@ async fn abi_returns_indexed_tolk_abi_records_with_code_hash() {
 
     let response = get(state.clone(), "/api/v1/abi").await;
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::LAST_MODIFIED),
+        Some(&header::HeaderValue::from_static(
+            "Tue, 14 Nov 2023 22:13:20 GMT"
+        ))
+    );
     let body = response_json::<AbiContractsResponse>(response).await;
+    assert_eq!(body.total, 1);
     assert_eq!(body.items.len(), 1);
     assert_eq!(body.items[0].code_hash, CODE_HASH_ONE);
     assert_eq!(body.items[0].abi["contract_name"].as_str(), Some("Smoke"));
+
+    let response = head(state.clone(), "/api/v1/abi").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::LAST_MODIFIED),
+        Some(&header::HeaderValue::from_static(
+            "Tue, 14 Nov 2023 22:13:20 GMT"
+        ))
+    );
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE),
+        Some(&header::HeaderValue::from_static("application/json"))
+    );
+    let body = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("HEAD response body should be readable");
+    assert!(body.is_empty());
 
     let response = get(
         state.clone(),
@@ -707,8 +1420,15 @@ async fn abi_returns_indexed_tolk_abi_records_with_code_hash() {
 
     let response = get(state, "/api/v1/abi?offset=500").await;
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::LAST_MODIFIED),
+        Some(&header::HeaderValue::from_static(
+            "Tue, 14 Nov 2023 22:13:20 GMT"
+        ))
+    );
     let body = response_json::<AbiContractsResponse>(response).await;
     assert!(body.items.is_empty());
+    assert_eq!(body.total, 1);
 }
 
 #[tokio::test]
@@ -719,6 +1439,9 @@ async fn abi_returns_not_found_when_contract_or_abi_is_missing() {
     let response = get(state.clone(), &path).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_error_contains(response, "ABI was not found").await;
+
+    let response = head(state.clone(), &path).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
     let verify_response = post_verify(
         state.clone(),
@@ -737,10 +1460,28 @@ async fn abi_returns_not_found_when_contract_or_abi_is_missing() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_error_contains(response, "ABI was not found").await;
 
-    let response = get(state, "/api/v1/abi").await;
+    let response = get(state.clone(), "/api/v1/abi").await;
     assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers().get(header::LAST_MODIFIED).is_none());
     let body = response_json::<AbiContractsResponse>(response).await;
     assert!(body.items.is_empty());
+    assert_eq!(body.total, 0);
+
+    let response = head(state, "/api/v1/abi").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers().get(header::LAST_MODIFIED).is_none());
+}
+
+#[tokio::test]
+async fn abi_rejects_invalid_code_hash() {
+    let response = get(
+        app_state(&[], CODE_HASH_ONE),
+        "/api/v1/abi?code_hash=not-a-code-hash",
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_error_contains(response, "code_hash must contain exactly 64").await;
 }
 
 #[tokio::test]
@@ -756,6 +1497,7 @@ async fn verification_status_reports_unverified_code_hash_without_stored_bundle(
     let body = response_json::<VerificationStatusResponse>(response).await;
     assert_eq!(body.code_hash, CODE_HASH_ONE);
     assert!(!body.verified);
+    assert_eq!(body.status, "unverified");
 }
 
 #[tokio::test]
@@ -785,6 +1527,7 @@ async fn verification_status_reports_verified_after_successful_verify() {
     let body = response_json::<VerificationStatusResponse>(response).await;
     assert_eq!(body.code_hash, CODE_HASH_ONE);
     assert!(body.verified);
+    assert_eq!(body.status, "verified");
 }
 
 #[tokio::test]
@@ -814,6 +1557,7 @@ async fn verification_status_resolves_code_hash_from_address() {
     let body = response_json::<VerificationStatusResponse>(response).await;
     assert_eq!(body.code_hash, CODE_HASH_ONE);
     assert!(body.verified);
+    assert_eq!(body.status, "verified");
 }
 
 #[tokio::test]
@@ -829,14 +1573,111 @@ async fn verification_status_reports_unverified_contract() {
     let body = response_json::<VerificationStatusResponse>(response).await;
     assert_eq!(body.code_hash, CODE_HASH_ONE);
     assert!(!body.verified);
+    assert_eq!(body.status, "unverified");
+}
+
+#[tokio::test]
+async fn verification_status_reports_compiler_queue_progress() {
+    let fixture = blocking_verification_app_state(CODE_HASH_ONE);
+    let state = fixture.state.with_api_key(Some(API_KEY));
+    let first_request = tokio::spawn(post_verify_with_api_key(
+        state.clone(),
+        valid_verify_parts(),
+        API_KEY,
+    ));
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        fixture.compiler_started.notified(),
+    )
+    .await
+    .expect("first compiler should start");
+
+    let second_request = tokio::spawn(post_verify_with_api_key(
+        state.clone(),
+        vec![
+            text_part("code_hash", CODE_HASH_TWO),
+            text_part("language", "tolk"),
+            text_part("compile_params", COMPILE_PARAMS_TOLK),
+            text_part("sources", SOURCES_MAIN),
+            file_part("files", "main.tolk", "text/plain", "fun main() {}"),
+        ],
+        API_KEY,
+    ));
+
+    let queued = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        loop {
+            let response = get(
+                state.clone(),
+                &format!("/api/v1/verification/status?code_hash={CODE_HASH_TWO}"),
+            )
+            .await;
+            let body = response_json::<VerificationStatusResponse>(response).await;
+            if body.status == "queued" {
+                break body;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("second verification should enter the compiler queue");
+    assert!(!queued.verified);
+
+    fixture.release_compiler.notify_one();
+    let first_response = first_request.await.expect("first request should finish");
+    assert_eq!(first_response.status(), StatusCode::OK);
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        fixture.compiler_started.notified(),
+    )
+    .await
+    .expect("second compiler should start after the slot is released");
+    let response = get(
+        state.clone(),
+        &format!("/api/v1/verification/status?code_hash={CODE_HASH_TWO}"),
+    )
+    .await;
+    let compiling = response_json::<VerificationStatusResponse>(response).await;
+    assert_eq!(compiling.status, "compiling");
+
+    fixture.release_compiler.notify_one();
+    let second_response = second_request.await.expect("second request should finish");
+    assert_eq!(second_response.status(), StatusCode::OK);
+
+    let response = get(
+        state,
+        &format!("/api/v1/verification/status?code_hash={CODE_HASH_TWO}"),
+    )
+    .await;
+    let completed = response_json::<VerificationStatusResponse>(response).await;
+    assert_eq!(completed.status, "unverified");
 }
 
 #[tokio::test]
 async fn verification_status_rejects_missing_target() {
-    let response = get(app_state(&[], CODE_HASH_ONE), "/api/v1/verification/status").await;
+    for path in [
+        "/api/v1/verification/status",
+        "/api/v1/verification/status?code_hash=",
+        "/api/v1/verification/status?code_hash=%20%09%0A",
+    ] {
+        let response = get(app_state(&[], CODE_HASH_ONE), path).await;
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
+        assert_error_contains(response, "address or code_hash").await;
+    }
+}
+
+#[tokio::test]
+async fn verification_status_rejects_invalid_code_hash() {
+    let response = get(
+        app_state(&[], CODE_HASH_ONE),
+        "/api/v1/verification/status?code_hash=not-a-code-hash",
+    )
+    .await;
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert_error_contains(response, "address or code_hash").await;
+    assert_error_contains(response, "code_hash must contain exactly 64").await;
 }
 
 #[tokio::test]
@@ -1065,6 +1906,21 @@ async fn verification_source_returns_not_found_when_address_has_no_code_hash() {
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_error_contains(response, "code_hash was not found").await;
+}
+
+#[tokio::test]
+async fn verification_source_rejects_invalid_address_before_blockchain_lookup() {
+    let response = get(
+        app_state(&[], CODE_HASH_ONE),
+        "/api/v1/verification/source?address=db94261627fb6a8282159d45e03d287a6417905887c77d1e6172b4f50a3a9f0p",
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response_json::<Value>(response).await,
+        json!({"error": "invalid TON address"})
+    );
 }
 
 #[tokio::test]
@@ -1492,6 +2348,132 @@ async fn verify_returns_source_bundle_hash_on_hash_match() {
 }
 
 #[tokio::test]
+async fn verify_retains_only_compiler_used_sources_for_each_language() {
+    for (
+        language,
+        compile_params,
+        sources,
+        retained_path,
+        retained_content_type,
+        retained_content,
+        unused_path,
+        unused_content,
+    ) in [
+        (
+            "tolk",
+            COMPILE_PARAMS_TOLK,
+            r#"[{"path":"main.tolk","is_entrypoint":true},{"path":"unused.tolk","is_entrypoint":false}]"#,
+            "main.tolk",
+            "text/plain",
+            "fun main() {}",
+            "unused.tolk",
+            "fun unused() {}",
+        ),
+        (
+            "func",
+            COMPILE_PARAMS_FUNC,
+            r#"[{"path":"main.fc","is_entrypoint":true,"include_in_command":true},{"path":"unused.fc","is_entrypoint":false}]"#,
+            "main.fc",
+            "text/plain",
+            "() main() {}",
+            "unused.fc",
+            "() unused() {}",
+        ),
+        (
+            "tact",
+            EMPTY_COMPILE_PARAMS,
+            r#"[{"path":"contract.pkg","is_entrypoint":true},{"path":"unused.tact","is_entrypoint":false}]"#,
+            "contract.pkg",
+            "application/json",
+            TACT_PKG_1_6_13,
+            "unused.tact",
+            "contract Unused {}",
+        ),
+    ] {
+        let (state, compiler_requests, storage_requests) =
+            recording_source_storage_app_state_with_used_sources(
+                &[],
+                CODE_HASH_ONE,
+                vec![retained_path.to_owned()],
+            );
+        let response = post_verify(
+            state,
+            vec![
+                text_part("code_hash", CODE_HASH_ONE),
+                text_part("language", language),
+                text_part("compile_params", compile_params),
+                text_part("sources", sources),
+                file_part(
+                    "files",
+                    retained_path,
+                    retained_content_type,
+                    retained_content,
+                ),
+                file_part("files", unused_path, "text/plain", unused_content),
+            ],
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::OK, "language={language}");
+
+        let compiler_requests = compiler_requests
+            .lock()
+            .expect("recorded compiler requests mutex should not be poisoned");
+        assert_eq!(compiler_requests.len(), 1, "language={language}");
+        assert_eq!(compiler_requests[0].sources.len(), 2, "language={language}");
+        drop(compiler_requests);
+
+        let storage_requests = storage_requests
+            .lock()
+            .expect("recorded source storage requests mutex should not be poisoned");
+        assert_eq!(storage_requests.len(), 1, "language={language}");
+        assert_eq!(storage_requests[0].files.len(), 1, "language={language}");
+        assert_eq!(
+            storage_requests[0].files[0].0, retained_path,
+            "language={language}"
+        );
+        drop(storage_requests);
+    }
+}
+
+#[tokio::test]
+async fn verify_rejects_invalid_used_source_report_without_storing_files() {
+    let (state, compiler_requests, storage_requests) =
+        recording_source_storage_app_state_with_used_sources(
+            &[],
+            CODE_HASH_ONE,
+            vec!["missing.tolk".to_owned()],
+        );
+    let response = post_verify(
+        state,
+        vec![
+            text_part("code_hash", CODE_HASH_ONE),
+            text_part("language", "tolk"),
+            text_part("compile_params", COMPILE_PARAMS_TOLK),
+            text_part("sources", SOURCES_MAIN),
+            file_part("files", "main.tolk", "text/plain", "fun main() {}"),
+        ],
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    assert_error_contains(response, "internal verifier error").await;
+    assert_eq!(
+        compiler_requests
+            .lock()
+            .expect("recorded compiler requests mutex should not be poisoned")
+            .len(),
+        1
+    );
+    assert!(
+        storage_requests
+            .lock()
+            .expect("recorded source storage requests mutex should not be poisoned")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn verify_stores_generated_sources_on_hash_match() {
     let (state, recorded_requests) = recording_source_storage_app_state_with_generated_sources(
         &[],
@@ -1561,7 +2543,7 @@ async fn verify_stores_source_bundle_on_hash_match() {
     assert_eq!(body.storage_revision.as_deref(), Some("mock-revision"));
 
     let source_response = get(
-        state,
+        state.clone(),
         &format!("/api/v1/verification/source?code_hash={CODE_HASH_ONE}"),
     )
     .await;
@@ -1573,6 +2555,13 @@ async fn verify_stores_source_bundle_on_hash_match() {
             .and_then(|bundle| bundle.payment_tx_hash)
             .as_deref(),
         Some("a07d951a702b910d5f65b710ca8ce9667bd0f3d803cf848e01f75744a08d394b")
+    );
+    assert_eq!(
+        state
+            .published_payment_transaction_hashes()
+            .await
+            .expect("published payment hashes should be readable"),
+        vec![PAYMENT_TX_HASH.to_owned()]
     );
 }
 
@@ -1708,6 +2697,81 @@ async fn retryable_storage_failure_allows_a_second_request_with_the_same_payment
 }
 
 #[tokio::test]
+async fn verification_finishes_after_the_request_task_is_cancelled() {
+    let fixture = blocking_verification_app_state(CODE_HASH_ONE);
+    let state_after_cancellation = fixture.state.clone();
+    let request_task = tokio::spawn(post_verify(fixture.state, valid_verify_parts()));
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        fixture.compiler_started.notified(),
+    )
+    .await
+    .expect("compiler should start before the request is cancelled");
+    request_task.abort();
+    assert!(
+        request_task
+            .await
+            .expect_err("request task should be cancelled")
+            .is_cancelled()
+    );
+
+    fixture.release_compiler.notify_one();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        state_after_cancellation.wait_for_background_tasks(),
+    )
+    .await
+    .expect("background verification should finish after request cancellation");
+
+    assert_eq!(
+        *fixture
+            .outcomes
+            .lock()
+            .expect("payment outcomes mutex should not be poisoned"),
+        [PaymentAttemptOutcome::Consumed]
+    );
+    assert!(
+        state_after_cancellation
+            .verification_registry()
+            .status(verifier::registry::VerificationStatusRequest {
+                code_hash: CODE_HASH_ONE.to_owned(),
+            })
+            .await
+            .expect("verification status should be readable")
+            .verified
+    );
+}
+
+#[tokio::test]
+async fn an_outstanding_payment_is_consumed_when_the_code_hash_is_already_verified() {
+    let (state, outcomes) = recording_payment_app_state(CODE_HASH_ONE);
+
+    let first_response = post_verify(state.clone(), valid_verify_parts()).await;
+    assert_eq!(first_response.status(), StatusCode::OK);
+
+    let mut second_parts = valid_verify_parts();
+    second_parts.push(text_part("tx_hash", PAYMENT_TX_HASH_TWO));
+    let second_response = post_verify_without_payment(state, second_parts).await;
+    assert_eq!(second_response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json::<VerifyResponse>(second_response)
+            .await
+            .verification_result,
+        "already_verified"
+    );
+    assert_eq!(
+        *outcomes
+            .lock()
+            .expect("payment outcomes mutex should not be poisoned"),
+        [
+            PaymentAttemptOutcome::Consumed,
+            PaymentAttemptOutcome::Consumed
+        ]
+    );
+}
+
+#[tokio::test]
 async fn verify_returns_bad_request_when_compilation_fails() {
     let response = post_verify(
         failing_compiler_app_state(&[], "Tolk syntax error at main.tolk:1:5"),
@@ -1768,7 +2832,7 @@ async fn internal_compiler_failure_is_hidden_and_consumes_the_payment() {
 }
 
 #[tokio::test]
-async fn restart_rebuilds_consumed_payments_from_file_backed_history() {
+async fn restart_keeps_unclaimed_payments_available_from_file_backed_history() {
     let directory = tempfile::tempdir().expect("temporary ledger directory should be created");
     let ledger_path = directory.path().join("payments.sqlite3");
     let transaction = payment_transaction(PAYMENT_TX_HASH, CODE_HASH_ONE);
@@ -1780,7 +2844,7 @@ async fn restart_rebuilds_consumed_payments_from_file_backed_history() {
         1_000_000,
     );
     first_server
-        .recover()
+        .recover(&[])
         .await
         .expect("initial empty recovery should succeed");
     drop(first_server);
@@ -1795,14 +2859,15 @@ async fn restart_rebuilds_consumed_payments_from_file_backed_history() {
         1_000_000,
     );
     restarted_server
-        .recover()
+        .recover(&[])
         .await
         .expect("restart recovery should rebuild payment history");
 
-    assert!(matches!(
-        restarted_server.claim(PAYMENT_TX_HASH, CODE_HASH_ONE).await,
-        Err(PaymentError::AlreadyUsed)
-    ));
+    let claim = restarted_server
+        .claim(PAYMENT_TX_HASH, CODE_HASH_ONE)
+        .await
+        .expect("payment recovered after restart should remain claimable");
+    assert_eq!(claim.claim_version, 1);
 }
 
 #[tokio::test]
@@ -2108,6 +3173,55 @@ async fn verify_rejects_source_path_over_length_limit() {
 }
 
 #[tokio::test]
+async fn verify_accepts_source_path_at_directory_depth_limit() {
+    let path = format!("{}/main.tolk", ["dir"; 16].join("/"));
+    assert_eq!(path.matches('/').count(), 16);
+    let sources = serde_json::to_string(&json!([{
+        "path": path,
+        "is_entrypoint": true,
+    }]))
+    .expect("source metadata should serialize");
+    let response = post_verify(
+        app_state(&[], CODE_HASH_ONE),
+        vec![
+            text_part("code_hash", CODE_HASH_ONE),
+            text_part("language", "tolk"),
+            text_part("compile_params", COMPILE_PARAMS_TOLK),
+            owned_text_part("sources", sources),
+            owned_file_part("files", path, "text/plain", "fun main() {}"),
+        ],
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn verify_rejects_source_path_over_directory_depth_limit() {
+    let path = format!("{}/main.tolk", ["dir"; 17].join("/"));
+    assert_eq!(path.matches('/').count(), 17);
+    let sources = serde_json::to_string(&json!([{
+        "path": path,
+        "is_entrypoint": true,
+    }]))
+    .expect("source metadata should serialize");
+    let response = post_verify(
+        app_state(&[], CODE_HASH_ONE),
+        vec![
+            text_part("code_hash", CODE_HASH_ONE),
+            text_part("language", "tolk"),
+            text_part("compile_params", COMPILE_PARAMS_TOLK),
+            owned_text_part("sources", sources),
+            owned_file_part("files", path, "text/plain", "fun main() {}"),
+        ],
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_error_contains(response, "no more than 16 directories").await;
+}
+
+#[tokio::test]
 async fn verify_rejects_non_ascii_source_paths() {
     for path in [
         concat!("ca", "f", "\u{e9}.tolk"),
@@ -2199,8 +3313,6 @@ async fn verify_rejects_unsafe_source_paths() {
         ("main.tolk.", "must not end with '.'"),
         ("contracts./main.tolk", "must not end with '.'"),
         ("contracts/file name.tolk", "only ASCII letters"),
-        ("contracts/file@name.tolk", "only ASCII letters"),
-        ("contracts/file+name.tolk", "only ASCII letters"),
         ("contracts/file=name.tolk", "only ASCII letters"),
         ("contracts/file,name.tolk", "only ASCII letters"),
         ("contracts/file:name.tolk", "only ASCII letters"),
@@ -2239,25 +3351,26 @@ async fn verify_rejects_unsafe_source_paths() {
 
 #[tokio::test]
 async fn verify_accepts_portable_ascii_source_path() {
-    let path = "Contracts_123/lib-name.v1.tolk";
-    let sources = serde_json::to_string(&json!([{
-        "path": path,
-        "is_entrypoint": true,
-    }]))
-    .expect("source metadata should serialize");
-    let response = post_verify(
-        app_state(&[], CODE_HASH_ONE),
-        vec![
-            text_part("code_hash", CODE_HASH_ONE),
-            text_part("language", "tolk"),
-            text_part("compile_params", COMPILE_PARAMS_TOLK),
-            owned_text_part("sources", sources),
-            file_part("files", path, "text/plain", "fun main() {}"),
-        ],
-    )
-    .await;
+    for path in ["Contracts_123/lib-name.v1.tolk", "@scope/lib+name.v1.tolk"] {
+        let sources = serde_json::to_string(&json!([{
+            "path": path,
+            "is_entrypoint": true,
+        }]))
+        .expect("source metadata should serialize");
+        let response = post_verify(
+            app_state(&[], CODE_HASH_ONE),
+            vec![
+                text_part("code_hash", CODE_HASH_ONE),
+                text_part("language", "tolk"),
+                text_part("compile_params", COMPILE_PARAMS_TOLK),
+                owned_text_part("sources", sources),
+                file_part("files", path, "text/plain", "fun main() {}"),
+            ],
+        )
+        .await;
 
-    assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.status(), StatusCode::OK, "path={path}");
+    }
 }
 
 #[tokio::test]
@@ -2302,23 +3415,31 @@ async fn verify_rejects_git_control_paths() {
 
 #[tokio::test]
 async fn verify_rejects_source_in_output_directory() {
-    let response = post_verify(
-        app_state(&[], CODE_HASH_ONE),
-        vec![
-            text_part("code_hash", CODE_HASH_ONE),
-            text_part("language", "tolk"),
-            text_part("compile_params", COMPILE_PARAMS_TOLK),
-            text_part(
-                "sources",
-                r#"[{"path":"output/main.tolk","is_entrypoint":true}]"#,
-            ),
-            file_part("files", "output/main.tolk", "text/plain", "fun main() {}"),
-        ],
-    )
-    .await;
+    for path in ["output/main.tolk", "Output/main.tolk", "OUTPUT/main.tolk"] {
+        let sources = serde_json::to_string(&json!([{
+            "path": path,
+            "is_entrypoint": true,
+        }]))
+        .expect("source metadata should serialize");
+        let response = post_verify(
+            app_state(&[], CODE_HASH_ONE),
+            vec![
+                text_part("code_hash", CODE_HASH_ONE),
+                text_part("language", "tolk"),
+                text_part("compile_params", COMPILE_PARAMS_TOLK),
+                owned_text_part("sources", sources),
+                file_part("files", path, "text/plain", "fun main() {}"),
+            ],
+        )
+        .await;
 
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert_error_contains(response, "reserved output directory").await;
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "reserved output directory should be rejected: {path}"
+        );
+        assert_error_contains(response, "reserved output directory").await;
+    }
 }
 
 #[tokio::test]
@@ -2503,6 +3624,7 @@ struct VerifyResponse {
 struct VerificationStatusResponse {
     code_hash: String,
     verified: bool,
+    status: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2564,6 +3686,7 @@ struct LastVerifiedItem {
 #[derive(Debug, Deserialize)]
 struct AbiContractsResponse {
     items: Vec<AbiContract>,
+    total: usize,
 }
 
 #[derive(Debug, Deserialize)]

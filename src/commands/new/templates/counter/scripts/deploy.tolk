@@ -1,21 +1,26 @@
 import "@acton/io"
 import "@acton/emulation/network"
 import "@acton/emulation/scripts"
-import "@contracts/types"
 import "@wrappers/Counter.gen"
+import "utils/common"
 
 fun main() {
     val deployer = scripts.wallet("deployer");
 
-    val counter = Counter.fromStorage({
-        id: 0,
-        owner: deployer.address,
-        counter: 0,
-    });
-    val res = counter.deploy(deployer.address, { value: grams("0.005") });
-    println(res.waitForTrace());
+    val counter = targetCounter(deployer.address);
+    val deployValue = counterDeployValue();
+    println("Deploy value: {}", deployValue);
+    if (!scripts.isContractDeployed(counter.address)) {
+        if (explicitCounterAddress() != null) {
+            println("Counter is not deployed at {}", counter.address);
+            return;
+        }
+        val res = counter.deploy(deployer.address, { value: deployValue });
+        println(res.waitForTrace());
+    }
 
     println("Deployed counter to {}", counter.address);
+    println("COUNTER_ADDRESS={}", counter.address);
     println("Counter owner is {}", counter.owner());
     println("Counter value is {}", counter.currentCounter());
 }

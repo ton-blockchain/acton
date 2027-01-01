@@ -29,27 +29,27 @@ use crate::virtual_clock::VirtualClock;
 use anyhow::Context;
 use core::cmp;
 use num_bigint::BigUint;
+use rston::boc::Boc;
+use rston::boc::BocRepr;
+use rston::cell::{Cell, CellBuilder, CellFamily, Lazy, Store};
+use rston::dict::Dict;
+use rston::models::config::BlockchainConfigParams;
+use rston::models::transaction::{
+    ComputePhase, ComputePhaseSkipReason, HashUpdate, OrdinaryTxInfo, SkippedComputePhase,
+    Transaction,
+};
+use rston::models::{
+    Account, AccountState, AccountStatusChange, CurrencyCollection, IntAddr, IntMsgInfo, LibDescr,
+    Message, MsgInfo, OptionalAccount, OutAction, OutActionsRevIter, OwnedMessage, RelaxedMsgInfo,
+    ShardAccount, StdAddr, StoragePhase, TxInfo,
+};
+use rston::prelude::HashBytes;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use ton_emulator::Emulator;
 use ton_executor::message::{PrevBlockId, PrevBlocksInfo};
-use tycho_types::boc::Boc;
-use tycho_types::boc::BocRepr;
-use tycho_types::cell::{Cell, CellBuilder, CellFamily, Lazy, Store};
-use tycho_types::dict::Dict;
-use tycho_types::models::config::BlockchainConfigParams;
-use tycho_types::models::transaction::{
-    ComputePhase, ComputePhaseSkipReason, HashUpdate, OrdinaryTxInfo, SkippedComputePhase,
-    Transaction,
-};
-use tycho_types::models::{
-    Account, AccountState, AccountStatusChange, CurrencyCollection, IntAddr, IntMsgInfo, LibDescr,
-    Message, MsgInfo, OptionalAccount, OutAction, OutActionsRevIter, OwnedMessage, RelaxedMsgInfo,
-    ShardAccount, StdAddr, StoragePhase, TxInfo,
-};
-use tycho_types::prelude::HashBytes;
 
 pub use crate::virtual_clock::NodeClockInfo;
 
@@ -78,6 +78,8 @@ pub struct Node {
     pub latest_masterchain_state: Option<Cell>,
     pub(crate) latest_shard_state: Option<BuiltShardState>,
     pub pending_freeze_current: VecDeque<Addr>,
+    pub cross_shard_delay: Option<CrossShardDelay>,
+    pub delayed_cross_shard: VecDeque<(Seqno, Hash256)>,
 }
 
 const BASECHAIN_BLOCK_LIMITS: BlockLimits = BlockLimits {
@@ -92,6 +94,12 @@ struct BlockLimits {
     bytes_hard_limit: usize,
     gas_hard_limit: u64,
     lt_delta_hard_limit: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CrossShardDelay {
+    pub prefix_bits: u8,
+    pub delay_blocks: u32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -171,6 +179,30 @@ fn transaction_fee_breakdown(tx: &Transaction, tx_info: Option<&TxInfo>) -> (u12
         0
     };
     (storage, total.saturating_sub(storage))
+}
+
+fn same_shard(a: &Addr, b: &Addr, prefix_bits: u8) -> bool {
+    if a.workchain != b.workchain {
+        return false;
+    }
+    // The masterchain is never split, so all of its accounts share one shard.
+    if a.workchain == -1 {
+        return true;
+    }
+
+    let bits = usize::from(prefix_bits);
+    let whole_bytes = bits / 8;
+    if a.addr[..whole_bytes] != b.addr[..whole_bytes] {
+        return false;
+    }
+
+    let leftover_bits = bits % 8;
+    if leftover_bits == 0 {
+        return true;
+    }
+
+    let mask = 0xffu8 << (8 - leftover_bits);
+    a.addr[whole_bytes] & mask == b.addr[whole_bytes] & mask
 }
 
 pub const GIVER_ADDR: Addr = Addr {
@@ -360,6 +392,8 @@ impl Node {
             latest_masterchain_state: None,
             latest_shard_state: None,
             pending_freeze_current: VecDeque::new(),
+            cross_shard_delay: None,
+            delayed_cross_shard: VecDeque::new(),
         };
         node.rebuild_global_libraries_from_accounts()?;
         if node.persistence.is_some() {
@@ -593,7 +627,14 @@ impl Node {
         let previous_config_hash = self.globals.config_boc_hash;
         let previous_config_cell = std::mem::replace(&mut self.config_cell, config_cell);
         self.globals.config_boc_hash = config_hash;
-        match self.commit_transaction_block(seqno, prev_lt, gen_utime, Vec::new(), Vec::new()) {
+        match self.commit_transaction_block(
+            seqno,
+            prev_lt,
+            gen_utime,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ) {
             Ok(block) => Ok((config_hash, block)),
             Err(error) => {
                 self.globals.config_boc_hash = previous_config_hash;
@@ -607,12 +648,14 @@ impl Node {
         let seqno = self.globals.head_seqno + 1;
         let prev_lt = self.globals.global_lt;
         let gen_utime = self.next_block_gen_utime()?;
+        self.release_matured_cross_shard_messages(seqno);
         let initial_pending = self.pool.external.len() + self.pool.internal.len();
 
         let mut tx_commits = Vec::new();
         let mut block_usage = BlockResourceUsage::default();
         let mut new_msgs = VecDeque::new();
         let mut deferred_msg_hashes = Vec::new();
+        let mut delayed_cross_shard = Vec::new();
 
         for _ in 0..initial_pending {
             if block_usage.hard_limit_reached(block_limits) {
@@ -627,7 +670,12 @@ impl Node {
             };
             match self.execute_message_in_block(msg_hash, seqno, gen_utime) {
                 Ok(commit) => {
-                    self.collect_local_internal_messages(&commit.out_msg_hashes, &mut new_msgs);
+                    self.collect_local_internal_messages(
+                        &commit.out_msg_hashes,
+                        &mut new_msgs,
+                        &mut delayed_cross_shard,
+                        seqno,
+                    );
                     block_usage.add_transaction(commit.resource_usage);
                     tx_commits.push(commit);
                 }
@@ -664,7 +712,12 @@ impl Node {
 
             match self.execute_message_in_block(msg_hash, seqno, gen_utime) {
                 Ok(commit) => {
-                    self.collect_local_internal_messages(&commit.out_msg_hashes, &mut new_msgs);
+                    self.collect_local_internal_messages(
+                        &commit.out_msg_hashes,
+                        &mut new_msgs,
+                        &mut delayed_cross_shard,
+                        seqno,
+                    );
                     block_usage.add_transaction(commit.resource_usage);
                     tx_commits.push(commit);
                 }
@@ -702,7 +755,14 @@ impl Node {
             }
         }
 
-        self.commit_transaction_block(seqno, prev_lt, gen_utime, tx_commits, deferred_msg_hashes)
+        self.commit_transaction_block(
+            seqno,
+            prev_lt,
+            gen_utime,
+            tx_commits,
+            deferred_msg_hashes,
+            delayed_cross_shard,
+        )
     }
 
     fn commit_transaction_block(
@@ -712,6 +772,7 @@ impl Node {
         gen_utime: u32,
         tx_commits: Vec<TransactionCommit>,
         deferred_msg_hashes: Vec<Hash256>,
+        delayed_cross_shard: Vec<(Seqno, Hash256)>,
     ) -> anyhow::Result<BlockMeta> {
         let tx_hashes = tx_commits
             .iter()
@@ -844,6 +905,7 @@ impl Node {
                 .flat_map(|commit| commit.msg_to_tx.iter().copied())
                 .collect(),
             deferred_msg_hashes,
+            delayed_cross_shard,
         };
 
         self.apply_commit(pending)?;
@@ -886,7 +948,7 @@ impl Node {
             last_mc_blocks_100.push(origin_block);
         }
 
-        PrevBlocksInfo::new(last_mc_blocks, prev_key_block, last_mc_blocks_100)
+        PrevBlocksInfo::new(last_mc_blocks, prev_key_block, Some(last_mc_blocks_100))
     }
 
     #[must_use]
@@ -1112,17 +1174,46 @@ impl Node {
         &self,
         out_msg_hashes: &[Hash256],
         new_msgs: &mut VecDeque<Hash256>,
+        delayed_cross_shard: &mut Vec<(Seqno, Hash256)>,
+        seqno: Seqno,
     ) {
+        let delay = self.cross_shard_delay;
+
         for hash in out_msg_hashes {
-            if self
+            let Some((src, dst)) = self
                 .history
                 .msg_by_hash
                 .get(hash)
-                .is_some_and(|meta| meta.dst.is_some())
-            {
-                new_msgs.push_back(*hash);
+                .map(|meta| (meta.src, meta.dst))
+            else {
+                continue;
+            };
+            let Some(dst) = dst else { continue };
+
+            let release_seqno = delay.and_then(|delay| {
+                let src = src?;
+                (!same_shard(&src, &dst, delay.prefix_bits))
+                    .then(|| seqno.saturating_add(delay.delay_blocks))
+            });
+            match release_seqno {
+                Some(release_seqno) => delayed_cross_shard.push((release_seqno, *hash)),
+                None => new_msgs.push_back(*hash),
             }
         }
+    }
+
+    /// Scans the whole queue instead of stopping at the first pending message: entries
+    /// restored from a snapshot may have been scheduled with a different delay, so release
+    /// blocks are not necessarily ordered.
+    fn release_matured_cross_shard_messages(&mut self, seqno: Seqno) {
+        let pool = &mut self.pool;
+        self.delayed_cross_shard.retain(|&(release_seqno, hash)| {
+            let matured = release_seqno <= seqno;
+            if matured {
+                pool.push_internal(hash);
+            }
+            !matured
+        });
     }
 
     pub fn iter_jetton_masters(&self) -> impl Iterator<Item = &JettonMasterMeta> {
@@ -1629,6 +1720,7 @@ impl Node {
         for h in pending.deferred_msg_hashes {
             self.pool.push_internal(h);
         }
+        self.delayed_cross_shard.extend(pending.delayed_cross_shard);
 
         let remaining = self.pool.external.len() + self.pool.internal.len();
         if remaining > 0 {
@@ -2088,6 +2180,15 @@ impl Node {
             }
         }
 
+        // Messages that will still be executed by a later block.
+        let queued_messages = self
+            .pool
+            .internal
+            .iter()
+            .copied()
+            .chain(self.delayed_cross_shard.iter().map(|(_, hash)| *hash))
+            .collect::<HashSet<_>>();
+
         // 2. Build trace tree starting from root_hash (traverse DOWN)
         let external_hashes = self.history.tx_by_hash.get(&root_hash).and_then(|tx| {
             tx.in_msg_hash.and_then(|h| {
@@ -2101,7 +2202,12 @@ impl Node {
         let mut visited_down = HashSet::new();
         let mut account_state_cache = HashMap::new();
         let mut trace = self
-            .build_trace_node(&root_hash, &mut visited_down, &mut account_state_cache)
+            .build_trace_node(
+                &root_hash,
+                &queued_messages,
+                &mut visited_down,
+                &mut account_state_cache,
+            )
             .ok_or_else(|| anyhow::anyhow!("Root transaction not found"))?;
         if let Some((external_hash, external_hash_norm)) = external_hashes {
             trace.external_hash = Some(external_hash);
@@ -2141,6 +2247,7 @@ impl Node {
     fn build_trace_node(
         &self,
         tx_hash: &Hash256,
+        queued_messages: &HashSet<Hash256>,
         visited: &mut HashSet<Hash256>,
         account_state_cache: &mut HashMap<Hash256, Option<AccountStateSnapshot>>,
     ) -> Option<TraceNode> {
@@ -2153,16 +2260,28 @@ impl Node {
 
         for out_msg in &tx_info.meta.out_msg_hashes {
             if let Some(child_tx_hash) = self.history.msg_to_tx.get(out_msg)
-                && let Some(child_node) =
-                    self.build_trace_node(child_tx_hash, visited, account_state_cache)
+                && let Some(child_node) = self.build_trace_node(
+                    child_tx_hash,
+                    queued_messages,
+                    visited,
+                    account_state_cache,
+                )
             {
                 children.push(child_node);
             }
         }
 
+        let pending_messages = tx_info
+            .meta
+            .out_msg_hashes
+            .iter()
+            .filter(|hash| queued_messages.contains(hash))
+            .count();
+
         Some(TraceNode {
             transaction: tx_info,
             children,
+            pending_messages,
             external_hash: None,
             external_hash_norm: None,
         })
@@ -2270,7 +2389,14 @@ impl Node {
         let prev_lt = self.globals.global_lt;
         let gen_utime = self.next_block_gen_utime()?;
         let commit = self.build_freeze_account_transaction(addr, seqno, gen_utime)?;
-        self.commit_transaction_block(seqno, prev_lt, gen_utime, vec![commit], Vec::new())?;
+        self.commit_transaction_block(
+            seqno,
+            prev_lt,
+            gen_utime,
+            vec![commit],
+            Vec::new(),
+            Vec::new(),
+        )?;
         Ok(())
     }
 
@@ -2321,13 +2447,13 @@ impl Node {
                 .as_ref()
                 .map_or(old_shard_account.last_trans_lt, |tx| tx.1),
             now: gen_utime,
-            out_msg_count: tycho_types::num::Uint15::ZERO,
+            out_msg_count: rston::num::Uint15::ZERO,
             orig_status: old_meta
                 .as_ref()
-                .map_or(tycho_types::models::AccountStatus::NotExists, |meta| {
+                .map_or(rston::models::AccountStatus::NotExists, |meta| {
                     tycho_account_status(meta.status.clone())
                 }),
-            end_status: tycho_types::models::AccountStatus::Frozen,
+            end_status: rston::models::AccountStatus::Frozen,
             in_msg: Some(in_msg_cell),
             out_msgs: Default::default(),
             total_fees: CurrencyCollection::ZERO,
@@ -2447,7 +2573,7 @@ impl Node {
             bounced: false,
             src: zero_addr.into(),
             dst: addr.into(),
-            ihr_fee: Default::default(),
+            extra_flags: Default::default(),
             value: CurrencyCollection::ZERO,
             fwd_fee: Default::default(),
             created_lt,
@@ -2596,6 +2722,7 @@ impl Node {
                     ),
                 },
                 children: Vec::new(),
+                pending_messages: 0,
                 external_hash: Some(msg_hash),
                 external_hash_norm,
             },
@@ -2878,6 +3005,7 @@ impl Node {
         !self.pool.external.is_empty()
             || !self.pool.internal.is_empty()
             || !self.pending_freeze_current.is_empty()
+            || !self.delayed_cross_shard.is_empty()
     }
 
     pub fn faucet(&mut self, addr: &Addr, amount: u128) -> anyhow::Result<Hash256> {
@@ -2898,7 +3026,7 @@ impl Node {
             bounced: false,
             src: GIVER_ADDR.into(),
             dst: addr.into(),
-            ihr_fee: Default::default(),
+            extra_flags: Default::default(),
             value: CurrencyCollection::new(amount),
             fwd_fee: Default::default(),
             created_at: 0,
@@ -3107,12 +3235,12 @@ fn account_state_snapshot_from_optional_account(
     }
 }
 
-const fn tycho_account_status(status: AccountStatus) -> tycho_types::models::AccountStatus {
+const fn tycho_account_status(status: AccountStatus) -> rston::models::AccountStatus {
     match status {
-        AccountStatus::Active => tycho_types::models::AccountStatus::Active,
-        AccountStatus::Uninit => tycho_types::models::AccountStatus::Uninit,
-        AccountStatus::Frozen => tycho_types::models::AccountStatus::Frozen,
-        AccountStatus::Nonexist => tycho_types::models::AccountStatus::NotExists,
+        AccountStatus::Active => rston::models::AccountStatus::Active,
+        AccountStatus::Uninit => rston::models::AccountStatus::Uninit,
+        AccountStatus::Frozen => rston::models::AccountStatus::Frozen,
+        AccountStatus::Nonexist => rston::models::AccountStatus::NotExists,
     }
 }
 
@@ -3255,23 +3383,23 @@ mod tests {
     use crate::executor::{ExecContext, ExecResult, TvmExecutor};
     use crate::node::StateSource;
     use crate::remote::RemoteProvider;
+    use rston::cell::{Cell, CellBuilder, Lazy, Store};
+    use rston::dict::Dict;
+    use rston::models::block::Block;
+    use rston::models::transaction::{
+        ComputePhase, ComputePhaseSkipReason, HashUpdate, OrdinaryTxInfo, SkippedComputePhase,
+        Transaction, TxInfo,
+    };
+    use rston::models::{
+        Account, BlockchainConfigParams, CurrencyCollection, IntAddr, OptionalAccount, SimpleLib,
+        StateInit, StdAddr, StdAddrFormat,
+    };
     use serde_json::{Value, json};
     use std::sync::{Arc, Mutex};
     use std::time::{SystemTime, UNIX_EPOCH};
     use ton_executor::DEFAULT_CONFIG;
     use ton_indexer_contracts::jettons;
     use ton_networks::Network;
-    use tycho_types::cell::{Cell, CellBuilder, Lazy, Store};
-    use tycho_types::dict::Dict;
-    use tycho_types::models::block::Block;
-    use tycho_types::models::transaction::{
-        ComputePhase, ComputePhaseSkipReason, HashUpdate, OrdinaryTxInfo, SkippedComputePhase,
-        Transaction, TxInfo,
-    };
-    use tycho_types::models::{
-        Account, BlockchainConfigParams, CurrencyCollection, IntAddr, OptionalAccount, SimpleLib,
-        StateInit, StdAddr, StdAddrFormat,
-    };
 
     struct NoopExecutor;
 
@@ -3321,9 +3449,9 @@ mod tests {
                 prev_trans_hash: HashBytes::ZERO,
                 prev_trans_lt: 0,
                 now: ctx.gen_utime,
-                out_msg_count: tycho_types::num::Uint15::ZERO,
-                orig_status: tycho_types::models::AccountStatus::NotExists,
-                end_status: tycho_types::models::AccountStatus::Active,
+                out_msg_count: rston::num::Uint15::ZERO,
+                orig_status: rston::models::AccountStatus::NotExists,
+                end_status: rston::models::AccountStatus::Active,
                 in_msg: Some(in_msg_cell),
                 out_msgs: Dict::new(),
                 total_fees: CurrencyCollection::ZERO,
@@ -3353,6 +3481,63 @@ mod tests {
                 actions: None,
             })
         }
+    }
+
+    struct ForwardingExecutor {
+        to: Addr,
+    }
+
+    impl TvmExecutor for ForwardingExecutor {
+        fn execute(
+            &self,
+            shard_account: &BocBytes,
+            in_msg: &BocBytes,
+            ctx: &ExecContext,
+            config: &BocBytes,
+            libs: Option<&BocBytes>,
+        ) -> anyhow::Result<ExecResult> {
+            let mut result = SingleTxExecutor.execute(shard_account, in_msg, ctx, config, libs)?;
+
+            let account = Addr {
+                workchain: 0,
+                addr: result.tx.account.0,
+            };
+            if account != self.to {
+                let forwarded = internal_message(account, self.to, 1);
+                result.out_msg_cells = vec![Boc::decode(BocRepr::encode(forwarded)?)?];
+            }
+
+            Ok(result)
+        }
+    }
+
+    fn internal_message(src: Addr, dst: Addr, value: u64) -> OwnedMessage {
+        OwnedMessage {
+            info: MsgInfo::Int(IntMsgInfo {
+                ihr_disabled: true,
+                bounce: false,
+                bounced: false,
+                src: src.into(),
+                dst: dst.into(),
+                extra_flags: Default::default(),
+                value: CurrencyCollection::new(value as u128),
+                fwd_fee: Default::default(),
+                created_at: 0,
+                created_lt: value,
+            }),
+            init: None,
+            body: Default::default(),
+            layout: None,
+        }
+    }
+
+    fn queue_internal_message(node: &mut Node, src: Addr, dst: Addr, value: u64) {
+        node.send_internal_boc(
+            BocRepr::encode(internal_message(src, dst, value))
+                .expect("message must serialize")
+                .into(),
+        )
+        .expect("message must be queued");
     }
 
     #[derive(Clone)]
@@ -3813,6 +3998,7 @@ mod tests {
             out_msg_hashes: vec![out_msg_hash],
             msg_to_tx: vec![(in_msg_hash, tx_hash)],
             deferred_msg_hashes: Vec::new(),
+            delayed_cross_shard: Vec::new(),
         })
         .expect("commit must persist");
         node.apply_commit(PendingCommit {
@@ -3838,6 +4024,7 @@ mod tests {
             out_msg_hashes: Vec::new(),
             msg_to_tx: Vec::new(),
             deferred_msg_hashes: Vec::new(),
+            delayed_cross_shard: Vec::new(),
         })
         .expect("account removal must persist");
         drop(node);
@@ -4494,7 +4681,7 @@ mod tests {
                 bounced: false,
                 src: GIVER_ADDR.into(),
                 dst: account.into(),
-                ihr_fee: Default::default(),
+                extra_flags: Default::default(),
                 value: CurrencyCollection::new(1_000),
                 fwd_fee: Default::default(),
                 created_at: 0,
@@ -4571,7 +4758,7 @@ mod tests {
                     bounced: false,
                     src: GIVER_ADDR.into(),
                     dst: account.into(),
-                    ihr_fee: Default::default(),
+                    extra_flags: Default::default(),
                     value: CurrencyCollection::new(value),
                     fwd_fee: Default::default(),
                     created_at: 0,
@@ -4607,6 +4794,237 @@ mod tests {
     }
 
     #[test]
+    fn same_shard_compares_only_the_leading_prefix_bits() {
+        let a = test_addr(0x12);
+        let mut b = a;
+        b.addr[0] = 0x13;
+
+        assert!(same_shard(&a, &b, 4), "top 4 bits still match");
+        assert!(!same_shard(&a, &b, 8), "whole first byte differs");
+
+        assert!(same_shard(&a, &a, 8));
+        assert!(same_shard(&a, &a, u8::MAX));
+
+        let mut other_workchain = a;
+        other_workchain.workchain = -1;
+        assert!(
+            !same_shard(&a, &other_workchain, 4),
+            "masterchain is never the same shard as basechain"
+        );
+    }
+
+    #[test]
+    fn masterchain_accounts_always_share_a_shard() {
+        let mut a = test_addr(0x33);
+        let mut b = test_addr(0x55);
+        assert!(!same_shard(&a, &b, 4));
+
+        a.workchain = -1;
+        b.workchain = -1;
+        assert!(same_shard(&a, &b, 4));
+    }
+
+    fn delayed_test_node(sender: Addr, receiver: Addr, delay_blocks: u32) -> Node {
+        let mut node = make_test_node(Box::new(ForwardingExecutor { to: receiver }));
+        node.cross_shard_delay = Some(CrossShardDelay {
+            prefix_bits: 4,
+            delay_blocks,
+        });
+        queue_internal_message(&mut node, GIVER_ADDR, sender, 1);
+        node
+    }
+
+    #[test]
+    fn restored_message_with_longer_delay_does_not_block_newer_messages() {
+        let sender = test_addr(0x01);
+        let receiver = test_addr(0xf1);
+        let mut source = delayed_test_node(sender, receiver, 100);
+        source.mine_block().expect("block must be mined");
+        let snapshot = source.build_snapshot().expect("snapshot must build");
+
+        let mut node = make_test_node(Box::new(ForwardingExecutor { to: receiver }));
+        node.cross_shard_delay = Some(CrossShardDelay {
+            prefix_bits: 4,
+            delay_blocks: 1,
+        });
+        node.apply_snapshot(snapshot)
+            .expect("snapshot must restore");
+        queue_internal_message(&mut node, GIVER_ADDR, test_addr(0x02), 2);
+        node.mine_block().expect("block must be mined");
+        assert_eq!(node.delayed_cross_shard.len(), 2);
+
+        let block = node.mine_block().expect("block must be mined");
+        assert_eq!(block.tx_hashes.len(), 1);
+        assert_eq!(node.delayed_cross_shard.len(), 1);
+        assert_eq!(node.delayed_cross_shard[0].0, 101);
+    }
+
+    #[test]
+    fn failed_commit_does_not_schedule_cross_shard_messages() {
+        let temp_dir = tempfile::tempdir().expect("temp dir must be created");
+        let db_path = temp_dir.path().join("node.db");
+        let mut node = delayed_test_node(test_addr(0x01), test_addr(0xf1), 2);
+        node.persistence = Some(NodePersistence::open(&db_path).expect("DB must open"));
+        rusqlite::Connection::open(&db_path)
+            .expect("DB must open")
+            .execute("DROP TABLE blocks", [])
+            .expect("table must be dropped");
+
+        node.mine_block().expect_err("commit must fail");
+        assert!(node.delayed_cross_shard.is_empty());
+    }
+
+    #[test]
+    fn snapshot_with_unknown_delayed_message_is_rejected() {
+        let mut node = delayed_test_node(test_addr(0x01), test_addr(0xf1), 2);
+        node.mine_block().expect("block must be mined");
+        let mut snapshot = node.build_snapshot().expect("snapshot must build");
+        snapshot.delayed_cross_shard[0].1 = Hash256([0xee; 32]);
+
+        let error = Node::validate_snapshot(&snapshot).expect_err("snapshot must be rejected");
+        assert!(error.to_string().contains("has no metadata"), "{error:#}");
+    }
+
+    #[test]
+    fn delayed_trace_is_pending_until_delivery() {
+        let mut node = delayed_test_node(test_addr(0x01), test_addr(0xf1), 2);
+        let first = node.mine_block().expect("block must be mined");
+        let root = first.tx_hashes[0];
+
+        let trace = node.get_traces(&root).expect("trace must exist");
+        let mapped = crate::api::toncenter_v3::map_traces(&trace)
+            .traces
+            .remove(0);
+        assert_eq!(mapped.trace_info.pending_messages, 1);
+        assert_eq!(mapped.trace_info.trace_state, "pending");
+        assert_eq!(mapped.mc_seqno_end, "1");
+        // Clients treat this flag as truncation and stop polling.
+        assert!(!mapped.is_incomplete);
+
+        node.mine_block().expect("block must be mined");
+        node.mine_block().expect("block must be mined");
+
+        let trace = node.get_traces(&root).expect("trace must exist");
+        let mapped = crate::api::toncenter_v3::map_traces(&trace)
+            .traces
+            .remove(0);
+        assert_eq!(mapped.trace_info.transactions, 2);
+        assert_eq!(mapped.trace_info.pending_messages, 0);
+        assert_eq!(mapped.trace_info.trace_state, "complete");
+        assert_eq!(mapped.mc_seqno_start, "1");
+        assert_eq!(mapped.mc_seqno_end, "3");
+    }
+
+    #[test]
+    fn cross_shard_cascade_message_waits_configured_number_of_blocks() {
+        let sender = test_addr(0x01);
+        let receiver = test_addr(0xf1);
+        let mut node = make_test_node(Box::new(ForwardingExecutor { to: receiver }));
+        node.cross_shard_delay = Some(CrossShardDelay {
+            prefix_bits: 4,
+            delay_blocks: 2,
+        });
+
+        queue_internal_message(&mut node, GIVER_ADDR, sender, 1);
+
+        let first = node.mine_block().expect("first block must be mined");
+        assert_eq!(
+            first.tx_hashes.len(),
+            1,
+            "only the sender executes; the cross-shard message must not ride along"
+        );
+        assert_eq!(node.delayed_cross_shard.len(), 1);
+
+        let second = node.mine_block().expect("second block must be mined");
+        assert_eq!(
+            second.tx_hashes.len(),
+            0,
+            "message is still in flight one block later"
+        );
+        assert_eq!(node.delayed_cross_shard.len(), 1);
+
+        let third = node.mine_block().expect("third block must be mined");
+        assert_eq!(
+            third.tx_hashes.len(),
+            1,
+            "message matures and is delivered after the configured delay"
+        );
+        assert!(node.delayed_cross_shard.is_empty());
+    }
+
+    #[test]
+    fn in_flight_cross_shard_message_keeps_mining_without_new_messages() {
+        let sender = test_addr(0x01);
+        let receiver = test_addr(0xf1);
+        let mut node = make_test_node(Box::new(ForwardingExecutor { to: receiver }));
+        node.cross_shard_delay = Some(CrossShardDelay {
+            prefix_bits: 4,
+            delay_blocks: 2,
+        });
+
+        queue_internal_message(&mut node, GIVER_ADDR, sender, 1);
+        node.mine_block().expect("first block must be mined");
+
+        assert!(node.pool.external.is_empty());
+        assert!(node.pool.internal.is_empty());
+        assert!(
+            node.has_pending_messages(),
+            "an in-flight message must keep the node busy, or empty-block skipping stalls it forever"
+        );
+
+        assert!(
+            node.mine_block_if_pending()
+                .expect("second block must be mined")
+                .is_some()
+        );
+        assert!(
+            node.mine_block_if_pending()
+                .expect("third block must be mined")
+                .is_some()
+        );
+        assert!(node.delayed_cross_shard.is_empty());
+    }
+
+    #[test]
+    fn disabled_delay_leaves_cross_shard_messages_in_the_senders_block() {
+        let sender = test_addr(0x01);
+        let receiver = test_addr(0xf1);
+        let mut node = make_test_node(Box::new(ForwardingExecutor { to: receiver }));
+        node.cross_shard_delay = None;
+
+        queue_internal_message(&mut node, GIVER_ADDR, sender, 1);
+
+        let first = node.mine_block().expect("first block must be mined");
+        assert_eq!(
+            first.tx_hashes.len(),
+            2,
+            "with no delay configured the cascade must complete in one block"
+        );
+        assert!(node.delayed_cross_shard.is_empty());
+    }
+
+    #[test]
+    fn same_shard_cascade_message_is_not_delayed() {
+        let sender = test_addr(0x01);
+        let receiver = test_addr(0x02);
+        let mut node = make_test_node(Box::new(ForwardingExecutor { to: receiver }));
+        node.cross_shard_delay = Some(CrossShardDelay {
+            prefix_bits: 4,
+            delay_blocks: 2,
+        });
+
+        queue_internal_message(&mut node, GIVER_ADDR, sender, 1);
+
+        let first = node.mine_block().expect("first block must be mined");
+        assert_eq!(
+            first.tx_hashes.len(),
+            2,
+            "same-shard cascade still completes inside one block"
+        );
+        assert!(node.delayed_cross_shard.is_empty());
+    }
+
+    #[test]
     fn prev_blocks_info_before_block_uses_existing_blocks_and_zero_anchor() {
         let mut node = make_test_node(Box::new(NoopExecutor));
         node.history.blocks.push(block_meta(1));
@@ -4620,6 +5038,8 @@ mod tests {
             .collect::<Vec<_>>();
         let sparse_seqnos = info
             .last_mc_blocks_100
+            .as_ref()
+            .expect("localnet includes TVM 9 history")
             .iter()
             .map(|block| block.seqno)
             .collect::<Vec<_>>();
@@ -4761,6 +5181,7 @@ mod tests {
                 (internal_msg_hash, child_tx_hash),
             ],
             deferred_msg_hashes: Vec::new(),
+            delayed_cross_shard: Vec::new(),
         })
         .expect("commit must index trace");
 
@@ -5667,7 +6088,7 @@ mod tests {
             bounced: false,
             src: GIVER_ADDR.into(),
             dst: destination.into(),
-            ihr_fee: Default::default(),
+            extra_flags: Default::default(),
             value: CurrencyCollection::new(1),
             fwd_fee: Default::default(),
             created_at: 0,

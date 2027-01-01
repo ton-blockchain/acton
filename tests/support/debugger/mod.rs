@@ -16,6 +16,10 @@ use dap::responses::ContinueResponse;
 use dap::types::StackFrame;
 use dap_client::DapClient;
 use owo_colors::OwoColorize;
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, CellFamily};
+use rston::models::vm::Tuple;
+use rston::models::{StateInit, StdAddr};
 use rustc_hash::FxHashMap;
 use std::collections::{BTreeMap, HashMap};
 use std::net::TcpListener;
@@ -25,18 +29,11 @@ use std::thread;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use tolk_compiler::abi::ContractABI;
 use tolk_compiler::{CompilerResult, SourceMap};
-use ton::block_tlb::StateInit;
-use ton::ton_core::cell::TonCell;
-use ton::ton_core::traits::tlb::TLB;
-use ton::ton_core::types::TonAddress;
 use ton_emulator::emulator::Emulator;
 use ton_emulator::world_state::{AccountsState, LocalAccountsState, WorldState};
 use ton_executor::get::step::StepGetExecutor;
 use ton_executor::get::{GetMethodResult, RunGetMethodArgs};
 use ton_executor::{DEFAULT_CONFIG, ExecutorVerbosity};
-use tvm_ffi::serde::serialize_tuple;
-use tvm_ffi::stack::Tuple;
-use tycho_types::boc::Boc;
 
 const CRC16: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
 
@@ -44,7 +41,7 @@ const CRC16: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
 // so serialize setup while keeping the debug session itself parallel.
 static DEBUG_COMPILER_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 pub(crate) const DEBUG_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-const DEBUG_EVENT_TIMEOUT: Duration = Duration::from_secs(15);
+const DEBUG_EVENT_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
 pub(crate) struct DebugMethod {
@@ -136,22 +133,27 @@ impl DebuggerClient {
     }
 
     pub(crate) fn step_in(&mut self, thread_id: i64) -> anyhow::Result<()> {
-        self.client.step_in(thread_id)
+        self.client.step_in(thread_id)?;
+        wait_for_stopped(&self.client)
     }
 
     pub(crate) fn continue_execution(
         &mut self,
         thread_id: i64,
     ) -> anyhow::Result<ContinueResponse> {
-        self.client.continue_execution(thread_id)
+        let response = self.client.continue_execution(thread_id)?;
+        wait_for_stopped(&self.client)?;
+        Ok(response)
     }
 
     pub(crate) fn step_over(&mut self, thread_id: i64) -> anyhow::Result<()> {
-        self.client.step_over(thread_id)
+        self.client.step_over(thread_id)?;
+        wait_for_stopped(&self.client)
     }
 
     pub(crate) fn step_out(&mut self, thread_id: i64) -> anyhow::Result<()> {
-        self.client.step_out(thread_id)
+        self.client.step_out(thread_id)?;
+        wait_for_stopped(&self.client)
     }
 
     pub(crate) fn stack_trace(&mut self, thread_id: i64) -> anyhow::Result<Vec<StackFrame>> {
@@ -202,10 +204,14 @@ fn wait_for_stopped(client: &DapClient) -> anyhow::Result<()> {
         if Instant::now() >= deadline {
             anyhow::bail!("Timed out waiting for DAP stopped event after {DEBUG_EVENT_TIMEOUT:?}");
         }
-        if let Ok(Some(event)) = client.try_receive_event(Duration::from_millis(100))
-            && matches!(event, Event::Stopped(_))
-        {
-            return Ok(());
+        match client.try_receive_event(Duration::from_millis(100))? {
+            Some(Event::Stopped(_)) => return Ok(()),
+            Some(Event::Terminated(_)) => {
+                anyhow::bail!(
+                    "The debugger terminated, probably because you stepped too many times, check stacktrace"
+                );
+            }
+            _ => {}
         }
     }
 }
@@ -228,7 +234,7 @@ pub(crate) fn run_script_file(
 
         let config = load_project_config(project_root);
 
-        let mut compiler = tolk_compiler::Compiler::new(2).with_allow_no_entrypoint(true);
+        let mut compiler = tolk_compiler::Compiler::new().with_allow_no_entrypoint(true);
         if let Ok(config) = &config {
             let mappings = config.mappings();
             compiler = compiler.with_mappings(&mappings);
@@ -236,7 +242,7 @@ pub(crate) fn run_script_file(
 
         match compiler.compile(script_path, true) {
             CompilerResult::Success(result) => {
-                let code_cell = TonCell::from_boc_base64(&result.code_boc64)?;
+                let code_cell = Boc::decode_base64(&result.code_boc64)?;
                 let source_map = Arc::new(result.source_map.unwrap_or_default());
                 let abi: Option<Arc<ContractABI>> = result.abi.map(Arc::new);
 
@@ -248,7 +254,7 @@ pub(crate) fn run_script_file(
         }
     };
 
-    let data_cell = TonCell::empty().clone();
+    let data_cell = Cell::empty_cell();
     let execution = execute_script(
         &code_cell,
         &data_cell,
@@ -272,8 +278,8 @@ pub(crate) fn run_script_file(
 
 #[allow(clippy::too_many_arguments)]
 fn execute_script(
-    code_cell: &TonCell,
-    data_cell: &TonCell,
+    code_cell: &Cell,
+    data_cell: &Cell,
     abi: Option<Arc<ContractABI>>,
     source_map: Arc<SourceMap>,
     debug_port: u16,
@@ -292,11 +298,11 @@ fn execute_script(
     let duration_since_epoch = now.duration_since(UNIX_EPOCH).expect("Time went backwards");
 
     let params = RunGetMethodArgs {
-        code: code_cell.to_boc_base64()?,
-        data: data_cell.to_boc_base64()?,
+        code: Boc::encode_base64(code_cell),
+        data: Boc::encode_base64(data_cell),
         verbosity,
         libs: String::new(),
-        address: dest_address.to_string(),
+        address: dest_address.display_base64_url(true).to_string(),
         unixtime: duration_since_epoch.as_secs().try_into()?,
         balance: "10".to_string(),
         rand_seed: "0000000000000000000000000000000000000000000000000000000000000000".to_string(),
@@ -324,10 +330,6 @@ fn execute_script(
     let mut assert_failure = None;
     let mut expected_exit_code = None;
 
-    // `code_cell` is a `TonCell` (from `ton::ton_core::cell`) but `Env.test_code` expects a
-    // `tycho_types::cell::Cell`. The two cell libraries don't interop directly, so we round-trip
-    let test_code_cell = Boc::decode_base64(code_cell.to_boc_base64()?)?;
-
     let mut ctx = Context {
         env: Env {
             config: &config,
@@ -344,7 +346,7 @@ fn execute_script(
             fork_net: None,
             running_id: method_name.clone().into(),
             execution_mode,
-            test_code: Some(test_code_cell),
+            test_code: Some(code_cell.clone()),
         },
         io: IoContext {
             stdout_buffer: String::new(),
@@ -376,7 +378,7 @@ fn execute_script(
         execution_started_at: params.unixtime,
     };
 
-    let stack = Boc::encode_base64(serialize_tuple(&stack)?);
+    let stack = Boc::encode_base64(CellBuilder::build_from(&stack)?);
 
     let mut executor = StepGetExecutor::new(&stack, &params, Some(DEFAULT_CONFIG))?;
     ffi::register(&mut executor, &mut ctx);
@@ -441,8 +443,12 @@ fn get_script_result(result: GetMethodResult) -> anyhow::Result<String> {
     }
 }
 
-fn contract_address(code: &TonCell) -> anyhow::Result<TonAddress> {
-    StateInit::new(code.clone(), TonCell::empty().clone())
-        .derive_address(0)
-        .map_err(Into::into)
+fn contract_address(code: &Cell) -> anyhow::Result<StdAddr> {
+    let state_init = StateInit {
+        code: Some(code.clone()),
+        data: Some(Cell::empty_cell()),
+        ..Default::default()
+    };
+    let state_init_cell = CellBuilder::build_from(state_init)?;
+    Ok(StdAddr::new(0, *state_init_cell.repr_hash()))
 }

@@ -35,12 +35,16 @@ use acton_debug::replayer::TolkReplayer;
 use acton_debug::{
     DapTransport, ReplayerDebugSession, reserve_dap_listener, start_dap_server_with_listener,
 };
-use anyhow::anyhow;
+use anyhow::{Context as _, anyhow};
 use dunce;
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use log::{debug, error, warn};
 use path_absolutize::Absolutize;
 use regex::Regex;
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, HashBytes};
+use rston::models::vm::Tuple;
+use rston::models::{ShardAccount, StdAddr};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -62,11 +66,6 @@ use ton_emulator::world_state::{
 use ton_executor::get::step::StepGetExecutor;
 use ton_executor::get::{GetExecutor, GetMethodResult, GetMethodResultSuccess, RunGetMethodArgs};
 use ton_executor::{DEFAULT_CONFIG, ExecutorVerbosity};
-use tvm_ffi::serde::serialize_tuple;
-use tvm_ffi::stack::Tuple;
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, HashBytes};
-use tycho_types::models::{ShardAccount, StdAddr};
 use walkdir::WalkDir;
 
 mod annotations;
@@ -188,8 +187,7 @@ impl<'a> TestRunner<'a> {
                     continue;
                 };
 
-                let Some(cached) = cache.get(&contract_info.src, config.debug, false, 2, "1.4")
-                else {
+                let Some(cached) = cache.get(&contract_info.src, config.debug, false, false) else {
                     warn!("No build cache for contract {}", contract_info.src);
                     continue;
                 };
@@ -411,7 +409,7 @@ impl<'a> TestRunner<'a> {
             execution_started_at: params.unixtime,
         };
 
-        let stack = Boc::encode_base64(serialize_tuple(stack)?);
+        let stack = Boc::encode_base64(CellBuilder::build_from(stack)?);
 
         let (result, captured_stdout, captured_stderr, assert_failure, expected_exit_code) =
             if self.config.debug {
@@ -591,6 +589,8 @@ pub fn test_cmd(paths: Vec<String>, config: &TestConfig) -> anyhow::Result<()> {
     let acton_config = ActonConfig::load()?;
     let studio_reporter =
         StudioReporter::prepare(project_root, &acton_config.package.name, &mut config);
+    let studio_artifact_dir = studio_reporter.as_ref().map(StudioReporter::artifact_dir);
+    let collect_viewer_reports = config.ui || studio_artifact_dir.is_some();
 
     // First we need to build all contracts and generate all dependency files with code.
     // Internal mutation child runs may skip this via environment variable.
@@ -746,7 +746,7 @@ pub fn test_cmd(paths: Vec<String>, config: &TestConfig) -> anyhow::Result<()> {
             config.coverage_include_tests,
         );
         print_coverage_summary(&coverage);
-        if config.ui {
+        if collect_viewer_reports {
             coverage_lcov = Some(generate_lcov_report(&coverage));
         }
 
@@ -806,7 +806,7 @@ pub fn test_cmd(paths: Vec<String>, config: &TestConfig) -> anyhow::Result<()> {
                     true,
                 )?;
             }
-            gas_profile_report = profiling::collect_profile(&runner)?;
+            gas_profile_report = profiling::collect_profile(&runner, collect_viewer_reports)?;
         } else {
             let skipped_outputs = if config.gas_profile.is_some() {
                 "Gas profiling outputs were skipped because tests failed."
@@ -814,6 +814,29 @@ pub fn test_cmd(paths: Vec<String>, config: &TestConfig) -> anyhow::Result<()> {
                 "Gas profiling snapshot and comparison tables were skipped because tests failed."
             };
             println!("\n{} {skipped_outputs}", "Note:".yellow(),);
+        }
+    }
+
+    // Publish artifacts before the finished event so Studio can open them immediately.
+    if let Some(directory) = studio_artifact_dir
+        && (coverage_lcov.is_some() || gas_profile_report.is_some())
+    {
+        fs::create_dir_all(&directory).with_context(|| {
+            format!(
+                "Failed to create Studio artifact directory '{}'",
+                directory.display()
+            )
+        })?;
+        if let Some(lcov) = &coverage_lcov {
+            let path = directory.join("coverage.lcov");
+            fs::write(&path, lcov)
+                .with_context(|| format!("Failed to save Studio coverage '{}'", path.display()))?;
+        }
+        if let Some(profile) = &gas_profile_report {
+            let path = directory.join("gas-profile.json");
+            fs::write(&path, serde_json::to_vec(profile)?).with_context(|| {
+                format!("Failed to save Studio gas profile '{}'", path.display())
+            })?;
         }
     }
 
@@ -1126,7 +1149,7 @@ fn compile_test_file(
     need_debug_info: bool,
     acton_config: &ActonConfig,
 ) -> anyhow::Result<tolk_compiler::CompilerResult> {
-    let cache_entry = file_cache.get(file, need_debug_info, false, 0, "1.4");
+    let cache_entry = file_cache.get(file, need_debug_info, false, true);
     if let Some(cache_entry) = cache_entry {
         return Ok(tolk_compiler::CompilerResult::Success(
             tolk_compiler::compiler::CompilerResultSuccess {
@@ -1143,13 +1166,14 @@ fn compile_test_file(
     }
 
     let mappings = acton_config.mappings();
-    let compiler = tolk_compiler::Compiler::new(0)
+    let compiler = tolk_compiler::Compiler::new()
         .with_mappings(&mappings)
         .with_allow_no_entrypoint(true);
+
     let compilation_result = compiler.compile(Path::new(file), need_debug_info);
     match &compilation_result {
         tolk_compiler::CompilerResult::Success(result) => {
-            let cache_result = file_cache.put(file, result, need_debug_info, false, 0, "1.4");
+            let cache_result = file_cache.put(file, result, need_debug_info, false, true);
             match cache_result {
                 Ok(()) => {}
                 Err(err) => {
@@ -1387,8 +1411,7 @@ fn run_file_tests(
             .acton_config
             .wallets
             .as_ref()
-            .map(|wallets| wallets.wallets.keys().cloned().collect::<Vec<_>>())
-            .unwrap_or_default();
+            .map_or_default(|wallets| wallets.wallets.keys().cloned().collect::<Vec<_>>());
         let failure_execution = if test_passed {
             None
         } else {
@@ -1413,7 +1436,7 @@ fn run_file_tests(
             vm_log,
             assert_failure: assert_failure.clone(),
             expected_exit_code,
-            fuzz: fuzz.clone(),
+            fuzz,
             failure: failure_execution,
         });
 
@@ -1431,7 +1454,7 @@ fn run_file_tests(
                 known_code_cells: Cow::Borrowed(&runner.known_code_cells),
                 show_bodies: runner.config.show_bodies,
                 has_wallets_config,
-                available_wallets: available_wallets.clone(),
+                available_wallets,
                 backtrace: runner.config.backtrace,
                 fork_net: runner.config.fork_net.clone(),
                 network: runner.config.fork_net.clone(),

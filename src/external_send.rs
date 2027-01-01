@@ -45,17 +45,15 @@ fn wallet_airdrop_command(wallet_name: &str, network_name: &str) -> Option<Strin
 }
 
 fn wallet_airdrop_fix_hint(wallet_name: &str, network_name: &str) -> String {
-    wallet_airdrop_command(wallet_name, network_name)
-        .map(|airdrop_command| {
-            format!(
-                r"
+    wallet_airdrop_command(wallet_name, network_name).map_or_default(|airdrop_command| {
+        format!(
+            r"
 
 Possible fix:
 - request funds to the wallet with {}",
-                airdrop_command.yellow()
-            )
-        })
-        .unwrap_or_default()
+            airdrop_command.yellow()
+        )
+    })
 }
 
 fn transport_failure_fix_hint(network_name: &str) -> String {
@@ -69,7 +67,7 @@ fn transport_failure_fix_hint(network_name: &str) -> String {
 Possible fix:
 - start localnet with {}
 - if localnet uses a custom port, check {localnet_port} and {localnet_api_v2} in Acton.toml",
-                "acton simulated-localnet start".yellow()
+                "acton simulator start".yellow()
             )
         }
         "testnet" | "mainnet" => {
@@ -287,7 +285,7 @@ Possible fix:
 - a firewall, proxy, or temporary service outage blocked the request
 
 Possible fix:
-- start localnet with acton simulated-localnet start
+- start localnet with acton simulator start
 - if localnet uses a custom port, check [localnet].port and [networks.localnet].api.v2 in Acton.toml
 
 Details:

@@ -25,7 +25,8 @@ pub struct LocalnetArgs {
 /// stopping a network always preserves its blockchain and snapshot volumes.
 #[derive(Subcommand)]
 pub enum LocalnetCommand {
-    #[command(about = "Run the localnet HTTP service in the foreground")]
+    // Process launchers use this entry point; users manage the network through start/stop.
+    #[command(hide = true, about = "Run the localnet HTTP service in the foreground")]
     Serve {
         network: Option<String>,
 
@@ -113,11 +114,15 @@ pub enum LocalnetCommand {
 /// genesis options is rejected so `start` cannot silently ignore user settings.
 #[derive(Args)]
 pub struct CreateOptions {
+    /// Genesis parameters from a TOML file, used only when creating a network.
+    /// Explicit timing flags override the corresponding file values.
+    #[arg(long, value_name = "GENESIS_TOML", env = "ACTON_LOCALNET_GENESIS")]
+    pub genesis: Option<PathBuf>,
     pub name: Option<String>,
 
     #[arg(
         long,
-        help = "First of five consecutive host ports for Config, Admin, V2, V3, and observability"
+        help = "First of six consecutive host ports for Config, Admin, V2, V3, observability, and LiteServer"
     )]
     pub port_base: Option<u16>,
 
@@ -132,6 +137,14 @@ pub struct CreateOptions {
         help = "JSON file containing an array of hexadecimal ShardAccount BoCs"
     )]
     pub accounts_file: Option<PathBuf>,
+
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = "Project wallets to initialize and fund with 100 GRAM (default: [localnet].accounts)",
+        value_name = "NAME[,NAME...]"
+    )]
+    pub accounts: Option<Vec<String>>,
 }
 
 /// Topology mutations follow the network's normal TON election lifecycle.
@@ -142,6 +155,10 @@ pub enum NodeCommand {
 
         #[arg(long)]
         validator: bool,
+
+        /// Copy genesis blockchain data before joining, temporarily stopping the network.
+        #[arg(long)]
+        copy_state: bool,
     },
     Remove {
         id: String,

@@ -1,7 +1,10 @@
 use super::SearchParamIndex;
+use crate::commands::build::{
+    contract_dependency_order, generate_dependency_files, resolve_build_output_dir,
+};
 use crate::commands::common::error_fmt;
 use crate::context::{
-    AssertFailure, CompilationResult, Context, DebugStopRequested, FailedSendMessageResult,
+    CompilationResult, Context, DebugStopRequested, FailedSendMessageResult,
     GetMethodAssertFailure, KnownAddress, MessageIterState, ParsedSearchParams, PendingMessageStep,
     SearchField, Wallet, code_lookup_hash, compile_project_contract_with_cache,
     is_treasury_code_hash, to_cell,
@@ -25,10 +28,24 @@ use base64::Engine;
 use crc::{CRC_16_XMODEM, Crc};
 use log::{debug, info, warn};
 use num_bigint::{BigInt, Sign};
-use num_traits::ToPrimitive;
+use num_traits::{Num, ToPrimitive};
 use path_absolutize::Absolutize;
 use rand::RngCore;
-use std::collections::{HashMap, HashSet};
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, CellFamily, HashBytes, Lazy, Load, Store};
+use rston::dict::Dict;
+use rston::models::vm::{ContData, Tuple, TupleItem};
+use rston::models::{
+    AccountState, AccountStatus, AccountStatusChange, ActionPhase, ComputePhase,
+    ComputePhaseSkipReason, CurrencyCollection, ExtInMsgInfo, ExtOutMsgInfo,
+    ExtraCurrencyCollection, HashUpdate, IntAddr, IntMsgInfo, LibDescr, Message, MessageExtraFlags,
+    MsgInfo, OptionalAccount, OrdinaryTxInfo, OutAction, OutActionsRevIter, RelaxedMessage,
+    RelaxedMsgInfo, ShardAccount, SkippedComputePhase, StateInit, StdAddr, StdAddrFormat,
+    StoragePhase, StorageUsedShort, Transaction, TxInfo,
+};
+use rston::num::{Tokens, Uint15, VarUint24, VarUint56};
+use rston::wallet::{SendMsgFlags, WalletMessage};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -36,9 +53,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use tolk_compiler::SourceMap;
 use tolk_compiler::abi::ContractABI;
-use ton::ton_core::cell::TonCell;
-use ton::ton_core::traits::tlb::TLB;
-use ton_api::{Network, TonApiClient, toncenter::v3};
+use tolk_syntax::ast::expressions::parse_tolk_int_literal;
+use ton_api::{Network, TonApiClient};
 use ton_emulator::emulator::{Emulator, SendMessageResult, SendMessageResultSuccess};
 use ton_emulator::world_state::{AccountsState, WorldState};
 use ton_emulator::{extension, register_ext_methods};
@@ -47,20 +63,7 @@ use ton_executor::get::{GetExecutor, GetMethodResult, GetMethodResultSuccess, Ru
 use ton_executor::message::step::StepExecutor;
 use ton_executor::{BaseExecutor, ExecutorVerbosity};
 use ton_executor::{MissingLibrariesContext, missing_library_callback};
-use tvm_ffi::serde::serialize_tuple;
-use tvm_ffi::stack::{ContData, Tuple, TupleItem};
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, CellFamily, HashBytes, Lazy, Load, Store};
-use tycho_types::dict::Dict;
-use tycho_types::models::{
-    AccountState, AccountStatus, AccountStatusChange, ActionPhase, ComputePhase,
-    ComputePhaseSkipReason, CurrencyCollection, ExtInMsgInfo, ExtOutMsgInfo,
-    ExtraCurrencyCollection, HashUpdate, IntAddr, IntMsgInfo, LibDescr, Message, MsgInfo,
-    OptionalAccount, OrdinaryTxInfo, OutAction, OutActionsRevIter, RelaxedMessage, RelaxedMsgInfo,
-    ShardAccount, SkippedComputePhase, StateInit, StdAddr, StdAddrFormat, StoragePhase,
-    StorageUsedShort, Transaction, TxInfo,
-};
-use tycho_types::num::{Tokens, Uint15, VarUint24, VarUint56};
+use toncenter::v3;
 
 const ZERO_RANDOM_SEED_HEX: &str =
     "0000000000000000000000000000000000000000000000000000000000000000";
@@ -183,26 +186,104 @@ fn missing_generated_dependency_message(error_message: &str, contract_id: &str) 
 
 extension!(build in (Context) with (path: String, id: String) using build_impl);
 fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> anyhow::Result<()> {
+    let code = if path.is_empty() {
+        let code = build_with_dependencies(ctx, &id)?;
+        ctx.build.build_cache.prepared_contracts.insert(id);
+        code
+    } else {
+        build_contract(ctx, &path, &id)?
+    };
+    stk.push(TupleItem::Cell(code));
+    Ok(())
+}
+
+/// Refresh generated code before consulting the parent's compilation cache.
+/// Successful preparations are shared within the run, including diamond dependencies.
+fn build_with_dependencies(ctx: &mut Context, id: &str) -> anyhow::Result<Cell> {
+    if ctx.build.build_cache.prepared_contracts.contains(id)
+        || ctx.env.build_override.contains_key(id)
+        || ctx
+            .env
+            .find_contract(id)
+            .is_none_or(|contract| contract.depends.as_ref().is_none_or(Vec::is_empty))
+    {
+        return build_contract(ctx, "", id);
+    }
+
+    let config = ctx.env.config;
+    let contracts = config.contracts().expect("named contract exists");
+    let order = contract_dependency_order(id, contracts)?;
+    let project_root = ctx.env.project_root.clone();
+    let gen_dir = resolve_build_output_dir(
+        None,
+        config
+            .build
+            .as_ref()
+            .and_then(|build| build.gen_dir.clone()),
+        "gen",
+        &project_root,
+    );
+    let mut compiled_contracts = HashMap::new();
+
+    for name in order {
+        let contract = &contracts[&name];
+        if !ctx.build.build_cache.prepared_contracts.contains(&name) {
+            generate_dependency_files(
+                &name,
+                contract,
+                &compiled_contracts,
+                &BTreeMap::new(),
+                config,
+                &gen_dir,
+                &project_root,
+            )?;
+            // Explicit-path builds may have cached code before shared dependencies
+            // were refreshed by another branch of this dependency tree.
+            ctx.build
+                .build_cache
+                .built
+                .remove(&contract.absolute_source_path(&project_root));
+        }
+
+        let code = build_contract(ctx, "", &name)
+            .with_context(|| format!("Failed to build '{name}' required by '{id}'"))?;
+
+        ctx.build
+            .build_cache
+            .prepared_contracts
+            .insert(name.clone());
+
+        if name == id {
+            return Ok(code);
+        }
+        compiled_contracts.insert(name, Boc::encode_base64(&code));
+    }
+
+    anyhow::bail!("Dependency order does not include requested contract '{id}'")
+}
+
+/// Load or compile one code cell after the caller has prepared its dependencies.
+fn build_contract(ctx: &mut Context, path: &str, id: &str) -> anyhow::Result<Cell> {
     debug!("Building {id}");
     let start_time = Instant::now();
 
     let name_only = path.is_empty();
-    let mut path = PathBuf::from(&path);
-    let mut display_name = id.clone(); // by default display name equal to ID
-    let contract_config = ctx.env.find_contract(&id);
+    let mut path = PathBuf::from(path);
+    let mut display_name = id.to_owned(); // by default display name equal to ID
+    let contract_config = ctx.env.find_contract(id);
 
     if name_only {
         // > build("JettonMinter")
         debug!("No path provided, search in contracts");
 
         let Some(found_contract) = &contract_config else {
-            anyhow::bail!(error_fmt::contract_not_found(ctx.env.config, &id));
+            anyhow::bail!(error_fmt::contract_not_found(ctx.env.config, id));
         };
 
         debug!("Found contract with info: {found_contract:?}");
 
         found_contract
-            .display_name(&id)
+            .display_name(id)
             .clone_into(&mut display_name);
         path = found_contract.absolute_source_path(&ctx.env.project_root);
     } else if !path.is_absolute() {
@@ -216,10 +297,9 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
     // Build overrides used for mutation testing to change actual code of contract
     // with "mutated" one. This way we actually don't need to recompile each test
     // thus greatly increase performance of mutation testing
-    if let Some(override_code) = ctx.env.build_override.get(&id) {
+    if let Some(override_code) = ctx.env.build_override.get(id) {
         debug!("Overriding code for {id}");
-        stk.push(TupleItem::Cell(override_code.clone()));
-        return Ok(());
+        return Ok(override_code.clone());
     }
 
     let path_display = path.display().to_string();
@@ -233,8 +313,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
         let code_cell = Boc::decode_base64(&cached.code_boc64).with_context(|| {
             anyhow::anyhow!("Failed to decode cached code BoC for {path_display}")
         })?;
-        stk.push(TupleItem::Cell(code_cell));
-        return Ok(());
+        return Ok(code_cell);
     }
 
     if is_boc_path(&path) {
@@ -245,8 +324,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
 
         if !name_only {
             // Explicit BoC paths are code-only and must stay independent of manifest metadata.
-            stk.push(TupleItem::Cell(cell));
-            return Ok(());
+            return Ok(cell);
         }
 
         let code_boc64 = Boc::encode_base64(&cell);
@@ -256,7 +334,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
             compile_optional_contract_interface(
                 ctx.env.config,
                 &ctx.env.project_root,
-                &id,
+                id,
                 contract_config,
             )?
         } else {
@@ -270,7 +348,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
             None => (Arc::new(SourceMap::without_debug_info()), None),
         };
         ctx.build.build_cache.memoize(
-            &id,
+            id,
             &display_name,
             &path,
             &code_boc64,
@@ -279,16 +357,10 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
             abi,
         );
 
-        stk.push(TupleItem::Cell(cell));
-        return Ok(());
+        return Ok(cell);
     }
 
     let allow_no_entrypoint = is_types_tolk_path(&path);
-    let cache_profile = if allow_no_entrypoint {
-        "1.4+allow-no-entrypoint"
-    } else {
-        "1.4"
-    };
 
     // File build cache is persistent cache that outlives reruns. If this contract was already
     // built we return cached cell for the contract. Since lookup in this cache is quite expensive
@@ -297,8 +369,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
         &path_display,
         ctx.build.need_debug_info,
         false,
-        2,
-        cache_profile,
+        allow_no_entrypoint,
     ) {
         let elapsed = start_time.elapsed();
         info!(
@@ -312,7 +383,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
         let source_map = Arc::new(cached_entry.source_map.clone().unwrap_or_default());
 
         ctx.build.build_cache.memoize(
-            &id,
+            id,
             &display_name,
             &path,
             &cached_entry.code_boc64,
@@ -321,17 +392,18 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
             cached_entry.abi.clone().map(Into::into),
         );
 
-        stk.push(TupleItem::Cell(code_cell));
-        return Ok(());
+        return Ok(code_cell);
     }
 
     // If there is no cache data, rebuild contract from sources.
     let compile_start = Instant::now();
 
     let mappings = ctx.env.config.mappings();
-    let compiler = tolk_compiler::Compiler::new(2)
+    let compiler = tolk_compiler::Compiler::new()
         .with_mappings(&mappings)
-        .with_allow_no_entrypoint(allow_no_entrypoint);
+        .with_allow_no_entrypoint(allow_no_entrypoint)
+        .with_allow_empty_get_fun(allow_no_entrypoint);
+
     let result = compiler.compile(&path, ctx.build.need_debug_info);
 
     let compile_time = compile_start.elapsed();
@@ -345,8 +417,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
                 &success,
                 ctx.build.need_debug_info,
                 false,
-                2,
-                cache_profile,
+                allow_no_entrypoint,
             ) {
                 warn!("Failed to build cached code BoC for {path_display}: {err}");
             }
@@ -357,7 +428,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
             let source_map = Arc::new(success.source_map.unwrap_or_default());
 
             ctx.build.build_cache.memoize(
-                &id,
+                id,
                 &display_name,
                 &path,
                 &success.code_boc64,
@@ -366,7 +437,7 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
                 success.abi.clone().map(Into::into),
             );
 
-            stk.push(TupleItem::Cell(code_cell));
+            Ok(code_cell)
         }
         tolk_compiler::CompilerResult::Error(error) => {
             info!(
@@ -375,12 +446,10 @@ fn build_impl(ctx: &mut Context, stk: &mut Tuple, path: String, id: String) -> a
             );
 
             let message =
-                missing_generated_dependency_message(&error.message, &id).unwrap_or(error.message);
+                missing_generated_dependency_message(&error.message, id).unwrap_or(error.message);
             anyhow::bail!("Compilation failed: {message}");
         }
     }
-
-    Ok(())
 }
 
 fn is_types_tolk_path(path: &Path) -> bool {
@@ -1427,27 +1496,28 @@ pub(crate) fn send_wallet_message(
 
     let (seqno, need_state_init) = wallet.seqno(&client)?;
     let expire_at = wallet_message_expire_at(network)?;
-    let message_ton = TonCell::from_boc(Boc::encode(message))?;
+    let wallet_message = WalletMessage {
+        mode: SendMsgFlags::PAY_FEE_SEPARATELY | SendMsgFlags::IGNORE_ERROR,
+        msg: message.clone(),
+    };
     let external =
         wallet
             .wallet
-            .create_ext_in_msg(vec![message_ton], seqno, expire_at, need_state_init)?;
+            .create_ext_in_msg(vec![wallet_message], seqno, expire_at, need_state_init)?;
 
-    let boc = &external.to_boc_base64()?;
+    let boc = Boc::encode_base64(&external);
     let network_name = network.to_string();
     let context = SendBocContext::wallet(&wallet, &network_name, seqno, need_state_init);
     client
-        .send_boc(boc)
+        .send_boc(&boc)
         .map_err(|error| format_send_boc_error(error, context))?;
 
-    let external_in_cell =
-        Boc::decode_base64(boc).context("Failed to decode wallet external-in BoC")?;
-    let parsed_ext_in = external_in_cell
+    let parsed_ext_in = external
         .parse::<Message<'_>>()
         .context("Failed to parse wallet external-in message")?;
     let norm_hash = compute_normalized_ext_in_hash(&parsed_ext_in)?;
     drop(parsed_ext_in);
-    Ok((external_in_cell, norm_hash))
+    Ok((external, norm_hash))
 }
 
 pub(crate) fn send_tonconnect_message(
@@ -1634,22 +1704,34 @@ fn send_single_message_impl(
     Ok(())
 }
 
-extension!(start_message_iter in (Context) with (src: IntAddr, msg: Cell) using start_message_iter_impl);
+extension!(start_message_iter in (Context) with (src: Option<IntAddr>, msg: Cell) using start_message_iter_impl);
 fn start_message_iter_impl(
     ctx: &mut Context,
     stack: &mut Tuple,
-    src: IntAddr,
+    src: Option<IntAddr>,
     msg: Cell,
 ) -> anyhow::Result<()> {
     if ctx.is_broadcasting {
+        if src.is_none() {
+            anyhow::bail!(
+                "createExternalTraceIterationCursor() is available only in emulation mode"
+            )
+        }
         anyhow::bail!("createTraceIterationCursor() is available only in emulation mode")
     }
 
-    let std_address = src.as_std().context("Var addresses are not supported")?;
-    let libs_owner = std_address.address;
+    // External roots use the same library ownership scope as net.sendExternal.
+    let libs_owner = match &src {
+        Some(src) => {
+            src.as_std()
+                .context("Var addresses are not supported")?
+                .address
+        }
+        None => HashBytes::ZERO,
+    };
     let cursor_id = ctx
         .message_iters
-        .insert_message_cursor(msg, Some(src), libs_owner);
+        .insert_message_cursor(msg, src, libs_owner);
     stack.push(TupleItem::Int(BigInt::from(cursor_id)));
     Ok(())
 }
@@ -1813,13 +1895,11 @@ fn hide_trace_from_ui_impl(
 
 /// Call a TVM predicate continuation with a single argument. Returns the bool result.
 fn call_predicate(executor: &GetExecutor, cont: &ContData, arg: TupleItem) -> anyhow::Result<bool> {
-    let mut cont_builder = CellBuilder::new();
-    tvm_ffi::serde::serialize_vm_cont(&mut cont_builder, cont)?;
-    let cont_cell = cont_builder.build()?;
+    let cont_cell = CellBuilder::build_from(cont)?;
     let cont_boc = Boc::encode_base64(cont_cell);
 
     let args = Tuple(vec![arg]);
-    let stack_boc = serialize_tuple(&args)
+    let stack_boc = CellBuilder::build_from(&args)
         .map(|t| Boc::encode_base64(&t))
         .context("Cannot serialize predicate arg")?;
 
@@ -2090,16 +2170,14 @@ fn transaction_matches_predicates(
         if let MsgInfo::Int(info) = &in_msg.info {
             check!(predicates.bounced, bool_item(info.bounced));
             if let Some(ref field) = predicates.opcode {
-                let mut slice = in_msg.body;
-                let Ok(mut opcode) = slice.load_u32() else {
+                let opcode = tvm_ffi::message::original_message_body(
+                    in_msg.body,
+                    info.bounced && predicates.bounced.is_some(),
+                )
+                .and_then(|mut body| body.load_u32().ok());
+                let Some(opcode) = opcode else {
                     return Ok(false);
                 };
-                if info.bounced && predicates.bounced.is_some() {
-                    let Ok(bounced_opcode) = slice.load_u32() else {
-                        return Ok(false);
-                    };
-                    opcode = bounced_opcode;
-                }
                 if !call_predicate(executor, &field.predicate, int_item(i64::from(opcode)))? {
                     return Ok(false);
                 }
@@ -2206,16 +2284,14 @@ fn transaction_matches_scalar_params(
 
         if let MsgInfo::Int(info) = &in_msg.info {
             if let Some(expected_opcode) = &params.opcode {
-                let mut slice = in_msg.body;
-                let Ok(mut opcode) = slice.load_u32() else {
+                let opcode = tvm_ffi::message::original_message_body(
+                    in_msg.body,
+                    info.bounced && params.bounced == Some(true),
+                )
+                .and_then(|mut body| body.load_u32().ok());
+                let Some(opcode) = opcode else {
                     return false;
                 };
-                if info.bounced && params.bounced == Some(true) {
-                    let Ok(bounced_opcode) = slice.load_u32() else {
-                        return false;
-                    };
-                    opcode = bounced_opcode;
-                }
                 if *expected_opcode != opcode {
                     return false;
                 }
@@ -2537,7 +2613,7 @@ fn run_get_method_impl(
         code: Boc::encode_base64(&code),
         data: Boc::encode_base64(data),
         verbosity: ctx.env.default_log_level,
-        libs: libs_root.map(Boc::encode_base64).unwrap_or_default(),
+        libs: libs_root.map_or_default(Boc::encode_base64),
         address: addr_str,
         unixtime,
         balance,
@@ -2563,7 +2639,7 @@ fn run_get_method_impl(
         .and_then(|result| result.abi.clone());
 
     let config_b64 = ctx.chain.world_state.get_config_b64();
-    let args_b64 = serialize_tuple(&args)
+    let args_b64 = CellBuilder::build_from(&args)
         .map(|t| Boc::encode_base64(&t))
         .context("Cannot serialize tuple")?;
 
@@ -2644,65 +2720,79 @@ fn run_get_method_impl(
 
     match result {
         GetMethodResult::Success(result) => {
-            ctx.chain
-                .emulations
-                .save_get_method(&ctx.env.running_id, result.clone());
-
             let cell =
                 Boc::decode_base64(result.stack.as_ref()).context("Failed to decode stack BoC")?;
             let tuple = Tuple::deserialize(&cell).context("Failed to deserialize tuple")?;
 
-            if result.vm_exit_code != 0 && result.vm_exit_code != 1 {
-                let get_method = abi
-                    .as_deref()
-                    .and_then(|abi| abi.find_get_method_by_id(method_id));
+            let get_method = abi
+                .as_deref()
+                .and_then(|abi| abi.find_get_method_by_id(method_id));
 
-                let id_presentation = format!("({id})");
-                let id_presentation = id_presentation.dimmed();
+            let id_presentation = format!("({id})");
+            let id_presentation = id_presentation.dimmed();
 
-                let get_method_presentation = if let Some(get_method) = get_method {
-                    format!("{} {id_presentation}", get_method.name.yellow())
-                } else if name.is_empty() {
-                    format!("'' {id_presentation}")
-                } else {
-                    format!("{} {id_presentation}", name.yellow())
-                };
+            let get_method_presentation = if let Some(get_method) = get_method {
+                format!("{} {id_presentation}", get_method.name.yellow())
+            } else if name.is_empty() {
+                format!("'' {id_presentation}")
+            } else {
+                format!("{} {id_presentation}", name.yellow())
+            };
 
-                let suggested_name = if result.vm_exit_code == 11 {
-                    // TODO: right now get methods may not include all get methods
-                    let get_methods: Vec<&str> = abi
-                        .as_ref()
-                        .map(|abi| abi.get_methods.iter().map(|m| m.name.as_str()).collect())
-                        .unwrap_or_default();
-                    suggest_name(&name, &get_methods).map(ToOwned::to_owned)
-                } else {
-                    None
-                };
+            let suggested_name = if result.vm_exit_code == 11 {
+                // TODO: right now get methods may not include all get methods
+                let get_methods: Vec<&str> = abi.as_ref().map_or_default(|abi| {
+                    abi.get_methods.iter().map(|m| m.name.as_str()).collect()
+                });
+                suggest_name(&name, &get_methods).map(ToOwned::to_owned)
+            } else {
+                None
+            };
 
-                let location =
-                    retrace::find_exception_info(&result.vm_log, &source_map).map(|info| info.loc);
+            let location = if result.vm_exit_code != 0 && result.vm_exit_code != 1 {
+                retrace::find_exception_info(&result.vm_log, &source_map).map(|info| info.loc)
+            } else {
+                None
+            };
 
-                *ctx.asserts.assert_failure =
-                    Some(AssertFailure::GetMethod(GetMethodAssertFailure {
+            // Keep each invocation's context until a caller unwraps or asserts its result.
+            // Successful executions also need diagnostics when an expected exit code differs.
+            ctx.chain
+                .emulations
+                .save_get_method(&ctx.env.running_id, result.clone());
+            let diagnostic_id =
+                ctx.chain
+                    .emulations
+                    .save_get_method_diagnostic(GetMethodAssertFailure {
+                        message: None,
                         get_method_presentation,
                         vm_exit_code: result.vm_exit_code,
                         suggested_name,
                         vm_log: result.vm_log,
                         missing_libraries,
                         source_map,
-                        abi: abi.clone(),
+                        abi,
                         caller_trace: None,
                         location,
-                    }));
+                    });
 
-                stack.push(TupleItem::Null);
-                return Ok(());
-            }
-
-            stack.push(TupleItem::Tuple(tuple));
+            // Keep the method's stack nested so metadata never participates in Ret decoding.
+            let gas_used = result
+                .gas_used
+                .parse::<u64>()
+                .context("Invalid gas usage returned by get-method executor")?;
+            stack.push(TupleItem::Tuple(Tuple(vec![
+                TupleItem::Tuple(tuple),
+                TupleItem::Int(gas_used.into()),
+                TupleItem::Int(result.vm_exit_code.into()),
+                TupleItem::Int(diagnostic_id.into()),
+            ])));
         }
         GetMethodResult::Error(result) => {
-            println!("Error: {}", result.error);
+            anyhow::bail!(
+                "Cannot execute get method {method_id} at {addr}: {}",
+                result.error
+            );
         }
     }
 
@@ -2894,12 +2984,28 @@ fn parse_cell_from_base64_impl(
 
 extension!(parse_int in (Context) with (x: String) using parse_int_impl);
 fn parse_int_impl(_: &mut Context, stack: &mut Tuple, x: String) -> anyhow::Result<()> {
-    let value = x
-        .trim()
-        .parse::<BigInt>()
-        .with_context(|| format!("Failed to parse integer from '{x}'"))?;
-    stack.push(TupleItem::Int(value));
+    stack.push(TupleItem::Int(parse_integer_input(&x)?));
     Ok(())
+}
+
+/// Keeps runtime integer parsing and prompt validation consistent with Tolk literals.
+/// Trims user input, handles a leading sign, and preserves parser diagnostics on failure.
+pub(super) fn parse_integer_input(input: &str) -> anyhow::Result<BigInt> {
+    let trimmed = input.trim();
+    let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    let value = if let Some(literal) = parse_tolk_int_literal(unsigned) {
+        BigInt::from_str_radix(literal.digits(), literal.radix()).map(|value| {
+            if trimmed.starts_with('-') {
+                -value
+            } else {
+                value
+            }
+        })
+    } else {
+        trimmed.parse::<BigInt>()
+    };
+
+    value.with_context(|| format!("Failed to parse integer from '{input}'"))
 }
 
 extension!(load_library_by_hash in (Context) with (hash: String) using load_library_by_hash_impl);
@@ -3513,14 +3619,12 @@ pub(super) fn run_tolk_continuation(
     };
 
     // Serialize the VmCont (with savelist, captured stack, code)
-    let mut cont_builder = CellBuilder::new();
-    tvm_ffi::serde::serialize_vm_cont(&mut cont_builder, &cont)?;
-    let cont_cell = cont_builder.build()?;
+    let cont_cell = CellBuilder::build_from(&cont)?;
     let cont_boc = Boc::encode_base64(cont_cell);
 
     // Serialize args as VmStack
     let args = args_stack.unwrap_empty().unwrap_tuple();
-    let stack_boc = serialize_tuple(&args)
+    let stack_boc = CellBuilder::build_from(&args)
         .map(|t| Boc::encode_base64(&t))
         .context("Cannot serialize args stack")?;
 
@@ -3563,7 +3667,7 @@ pub(super) fn run_tolk_continuation(
         code,
         data,
         verbosity,
-        libs: libs_root.map(Boc::encode_base64).unwrap_or_default(),
+        libs: libs_root.map_or_default(Boc::encode_base64),
         address: addr_str,
         unixtime,
         balance,
@@ -3720,12 +3824,55 @@ mod tests {
     use super::*;
     use crate::context::{TREASURY_CODE_BOC64, is_treasury_code};
     use anyhow::anyhow;
+    use rston::models::OwnedMessage;
     use rustc_hash::FxHashSet;
     use std::sync::Arc;
-    use tycho_types::models::OwnedMessage;
 
     fn test_hash(byte: u8) -> HashBytes {
         HashBytes([byte; 32])
+    }
+
+    #[test]
+    fn v3_message_reconstruction_preserves_extra_flags_and_hash() -> anyhow::Result<()> {
+        let src = StdAddr::new(0, test_hash(1));
+        let dst = StdAddr::new(0, test_hash(2));
+        let body = CellBuilder::build_from(0x1234_5678_u32)?;
+
+        for flags in [None, Some(0), Some(1), Some(3)] {
+            let message = OwnedMessage {
+                info: MsgInfo::Int(IntMsgInfo {
+                    src: src.clone().into(),
+                    dst: dst.clone().into(),
+                    value: CurrencyCollection::new(1_000_000_000),
+                    extra_flags: MessageExtraFlags::from_bits(flags.unwrap_or(0)).unwrap(),
+                    fwd_fee: Tokens::new(13),
+                    created_lt: 42,
+                    created_at: 1_700_000_000,
+                    ..Default::default()
+                }),
+                init: None,
+                body: body.clone().into(),
+                layout: None,
+            };
+            let original = CellBuilder::build_from(&message)?;
+            let summary = serde_json::from_value(serde_json::json!({
+                "hash": original.repr_hash().to_string(),
+                "source": src.to_string(),
+                "destination": dst.to_string(),
+                "value": "1000000000",
+                "extra_flags": flags.map(|bits| bits.to_string()),
+                "fwd_fee": "13",
+                "ihr_fee": "0",
+                "created_lt": "42",
+                "created_at": "1700000000",
+                "message_content": { "body": Boc::encode_base64(&body) },
+            }))?;
+
+            let reconstructed = build_message_cell_from_v3(&summary)?;
+            assert_eq!(reconstructed.repr_hash(), original.repr_hash());
+            assert_eq!(reconstructed.parse::<OwnedMessage>()?.info, message.info);
+        }
+        Ok(())
     }
 
     #[test]
@@ -4202,7 +4349,7 @@ fn wait_for_trace_impl(
             println!("Awaiting trace... [Attempt {attempt}/{attempts}]");
         }
 
-        match poll_send_results_by_trace(&api_client, &msg_hash_hex) {
+        match poll_send_results_by_trace(&api_client, &msg_hash_hex, ctx.execution_started_at) {
             Ok(TracePollOutcome::Settled(send_results)) => {
                 if !quiet {
                     println!("Trace settled with {} transaction(s)", send_results.len());
@@ -4286,15 +4433,22 @@ enum TracePollOutcome {
 
 /// One polling step for a full trace.
 ///
-/// Returns `NotYet` when the indexer hasn't yet built the trace or referenced txs aren't
-/// resolvable yet, `Incomplete` when the indexer explicitly flagged the trace as truncated,
-/// and `Err` for transport / parse failures the caller may retry on.
+/// Returns `NotYet` when only older executions exist, the indexer hasn't yet built
+/// the trace, or referenced txs aren't resolvable yet; `Incomplete` when the current
+/// trace is truncated; and `Err` for transport / parse failures the caller may retry on.
 fn poll_send_results_by_trace(
     client: &TonApiClient,
     msg_hash_hex: &str,
+    execution_started_at: i64,
 ) -> anyhow::Result<TracePollOutcome> {
-    let traces = client.get_traces_by_msg_hash(msg_hash_hex, 1)?;
-    let Some(trace) = traces.into_iter().next() else {
+    let traces = client.get_traces_by_msg_hash(msg_hash_hex, 1, Some(execution_started_at))?;
+    // Match the v2 wait's inclusive, second-precision cutoff. Check the response
+    // before interpreting status so an older failure or truncated trace cannot
+    // stop this wait, even if an endpoint ignores the request's time filter.
+    let Some(trace) = traces
+        .into_iter()
+        .find(|trace| i64::from(trace.start_utime) >= execution_started_at)
+    else {
         return Ok(TracePollOutcome::NotYet);
     };
     if trace.is_incomplete {
@@ -4569,7 +4723,14 @@ fn infer_msg_info_from_v3(m: &v3::Message) -> anyhow::Result<MsgInfo> {
                     tokens: parse_tokens_opt(m.value.as_deref()),
                     other: ExtraCurrencyCollection::new(),
                 },
-                ihr_fee: parse_tokens_opt(m.ihr_fee.as_deref()),
+                extra_flags: MessageExtraFlags::from_bits(
+                    m.extra_flags
+                        .as_deref()
+                        .unwrap_or("0")
+                        .parse()
+                        .context("Invalid message extra_flags")?,
+                )
+                .context("Unsupported message extra_flags")?,
                 fwd_fee: parse_tokens_opt(m.fwd_fee.as_deref()),
                 created_lt: m
                     .created_lt
@@ -4614,7 +4775,7 @@ fn build_tx_info_from_v3(desc: Option<&v3::TransactionDescr>) -> TxInfo {
         Some(cp) if cp.skipped == Some(true) => ComputePhase::Skipped(SkippedComputePhase {
             reason: parse_compute_phase_skip_reason(cp.reason.as_deref()),
         }),
-        Some(cp) => ComputePhase::Executed(tycho_types::models::ExecutedComputePhase {
+        Some(cp) => ComputePhase::Executed(rston::models::ExecutedComputePhase {
             success: cp.success.unwrap_or(false),
             msg_state_used: cp.msg_state_used.unwrap_or(false),
             account_activated: cp.account_activated.unwrap_or(false),
@@ -4623,14 +4784,12 @@ fn build_tx_info_from_v3(desc: Option<&v3::TransactionDescr>) -> TxInfo {
                 .gas_used
                 .as_deref()
                 .and_then(|s| s.parse::<u64>().ok())
-                .map(VarUint56::new)
-                .unwrap_or_default(),
+                .map_or_default(VarUint56::new),
             gas_limit: cp
                 .gas_limit
                 .as_deref()
                 .and_then(|s| s.parse::<u64>().ok())
-                .map(VarUint56::new)
-                .unwrap_or_default(),
+                .map_or_default(VarUint56::new),
             gas_credit: cp
                 .gas_credit
                 .as_deref()
@@ -4704,27 +4863,24 @@ fn build_tx_info_from_v3(desc: Option<&v3::TransactionDescr>) -> TxInfo {
         total_message_size: ap
             .tot_msg_size
             .as_ref()
-            .map(|s| StorageUsedShort {
+            .map_or_default(|s| StorageUsedShort {
                 cells: s
                     .cells
                     .as_deref()
                     .and_then(|v| v.parse::<u64>().ok())
-                    .map(VarUint56::new)
-                    .unwrap_or_default(),
+                    .map_or_default(VarUint56::new),
                 bits: s
                     .bits
                     .as_deref()
                     .and_then(|v| v.parse::<u64>().ok())
-                    .map(VarUint56::new)
-                    .unwrap_or_default(),
-            })
-            .unwrap_or_default(),
+                    .map_or_default(VarUint56::new),
+            }),
     });
 
     let credit_phase = desc
         .credit_ph
         .as_ref()
-        .map(|cp| tycho_types::models::CreditPhase {
+        .map(|cp| rston::models::CreditPhase {
             due_fees_collected: cp
                 .due_fees_collected
                 .as_deref()
@@ -4796,8 +4952,7 @@ fn parse_int_addr(address: &str) -> anyhow::Result<IntAddr> {
 
 fn parse_tokens_opt(s: Option<&str>) -> Tokens {
     s.and_then(|v| v.parse::<u128>().ok())
-        .map(Tokens::new)
-        .unwrap_or_default()
+        .map_or_default(Tokens::new)
 }
 
 fn parse_account_status(s: &str) -> AccountStatus {

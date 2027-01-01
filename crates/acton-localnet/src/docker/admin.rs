@@ -113,7 +113,7 @@ impl DockerNetwork {
         let mut op = saved.operation;
         if op.is_active() {
             op.phase = "failed".into();
-            op.finished_at = Some(chrono::Utc::now().to_rfc3339());
+            op.finished_at = Some(jiff::Timestamp::now().to_string());
             op.error = Some(concat!(
                 "The localnet service restarted before the operation result was recorded. ",
                 "Recovery ran before startup. Inspect the account before submitting another edit"
@@ -619,11 +619,13 @@ mod tests {
         let driver = DockerNetwork {
             compose_file: dir.path().join("compose.yaml"),
             compose_config: NetworkConfig {
+                genesis: None,
                 port_base: 0,
                 ports: None,
                 block_time_ms: None,
                 election_time_seconds: None,
                 imported_account_bocs: vec![],
+                startup_wallets: vec![],
             },
             docker_target: DockerTarget::Context("unused".into()),
             isolated_docker_config_dir: None,
@@ -690,11 +692,13 @@ mod tests {
         let driver = DockerNetwork {
             compose_file: dir.path().join("compose.yaml"),
             compose_config: NetworkConfig {
+                genesis: None,
                 port_base: 0,
                 ports: None,
                 block_time_ms: None,
                 election_time_seconds: None,
                 imported_account_bocs: vec![],
+                startup_wallets: vec![],
             },
             docker_target: DockerTarget::Context("unused".into()),
             isolated_docker_config_dir: None,
@@ -716,7 +720,7 @@ mod tests {
         let operation = AdminOperation {
             id: request.id().into(),
             phase: "preparing".into(),
-            started_at: chrono::Utc::now().to_rfc3339(),
+            started_at: jiff::Timestamp::now().to_string(),
             finished_at: None,
             error: None,
             block_seqno: None,
@@ -811,6 +815,7 @@ mod tests {
                     .submit(Action::AddNode {
                         name: format!("after-fork-{index}"),
                         validator: false,
+                        copy_state: false,
                     })
                     .await?;
 

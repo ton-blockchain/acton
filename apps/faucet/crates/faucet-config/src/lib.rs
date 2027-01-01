@@ -8,6 +8,7 @@ const NANOCOINS_PER_GRAM: u64 = 1_000_000_000;
 #[derive(Clone, Debug)]
 pub struct Config {
     pub database: DatabaseConfig,
+    pub antifraud_database: DatabaseConfig,
     pub server: ServerConfig,
     pub rate_limit: RateLimitConfig,
     pub toncenter: ToncenterConfig,
@@ -78,6 +79,8 @@ pub struct FaucetConfig {
     pub amount: u64,
     pub message: String,
     pub read_only: bool,
+    pub web_enabled: bool,
+    pub cli_enabled: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -104,6 +107,7 @@ pub struct ValkeyConfig {
 pub struct AntifraudConfig {
     pub enabled: bool,
     pub wallet_balance: WalletBalanceCheckConfig,
+    pub uninit_wallet_balance: WalletBalanceCheckConfig,
     pub sent_amount_window: SentAmountWindowCheckConfig,
     pub subnet_amount_window: SubnetAmountWindowCheckConfig,
     pub successful_claim_window: SuccessfulClaimWindowCheckConfig,
@@ -168,6 +172,10 @@ impl Config {
                 url: std::env::var("DATABASE_URL")
                     .unwrap_or_else(|_| "sqlite:./db.sqlite".to_string()),
             },
+            antifraud_database: DatabaseConfig {
+                url: std::env::var("ANTIFRAUD_DATABASE_URL")
+                    .context("ANTIFRAUD_DATABASE_URL must be set")?,
+            },
             server: ServerConfig {
                 host: std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string()),
                 port: parse_env_number("PORT", 3001),
@@ -211,6 +219,8 @@ impl Config {
                 message: std::env::var("FAUCET_MESSAGE")
                     .unwrap_or_else(|_| "Testnet faucet".to_string()),
                 read_only: parse_env_bool("FAUCET_READ_ONLY", false),
+                web_enabled: parse_env_bool("FAUCET_WEB_ENABLED", true),
+                cli_enabled: parse_env_bool("FAUCET_CLI_ENABLED", true),
             },
             pow: PowConfig {
                 enabled: parse_env_bool("POW_ENABLED", true),
@@ -239,6 +249,13 @@ impl Config {
                     max_wallet_balance: parse_env_grams(
                         "ANTIFRAUD_WALLET_BALANCE_MAX_NANOCOINS",
                         25_000_000_000,
+                    ),
+                },
+                uninit_wallet_balance: WalletBalanceCheckConfig {
+                    enabled: parse_env_bool("ANTIFRAUD_UNINIT_WALLET_BALANCE_ENABLED", true),
+                    max_wallet_balance: parse_env_grams(
+                        "ANTIFRAUD_UNINIT_WALLET_BALANCE_MAX_NANOCOINS",
+                        4_000_000_000,
                     ),
                 },
                 sent_amount_window: SentAmountWindowCheckConfig {
@@ -518,6 +535,9 @@ mod tests {
             database: DatabaseConfig {
                 url: "sqlite::memory:".to_string(),
             },
+            antifraud_database: DatabaseConfig {
+                url: "sqlite::memory:".to_string(),
+            },
             server: ServerConfig {
                 host: "127.0.0.1".to_string(),
                 port: 3001,
@@ -554,6 +574,8 @@ mod tests {
                 amount: 1_000_000,
                 message: "Testnet faucet".to_string(),
                 read_only: false,
+                web_enabled: true,
+                cli_enabled: true,
             },
             pow: PowConfig {
                 enabled: true,
@@ -573,6 +595,10 @@ mod tests {
                 wallet_balance: WalletBalanceCheckConfig {
                     enabled: true,
                     max_wallet_balance: 25_000_000_000,
+                },
+                uninit_wallet_balance: WalletBalanceCheckConfig {
+                    enabled: true,
+                    max_wallet_balance: 4_000_000_000,
                 },
                 sent_amount_window: SentAmountWindowCheckConfig {
                     enabled: true,

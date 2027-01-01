@@ -1,0 +1,39 @@
+[package]
+name = "ton-p2p"
+description = "Native TON P2P block downloads, message broadcasts, and cache"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+everscale-network = { version = "=0.5.5", default-features = false, features = ["dht"] }
+everscale-raptorq = "=1.7.0"
+futures.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+service-pool = { path = "../service-pool" }
+tempfile.workspace = true
+tl-proto.workspace = true
+tl-proto-network = { package = "tl-proto", version = "0.4.12" }
+tokio.workspace = true
+ton-fullnode-master = { path = "../ton-fullnode-master" }
+tracing.workspace = true
+rston = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+expect-test.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

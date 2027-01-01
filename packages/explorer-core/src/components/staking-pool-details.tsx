@@ -13,11 +13,18 @@ import {
   DataTableTable,
   GramAmount,
   Skeleton,
+  TokenAmount,
 } from "@acton/ui"
 
 import type {TonClient} from "../api/client"
+import {
+  LIQUID_STAKING_SHARE_BASE,
+  liquidStakingExchangeRate,
+  liquidStakingTokenDecimals,
+} from "../api/liquidStaking"
 import type {SingleNominatorRoles, V3NominatorPool} from "../api/types"
 import {useAddressBook} from "../hooks/useAddressBook"
+import type {LiquidStakingPoolDetailsState} from "../hooks/useLiquidStakingPool"
 import {ExplorerAddressChip} from "./ExplorerAddressChip"
 import styles from "./StakingPoolDetails.module.css"
 
@@ -51,7 +58,128 @@ type SingleNominatorLoadState =
   | {readonly status: "success"; readonly data: SingleNominatorRoles}
   | {readonly status: "error"; readonly message: string}
 
+interface LiquidStakingPoolOverviewProps {
+  readonly state: LiquidStakingPoolDetailsState
+  readonly onRetry: () => void
+  readonly onAddressClick?: (address: string, event?: MouseEvent<HTMLElement>) => void
+}
+
 const ONE_GRAM = 1_000_000_000n
+
+export function LiquidStakingPoolOverview({
+  state,
+  onRetry,
+  onAddressClick,
+}: LiquidStakingPoolOverviewProps) {
+  if (state.status === "loading") {
+    return <PoolOverviewSkeleton label="Loading liquid staking pool" />
+  }
+
+  if (state.status === "error") {
+    return (
+      <PoolLoadError
+        title="Liquid staking pool details are unavailable"
+        message={state.message}
+        onRetry={onRetry}
+      />
+    )
+  }
+
+  const {data, token} = state
+  const status = data.halted
+    ? "Halted"
+    : data.state === 0
+      ? "Active"
+      : data.state === 1
+        ? "Repayment only"
+        : `Unknown (${data.state})`
+  const statusTone = data.halted ? "Inactive" : data.state === 0 ? "Active" : "Pending"
+  const decimals = liquidStakingTokenDecimals(token?.decimals)
+  const exchangeRate = liquidStakingExchangeRate(data, decimals)
+
+  return (
+    <section className={styles.card} aria-labelledby="liquid-staking-pool-title">
+      <div className={styles.header}>
+        <h2 id="liquid-staking-pool-title" className={styles.title}>
+          Liquid staking pool
+        </h2>
+        <span className={`${styles.label} ${styles.validatorLabel}`}>Liquid token</span>
+        <div className={styles.status}>
+          <span className={styles[`statusDot${statusTone}`]} aria-hidden="true" />
+          {status}
+        </div>
+        <ExplorerAddressChip
+          address={data.jettonMinter}
+          className={styles.validatorAddress}
+          onAddressClick={onAddressClick}
+          variant="plain"
+        />
+      </div>
+
+      <div className={styles.metrics}>
+        <PoolMetric
+          label="Total stake"
+          value={<GramAmount maximumFractionDigits={2} useGrouping value={data.totalBalance} />}
+        />
+        <PoolMetric
+          label="Exchange rate"
+          value={
+            exchangeRate === undefined ? (
+              "—"
+            ) : (
+              <>
+                1 {token?.symbol || "token"} ={" "}
+                <GramAmount maximumFractionDigits={6} value={exchangeRate} />
+              </>
+            )
+          }
+        />
+        <PoolMetric
+          label="Token supply"
+          value={
+            <TokenAmount
+              decimals={decimals}
+              maximumFractionDigits={2}
+              symbol={token?.symbol || "tokens"}
+              useGrouping
+              value={data.supply}
+            />
+          }
+        />
+        <PoolMetric
+          label="Pool fee"
+          value={`${formatPercent((data.governanceFee * 100) / LIQUID_STAKING_SHARE_BASE)}%`}
+        />
+        <PoolMetric
+          label="Pending deposits"
+          value={
+            <GramAmount maximumFractionDigits={2} useGrouping value={data.requestedForDeposit} />
+          }
+        />
+        <PoolMetric
+          label="Pending withdrawals"
+          value={
+            <TokenAmount
+              decimals={decimals}
+              maximumFractionDigits={2}
+              symbol={token?.symbol || "tokens"}
+              useGrouping
+              value={data.requestedForWithdrawal}
+            />
+          }
+        />
+        <PoolMetric
+          label="Deposits"
+          value={data.depositsOpen && !data.halted && data.state === 0 ? "Open" : "Closed"}
+        />
+        <PoolMetric
+          label="Lending rate per round"
+          value={`${formatPercent((data.interestRate * 100) / LIQUID_STAKING_SHARE_BASE)}%`}
+        />
+      </div>
+    </section>
+  )
+}
 
 export function NominatorPoolOverview({
   address,
@@ -61,7 +189,7 @@ export function NominatorPoolOverview({
 }: NominatorPoolOverviewProps) {
   const [state, setState] = useState<NominatorPoolDetailsState>({status: "loading"})
   const [reloadKey, setReloadKey] = useState(0)
-  const {updateDomains} = useAddressBook()
+  const {updateAddressBook} = useAddressBook()
 
   useEffect(() => {
     let active = true
@@ -74,7 +202,7 @@ export function NominatorPoolOverview({
       .then(data => {
         if (!active) return
 
-        updateDomains(data.address_book)
+        updateAddressBook(data.address_book)
         const successState = {status: "success", data} as const
         setState(successState)
         onStateChange(successState)
@@ -93,7 +221,7 @@ export function NominatorPoolOverview({
     return () => {
       active = false
     }
-  }, [address, client, onStateChange, reloadKey, updateDomains])
+  }, [address, client, onStateChange, reloadKey, updateAddressBook])
 
   if (state.status === "loading") {
     return <PoolOverviewSkeleton label="Loading nominator pool" />

@@ -11,10 +11,11 @@ repository = { workspace = true }
 license = { workspace = true }
 
 [dependencies]
+toncenter = { workspace = true }
 acton-localnet = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 dunce = { workspace = true }
 futures = { workspace = true }
 fs2 = { workspace = true }
@@ -27,8 +28,9 @@ sha2 = { workspace = true }
 strip-ansi-escapes = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
-ton = { workspace = true }
+rston = { workspace = true }
 ton-api = { workspace = true }
+ton-localnet = { workspace = true }
 toncenter-keys = { workspace = true }
 tower-http = { workspace = true, features = ["fs"] }
 tracing = { workspace = true }

@@ -3,6 +3,12 @@
 !package.json
 !bun.lock
 
+!libs/
+libs/*
+!libs/rston/
+!libs/rston/**
+libs/rston/target/
+
 !apps/
 apps/*
 !apps/verifier/
@@ -11,7 +17,13 @@ apps/verifier/*
 !apps/verifier/Cargo.lock
 !apps/verifier/rust-toolchain.toml
 !apps/verifier/build.rs
+!apps/verifier/assets/
 !apps/verifier/src/
+!apps/verifier/verifier-cli/
+!apps/verifier/github-app-credential/
+!apps/verifier/scripts/
+apps/verifier/scripts/*
+!apps/verifier/scripts/prepare-source-repository.sh
 !apps/verifier/compiler-worker/
 apps/verifier/compiler-worker/node_modules/
 !apps/verifier/docker/

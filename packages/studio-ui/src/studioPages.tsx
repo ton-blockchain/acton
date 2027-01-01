@@ -25,13 +25,13 @@ export const studioPages: readonly StudioPage[] = [
   },
   {
     path: "/tests",
-    label: "Tests",
+    label: "Local tests",
     shortDescription: "Run Acton tests and inspect failures, traces, gas data and history",
     icon: FlaskConical,
   },
   {
     path: "/virtual-environments",
-    label: "Virtual Environments",
+    label: "Virtual environments",
     shortDescription:
       "Create isolated TON networks, keep presets and move between active environments",
     icon: Boxes,

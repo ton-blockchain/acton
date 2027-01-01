@@ -1,9 +1,12 @@
+import * as v from "valibot"
+
 import {
   Suspense,
   lazy,
   memo,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -88,6 +91,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import type {ContractABI} from "@ton/tolk-abi-to-typescript"
+import {AnimatePresence, motion, useReducedMotion} from "framer-motion"
 
 import type {
   AddressInformation,
@@ -113,13 +117,11 @@ import {
   type MessageNamesByAddress,
 } from "../hooks/useMessageNamesByAddress"
 import {useMetadataRegistry} from "../metadata/MetadataRegistryProvider"
+import {useNftImageVisibility} from "../hooks/useNftImageVisibility"
 
 import {ExplorerAddressChip} from "./ExplorerAddressChip"
-import {
-  getImageSources,
-  NFT_IMAGE_SOURCE_KEYS,
-  replaceBrokenImageWithFallback,
-} from "./imageFallbacks"
+import {getNftImageSources} from "./imageFallbacks"
+import {NftImage} from "./NftImage"
 import {Nfts, NftsSkeleton} from "./Nfts"
 import {Tokens, TokensSkeleton} from "./Tokens"
 import styles from "./AccountDetails.module.css"
@@ -132,6 +134,7 @@ export interface AccountDetailsTab {
   readonly label: string
   readonly icon: ReactNode
   readonly content: ReactNode
+  readonly placement?: "after-history" | "after-methods"
 }
 
 export interface ActionTraceLoadMoreState {
@@ -266,6 +269,8 @@ interface HistoryNftValueLine {
   readonly fullLabel: string
   readonly tone: "positive"
   readonly address?: string
+  readonly collectionAddress?: string
+  readonly isScam?: boolean
   readonly imageSources: readonly string[]
 }
 
@@ -387,6 +392,8 @@ export const AccountDetails: FC<AccountDetailsProps> = ({
   onTabChange,
 }) => {
   const [activeTab, setActiveTab] = useState<string>("history")
+  const tabHighlightId = useId()
+  const reduceMotion = useReducedMotion()
   const activeTabRef = useRef<HTMLButtonElement>(null)
   const filterPopoverRef = useRef<HTMLDivElement>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
@@ -402,6 +409,9 @@ export const AccountDetails: FC<AccountDetailsProps> = ({
   const [transactionFilters, setTransactionFilters] =
     useState<AccountTransactionFilters>(readTransactionFilters)
   const effectiveSortOrder = historySortOrder ?? transactionFilters.sortOrder
+  const selectedTimeFormatIndex = TIME_FORMAT_OPTIONS.findIndex(
+    option => option.value === transactionFilters.timeFormat,
+  )
   const showNftsTab = !nftsLoading && nftItems.length > 0
   const activeCustomTab = customTabs.find(tab => tab.id === activeTab)
   const hasCustomTab = (id: string) => customTabs.some(tab => tab.id === id)
@@ -459,7 +469,7 @@ export const AccountDetails: FC<AccountDetailsProps> = ({
 
   useLayoutEffect(() => {
     activeTabRef.current?.scrollIntoView({block: "nearest", inline: "nearest"})
-  }, [activeTab])
+  }, [activeTab, activeCustomTab?.id, compilerAbi])
 
   const [currentPage, setCurrentPage] = useState(1)
   const [hoveredAddress, setHoveredAddress] = useState<string | undefined>()
@@ -873,110 +883,46 @@ export const AccountDetails: FC<AccountDetailsProps> = ({
       } as CSSProperties)
     : undefined
 
+  const renderTab = (tab: Pick<AccountDetailsTab, "id" | "label" | "icon">) => (
+    <button
+      key={tab.id}
+      type="button"
+      ref={activeTab === tab.id ? activeTabRef : undefined}
+      className={`${styles.tab} ${activeTab === tab.id ? styles.tabActive : ""}`}
+      onClick={() => handleTabClick(tab.id)}
+    >
+      {activeTab === tab.id && (
+        <motion.span
+          aria-hidden="true"
+          className={styles.tabHighlight}
+          layoutId={tabHighlightId}
+          style={{borderRadius: 8}}
+          transition={{duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1]}}
+        />
+      )}
+      <span className={styles.tabIcon} aria-hidden="true">
+        {tab.icon}
+      </span>
+      {tab.label}
+    </button>
+  )
+
   return (
     <section className={styles.tableCard}>
       <div className={styles.tabs}>
-        <div className={styles.primaryTabs}>
-          <button
-            type="button"
-            ref={activeTab === "history" ? activeTabRef : undefined}
-            className={`${styles.tab} ${activeTab === "history" ? styles.tabActive : ""}`}
-            onClick={() => handleTabClick("history")}
-          >
-            <span className={styles.tabIcon} aria-hidden="true">
-              <History size={18} />
-            </span>
-            History
-          </button>
-          {customTabs.map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              ref={activeTab === tab.id ? activeTabRef : undefined}
-              className={`${styles.tab} ${activeTab === tab.id ? styles.tabActive : ""}`}
-              onClick={() => handleTabClick(tab.id)}
-            >
-              <span className={styles.tabIcon} aria-hidden="true">
-                {tab.icon}
-              </span>
-              {tab.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            ref={activeTab === "tokens" ? activeTabRef : undefined}
-            className={`${styles.tab} ${activeTab === "tokens" ? styles.tabActive : ""}`}
-            onClick={() => handleTabClick("tokens")}
-          >
-            <span className={styles.tabIcon} aria-hidden="true">
-              <Coins size={18} />
-            </span>
-            Tokens
-          </button>
-          {(showHoldersTab || jettonMaster) && (
-            <button
-              type="button"
-              ref={activeTab === "holders" ? activeTabRef : undefined}
-              className={`${styles.tab} ${activeTab === "holders" ? styles.tabActive : ""}`}
-              onClick={() => handleTabClick("holders")}
-            >
-              <span className={styles.tabIcon} aria-hidden="true">
-                <UsersRound size={18} />
-              </span>
-              Holders
-            </button>
-          )}
-          {showItemsTab && (
-            <button
-              type="button"
-              ref={activeTab === "items" ? activeTabRef : undefined}
-              className={`${styles.tab} ${activeTab === "items" ? styles.tabActive : ""}`}
-              onClick={() => handleTabClick("items")}
-            >
-              <span className={styles.tabIcon} aria-hidden="true">
-                <Layers size={18} />
-              </span>
-              Items
-            </button>
-          )}
-          {showNftsTab && (
-            <button
-              type="button"
-              ref={activeTab === "nfts" ? activeTabRef : undefined}
-              className={`${styles.tab} ${activeTab === "nfts" ? styles.tabActive : ""}`}
-              onClick={() => handleTabClick("nfts")}
-            >
-              <span className={styles.tabIcon} aria-hidden="true">
-                <Image size={18} />
-              </span>
-              Collectibles
-            </button>
-          )}
-          <button
-            type="button"
-            ref={activeTab === "contract" ? activeTabRef : undefined}
-            className={`${styles.tab} ${activeTab === "contract" ? styles.tabActive : ""}`}
-            onClick={() => handleTabClick("contract")}
-          >
-            <span className={styles.tabIcon} aria-hidden="true">
-              <Braces size={18} />
-            </span>
-            Contract
-          </button>
-          {compilerAbi && (
-            <button
-              type="button"
-              ref={activeTab === "get-methods" ? activeTabRef : undefined}
-              className={`${styles.tab} ${activeTab === "get-methods" ? styles.tabActive : ""}`}
-              onClick={() => handleTabClick("get-methods")}
-            >
-              <span className={styles.tabIcon} aria-hidden="true">
-                <SquareFunction size={18} />
-              </span>
-              Methods
-            </button>
-          )}
-        </div>
+        <motion.div className={styles.primaryTabs} layoutScroll>
+          {renderTab({id: "history", label: "History", icon: <History size={18} />})}
+          {customTabs.filter(tab => tab.placement !== "after-methods").map(renderTab)}
+          {renderTab({id: "tokens", label: "Tokens", icon: <Coins size={18} />})}
+          {(showHoldersTab || jettonMaster) &&
+            renderTab({id: "holders", label: "Holders", icon: <UsersRound size={18} />})}
+          {showItemsTab && renderTab({id: "items", label: "Items", icon: <Layers size={18} />})}
+          {showNftsTab && renderTab({id: "nfts", label: "Collectibles", icon: <Image size={18} />})}
+          {renderTab({id: "contract", label: "Contract", icon: <Braces size={18} />})}
+          {compilerAbi &&
+            renderTab({id: "get-methods", label: "Methods", icon: <SquareFunction size={18} />})}
+          {customTabs.filter(tab => tab.placement === "after-methods").map(renderTab)}
+        </motion.div>
         {activeTab === "history" && (
           <div className={styles.tabActions}>
             {SHOW_HISTORY_CALENDAR_TAB && (
@@ -1003,122 +949,172 @@ export const AccountDetails: FC<AccountDetailsProps> = ({
                 </span>
                 Filters
               </button>
-              {isFiltersOpen && (
-                <div
-                  className={styles.filtersPopover}
-                  style={filtersPopoverStyle}
-                  role="dialog"
-                  aria-label="History filters"
-                >
-                  {actionsSupported && (
+              <AnimatePresence>
+                {isFiltersOpen && (
+                  <motion.div
+                    className={styles.filtersPopover}
+                    style={filtersPopoverStyle}
+                    role="dialog"
+                    aria-label="History filters"
+                    initial={reduceMotion ? false : {opacity: 0, y: -12}}
+                    animate={{opacity: 1, y: 0}}
+                    exit={
+                      reduceMotion
+                        ? {opacity: 0, transition: {duration: 0}}
+                        : {opacity: 0, y: -8, transition: {duration: 0.16}}
+                    }
+                    transition={
+                      reduceMotion ? {duration: 0} : {type: "spring", stiffness: 420, damping: 32}
+                    }
+                  >
+                    {actionsSupported && (
+                      <section className={styles.filterSection}>
+                        <div className={styles.filterSectionTitle}>History view</div>
+                        <div className={styles.segmentedControl}>
+                          <motion.span
+                            aria-hidden="true"
+                            className={styles.segmentedHighlight}
+                            initial={false}
+                            animate={{x: effectiveHistoryMode === "actions" ? "0%" : "100%"}}
+                            transition={{
+                              duration: reduceMotion ? 0 : 0.28,
+                              ease: [0.22, 1, 0.36, 1],
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className={`${styles.segmentedOption} ${
+                              effectiveHistoryMode === "actions" ? styles.segmentedOptionActive : ""
+                            }`}
+                            onClick={() => setHistoryMode("actions")}
+                            aria-pressed={effectiveHistoryMode === "actions"}
+                          >
+                            Actions
+                          </button>
+                          <button
+                            type="button"
+                            className={`${styles.segmentedOption} ${
+                              effectiveHistoryMode === "transactions"
+                                ? styles.segmentedOptionActive
+                                : ""
+                            }`}
+                            onClick={() => setHistoryMode("transactions")}
+                            aria-pressed={effectiveHistoryMode === "transactions"}
+                          >
+                            Transactions
+                          </button>
+                        </div>
+                      </section>
+                    )}
+
                     <section className={styles.filterSection}>
-                      <div className={styles.filterSectionTitle}>History View</div>
+                      <div className={styles.filterSectionTitle}>Actions</div>
+                      <div className={styles.actionFiltersList}>
+                        {actionFilterOptions.length === 0 ? (
+                          <div className={styles.filterEmptyState}>No actions yet</div>
+                        ) : (
+                          actionFilterOptions.map(option => {
+                            const selected = !hiddenActionKeys.has(option.key)
+                            return (
+                              <Tooltip
+                                key={option.key}
+                                content={`${option.label} (${option.count})`}
+                              >
+                                <button
+                                  type="button"
+                                  className={`${styles.actionFilterChip} ${
+                                    selected ? styles.actionFilterChipSelected : ""
+                                  }`}
+                                  onClick={() => toggleActionFilter(option.key)}
+                                  aria-pressed={selected}
+                                >
+                                  {option.label}
+                                </button>
+                              </Tooltip>
+                            )
+                          })
+                        )}
+                      </div>
+                    </section>
+
+                    <section className={styles.filterSection}>
+                      <div className={styles.filterSectionTitle}>Sort</div>
                       <div className={styles.segmentedControl}>
+                        <motion.span
+                          aria-hidden="true"
+                          className={styles.segmentedHighlight}
+                          initial={false}
+                          animate={{x: effectiveSortOrder === "desc" ? "0%" : "100%"}}
+                          transition={{duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1]}}
+                        />
                         <button
                           type="button"
                           className={`${styles.segmentedOption} ${
-                            effectiveHistoryMode === "actions" ? styles.segmentedOptionActive : ""
+                            effectiveSortOrder === "desc" ? styles.segmentedOptionActive : ""
                           }`}
-                          onClick={() => setHistoryMode("actions")}
+                          onClick={() => setSortOrder("desc")}
+                          aria-pressed={effectiveSortOrder === "desc"}
                         >
-                          Actions
+                          Newest first
                         </button>
                         <button
                           type="button"
                           className={`${styles.segmentedOption} ${
-                            effectiveHistoryMode === "transactions"
-                              ? styles.segmentedOptionActive
-                              : ""
+                            effectiveSortOrder === "asc" ? styles.segmentedOptionActive : ""
                           }`}
-                          onClick={() => setHistoryMode("transactions")}
+                          onClick={() => setSortOrder("asc")}
+                          aria-pressed={effectiveSortOrder === "asc"}
                         >
-                          Transactions
+                          Oldest first
                         </button>
                       </div>
                     </section>
-                  )}
 
-                  <section className={styles.filterSection}>
-                    <div className={styles.filterSectionTitle}>Actions</div>
-                    <div className={styles.actionFiltersList}>
-                      {actionFilterOptions.length === 0 ? (
-                        <div className={styles.filterEmptyState}>No actions yet</div>
-                      ) : (
-                        actionFilterOptions.map(option => {
-                          const selected = !hiddenActionKeys.has(option.key)
-                          return (
-                            <Tooltip key={option.key} content={`${option.label} (${option.count})`}>
-                              <button
-                                type="button"
-                                className={`${styles.actionFilterChip} ${
-                                  selected ? styles.actionFilterChipSelected : ""
-                                }`}
-                                onClick={() => toggleActionFilter(option.key)}
-                                aria-pressed={selected}
-                              >
-                                {option.label}
-                              </button>
-                            </Tooltip>
-                          )
-                        })
-                      )}
-                    </div>
-                  </section>
-
-                  <section className={styles.filterSection}>
-                    <div className={styles.filterSectionTitle}>Sort</div>
-                    <div className={styles.segmentedControl}>
-                      <button
-                        type="button"
-                        className={`${styles.segmentedOption} ${
-                          effectiveSortOrder === "desc" ? styles.segmentedOptionActive : ""
-                        }`}
-                        onClick={() => setSortOrder("desc")}
-                      >
-                        Newest first
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.segmentedOption} ${
-                          effectiveSortOrder === "asc" ? styles.segmentedOptionActive : ""
-                        }`}
-                        onClick={() => setSortOrder("asc")}
-                      >
-                        Oldest first
-                      </button>
-                    </div>
-                  </section>
-
-                  <section className={styles.filterSection}>
-                    <div className={styles.filterSectionTitle}>Time format</div>
-                    <div className={styles.timeFormatGrid}>
-                      {TIME_FORMAT_OPTIONS.map(option => (
-                        <button
-                          key={option.value}
-                          type="button"
-                          className={`${styles.timeFormatOption} ${
-                            transactionFilters.timeFormat === option.value
-                              ? styles.timeFormatOptionActive
-                              : ""
-                          }`}
-                          onClick={() => setTimeFormat(option.value)}
-                          aria-pressed={transactionFilters.timeFormat === option.value}
-                        >
-                          <span className={styles.timeFormatLabel}>{option.label}</span>
-                          <span className={styles.timeFormatPreview}>{option.preview}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                  <button
-                    type="button"
-                    className={styles.filtersCloseButton}
-                    onClick={() => setIsFiltersOpen(false)}
-                  >
-                    Close
-                  </button>
-                </div>
-              )}
+                    <section className={styles.filterSection}>
+                      <div className={styles.filterSectionTitle}>Time format</div>
+                      <div className={styles.timeFormatGrid}>
+                        <motion.span
+                          aria-hidden="true"
+                          className={styles.timeFormatHighlight}
+                          initial={false}
+                          animate={{x: `${selectedTimeFormatIndex * 100}%`}}
+                          transition={{duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1]}}
+                        />
+                        <motion.span
+                          aria-hidden="true"
+                          className={styles.timeFormatHighlightMobile}
+                          initial={false}
+                          animate={{y: `${selectedTimeFormatIndex * 100}%`}}
+                          transition={{duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1]}}
+                        />
+                        {TIME_FORMAT_OPTIONS.map(option => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            className={`${styles.timeFormatOption} ${
+                              transactionFilters.timeFormat === option.value
+                                ? styles.timeFormatOptionActive
+                                : ""
+                            }`}
+                            onClick={() => setTimeFormat(option.value)}
+                            aria-pressed={transactionFilters.timeFormat === option.value}
+                          >
+                            <span className={styles.timeFormatLabel}>{option.label}</span>
+                            <span className={styles.timeFormatPreview}>{option.preview}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                    <button
+                      type="button"
+                      className={styles.filtersCloseButton}
+                      onClick={() => setIsFiltersOpen(false)}
+                    >
+                      Close
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         )}
@@ -1377,64 +1373,7 @@ export const AccountDetails: FC<AccountDetailsProps> = ({
             </div>
           )}
         </div>
-      ) : activeTab === "items" && showItemsTab ? (
-        <div className={styles.tokensContent}>
-          {collectionItemsLoading ? (
-            <NftsSkeleton />
-          ) : (
-            <Nfts
-              items={collectionItems}
-              emptyLabel="No collection items found"
-              searchLabel="Search collection items"
-              onAddressClick={onAddressClick}
-            />
-          )}
-          {showLoadMoreCollectionItems && onLoadMoreCollectionItems && (
-            <div ref={collectionItemsLoadMoreRef} className={styles.listLoadMore}>
-              {collectionItemsLoadMoreError ? (
-                <span className={styles.listLoadMoreError} role="alert">
-                  {collectionItemsLoadMoreError}
-                </span>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onLoadMoreCollectionItems}
-                disabled={collectionItemsLoadingMore}
-              >
-                {collectionItemsLoadingMore
-                  ? "Loading..."
-                  : collectionItemsLoadMoreError
-                    ? "Retry"
-                    : "Load more"}
-              </Button>
-            </div>
-          )}
-        </div>
-      ) : activeTab === "nfts" && showNftsTab ? (
-        <div className={styles.tokensContent}>
-          <Nfts items={nftItems} onAddressClick={onAddressClick} />
-          {showLoadMoreNfts && onLoadMoreNfts && (
-            <div ref={nftsLoadMoreRef} className={styles.listLoadMore}>
-              {nftsLoadMoreError ? (
-                <span className={styles.listLoadMoreError} role="alert">
-                  {nftsLoadMoreError}
-                </span>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onLoadMoreNfts}
-                disabled={nftsLoadingMore}
-              >
-                {nftsLoadingMore ? "Loading..." : nftsLoadMoreError ? "Retry" : "Load more"}
-              </Button>
-            </div>
-          )}
-        </div>
-      ) : activeTab === "holders" ? (
+      ) : activeTab === "items" || activeTab === "nfts" ? null : activeTab === "holders" ? (
         <div className={styles.historyContent}>
           {holdersLoading ? (
             <HoldersSkeleton />
@@ -1551,8 +1490,82 @@ export const AccountDetails: FC<AccountDetailsProps> = ({
           )}
         </div>
       )}
+      {showItemsTab && (
+        <NftTabPanel key={`items-${ownerAddress}`} active={activeTab === "items"}>
+          <div className={styles.tokensContent}>
+            {collectionItemsLoading ? (
+              <NftsSkeleton />
+            ) : (
+              <Nfts
+                items={collectionItems}
+                emptyLabel="No collection items found"
+                searchLabel="Search collection items"
+                onAddressClick={onAddressClick}
+              />
+            )}
+            {showLoadMoreCollectionItems && onLoadMoreCollectionItems && (
+              <div ref={collectionItemsLoadMoreRef} className={styles.listLoadMore}>
+                {collectionItemsLoadMoreError ? (
+                  <span className={styles.listLoadMoreError} role="alert">
+                    {collectionItemsLoadMoreError}
+                  </span>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onLoadMoreCollectionItems}
+                  disabled={collectionItemsLoadingMore}
+                >
+                  {collectionItemsLoadingMore
+                    ? "Loading..."
+                    : collectionItemsLoadMoreError
+                      ? "Retry"
+                      : "Load more"}
+                </Button>
+              </div>
+            )}
+          </div>
+        </NftTabPanel>
+      )}
+      {showNftsTab && (
+        <NftTabPanel key={`nfts-${ownerAddress}`} active={activeTab === "nfts"}>
+          <div className={styles.tokensContent}>
+            <Nfts items={nftItems} onAddressClick={onAddressClick} />
+            {showLoadMoreNfts && onLoadMoreNfts && (
+              <div ref={nftsLoadMoreRef} className={styles.listLoadMore}>
+                {nftsLoadMoreError ? (
+                  <span className={styles.listLoadMoreError} role="alert">
+                    {nftsLoadMoreError}
+                  </span>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onLoadMoreNfts}
+                  disabled={nftsLoadingMore}
+                >
+                  {nftsLoadingMore ? "Loading..." : nftsLoadMoreError ? "Retry" : "Load more"}
+                </Button>
+              </div>
+            )}
+          </div>
+        </NftTabPanel>
+      )}
     </section>
   )
+}
+
+/** Mounts NFT lists on first use and retains their image fallbacks and search while hidden. */
+function NftTabPanel({active, children}: {readonly active: boolean; readonly children: ReactNode}) {
+  const [visited, setVisited] = useState(active)
+
+  useEffect(() => {
+    if (active) setVisited(true)
+  }, [active])
+
+  return active || visited ? <div hidden={!active}>{children}</div> : null
 }
 
 function isBuiltInTab(value: string): value is Tabs {
@@ -1603,6 +1616,19 @@ function ContractCodeSkeleton(): JSX.Element {
   )
 }
 
+const FilterKeysSchema = v.pipe(
+  v.fallback(v.array(v.fallback(v.optional(v.string()), undefined)), []),
+  v.transform(keys => keys.filter((key): key is string => key !== undefined)),
+)
+
+const TransactionFiltersSchema = v.object({
+  hiddenActionKeys: FilterKeysSchema,
+  hiddenToncenterActionKeys: FilterKeysSchema,
+  historyMode: v.fallback(v.picklist(["transactions", "actions"]), "actions"),
+  sortOrder: v.fallback(v.picklist(["asc", "desc"]), "desc"),
+  timeFormat: v.fallback(v.picklist(["relative", "smart", "absolute"]), "smart"),
+})
+
 function readTransactionFilters(): AccountTransactionFilters {
   try {
     const raw = globalThis.localStorage?.getItem(TRANSACTION_FILTERS_STORAGE_KEY)
@@ -1610,30 +1636,9 @@ function readTransactionFilters(): AccountTransactionFilters {
       return DEFAULT_TRANSACTION_FILTERS
     }
 
-    const parsed: unknown = JSON.parse(raw)
-    if (!isRecord(parsed)) {
-      return DEFAULT_TRANSACTION_FILTERS
-    }
+    const result = v.safeParse(TransactionFiltersSchema, JSON.parse(raw))
 
-    const hiddenActionKeys = Array.isArray(parsed.hiddenActionKeys)
-      ? parsed.hiddenActionKeys.filter((value): value is string => typeof value === "string")
-      : []
-    const hiddenToncenterActionKeys = Array.isArray(parsed.hiddenToncenterActionKeys)
-      ? parsed.hiddenToncenterActionKeys.filter(
-          (value): value is string => typeof value === "string",
-        )
-      : []
-    const historyMode: AccountHistoryMode =
-      parsed.historyMode === "transactions" ? "transactions" : "actions"
-    const sortOrder: AccountHistorySortOrder = parsed.sortOrder === "asc" ? "asc" : "desc"
-    const timeFormat: AccountTimeFormat =
-      parsed.timeFormat === "relative" ||
-      parsed.timeFormat === "smart" ||
-      parsed.timeFormat === "absolute"
-        ? parsed.timeFormat
-        : "smart"
-
-    return {historyMode, hiddenActionKeys, hiddenToncenterActionKeys, sortOrder, timeFormat}
+    return result.success ? result.output : DEFAULT_TRANSACTION_FILTERS
   } catch {
     return DEFAULT_TRANSACTION_FILTERS
   }
@@ -1641,10 +1646,6 @@ function readTransactionFilters(): AccountTransactionFilters {
 
 export function readAccountHistorySortOrder(): AccountHistorySortOrder {
   return readTransactionFilters().sortOrder
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function HistoryTechnicalCell({
@@ -1707,7 +1708,7 @@ function HistoryValueCellLine({
   }
 
   return (
-    <div className={styles.historyValue}>
+    <div className={`${styles.historyValue} ${line.kind === "nft" ? styles.historyNftValue : ""}`}>
       <HistoryTextValue
         line={line}
         className={historyValueToneClass(line.tone)}
@@ -1726,14 +1727,29 @@ function HistoryTextValue({
   readonly className: string
   readonly onAddressClick?: (address: string, event?: MouseEvent<HTMLElement>) => void
 }): JSX.Element {
+  const {isVisible} = useNftImageVisibility()
+
   if (line.kind === "nft") {
     const address = line.address
     return (
       <NftChip
-        className={className}
+        className={`${className} ${styles.historyNftChip} ${line.imageSources.length === 0 ? styles.historyNftChipWithoutImage : ""}`}
         label={line.label}
-        imageSrc={line.imageSources[0]}
-        onImageError={event => replaceBrokenImageWithFallback(event, line.imageSources)}
+        image={
+          line.imageSources.length > 0 && (
+            <NftImage
+              sources={line.imageSources}
+              blurred={
+                !isVisible({
+                  address,
+                  collection_address: line.collectionAddress,
+                  is_scam: line.isScam,
+                })
+              }
+              blurredClassName={styles.blurredNftImage}
+            />
+          )
+        }
         ariaLabel={address && onAddressClick ? `Open ${line.fullLabel}` : undefined}
         title={address && onAddressClick ? `Open ${line.fullLabel}` : line.fullLabel}
         onClick={
@@ -1845,7 +1861,7 @@ const ActionHistoryRowView = memo(function ActionHistoryRowView({
         </Cell>
       )}
       <Cell className={styles.actionColumn} data-mobile-area="action">
-        <div className={styles.action}>
+        <div className={`${styles.action} ${info.success ? "" : styles.actionFailed}`}>
           <ActionIcon className={styles.actionIcon} aria-hidden="true" />
           <span
             className={`${styles.actionText} ${styles.opcode}`}
@@ -2176,7 +2192,7 @@ export function ActionHistoryTable({
           : undefined
       }
     >
-      <DataTableTable aria-label="Event overview" layout="auto" rowDividers={false}>
+      <DataTableTable aria-label="Action overview" layout="auto" rowDividers={false}>
         <DataTableHead>
           <DataTableRow>
             {showTimeColumn && <DataTableHeaderCell columnWidth="4rem">Time</DataTableHeaderCell>}
@@ -2328,7 +2344,16 @@ const ACTION_TYPE_LABELS = {
   nft_cancel_sale: "Cancel sale",
   nft_discovery: "NFT discovery",
   nft_finish_auction: "Finish auction",
+  nft_fixed_sale_cancel: "Cancel sale",
+  nft_fixed_sale_create: "Put on sale",
+  nft_fixed_sale_purchase: "NFT purchase",
+  nft_fixed_sale_update: "Update sale",
   nft_mint: "Mint NFT",
+  nft_offer_accept: "Accept NFT offer",
+  nft_offer_cancel: "Cancel NFT offer",
+  nft_offer_create: "Create NFT offer",
+  nft_offer_expire: "NFT offer expired",
+  nft_offer_signed_cancel: "Cancel NFT offer by signature",
   nft_purchase: "NFT purchase",
   nft_put_on_auction: "Put on auction",
   nft_put_on_sale: "Put on sale",
@@ -2416,7 +2441,16 @@ const ACTION_TYPE_ICONS = {
   nft_cancel_sale: ImageIcon,
   nft_discovery: ImageIcon,
   nft_finish_auction: Gavel,
+  nft_fixed_sale_cancel: ImageIcon,
+  nft_fixed_sale_create: ImageIcon,
+  nft_fixed_sale_purchase: ImageIcon,
+  nft_fixed_sale_update: ImageIcon,
   nft_mint: ImagePlus,
+  nft_offer_accept: ImageIcon,
+  nft_offer_cancel: ImageIcon,
+  nft_offer_create: ImageIcon,
+  nft_offer_expire: ImageIcon,
+  nft_offer_signed_cancel: ImageIcon,
   nft_purchase: ImageIcon,
   nft_put_on_auction: Gavel,
   nft_put_on_sale: ImageIcon,
@@ -2548,7 +2582,7 @@ function getHistoryActionBaseLabel(action: V3Action, isIncoming: boolean): strin
     return isIncoming ? "Received GRAM" : "Send GRAM"
   }
 
-  return ACTION_TYPE_LABELS[action.type] ?? "Unsupported action"
+  return ACTION_TYPE_LABELS[action.type] ?? action.type
 }
 
 // Base labels are sentence case, so they lowercase cleanly behind a prefix - unless the first
@@ -2751,7 +2785,15 @@ function getHistoryActionDisplay(
         action.details.source,
         action.details.asset,
         context.ownerAddress,
-        () => valueLines(actionNftValueLine(action.details.asset, null, context.metadata)),
+        () =>
+          valueLines(
+            actionNftValueLine(
+              action.details.asset,
+              null,
+              context.metadata,
+              action.details.nft_collection,
+            ),
+          ),
         "DNS",
       )
     case "delete_dns":
@@ -2759,7 +2801,15 @@ function getHistoryActionDisplay(
         action.details.source,
         action.details.asset,
         context.ownerAddress,
-        () => valueLines(actionNftValueLine(action.details.asset, null, context.metadata)),
+        () =>
+          valueLines(
+            actionNftValueLine(
+              action.details.asset,
+              null,
+              context.metadata,
+              action.details.nft_collection,
+            ),
+          ),
         "DNS",
       )
     case "renew_dns":
@@ -2767,7 +2817,15 @@ function getHistoryActionDisplay(
         action.details.source,
         action.details.asset,
         context.ownerAddress,
-        () => valueLines(actionNftValueLine(action.details.asset, null, context.metadata)),
+        () =>
+          valueLines(
+            actionNftValueLine(
+              action.details.asset,
+              null,
+              context.metadata,
+              action.details.nft_collection,
+            ),
+          ),
         "DNS",
       )
     case "dns_purchase":
@@ -2783,6 +2841,7 @@ function getHistoryActionDisplay(
             action.details.nft_item,
             action.details.nft_item_index,
             context.metadata,
+            action.details.nft_collection,
           ),
         ),
       )
@@ -2881,11 +2940,16 @@ function getHistoryActionDisplay(
             action.details.nft_item,
             action.details.nft_item_index,
             context.metadata,
+            action.details.nft_collection,
           ),
         ),
       )
     case "nft_transfer":
-    case "nft_purchase":
+    case "nft_purchase": {
+      const isNftItemPage = action.details.nft_item
+        ? isSameAddress(action.details.nft_item, context.ownerAddress)
+        : false
+
       return sourceDestinationAction(
         action.details.old_owner ?? null,
         action.details.new_owner,
@@ -2893,11 +2957,13 @@ function getHistoryActionDisplay(
         isIncoming =>
           action.type === "nft_purchase"
             ? valueLines(
-                tonValueLine(action.details.price ?? null, isIncoming ? "negative" : "positive"),
-                actionNftValueLine(
+                tonToNftValueLine(
+                  action.details.price ?? null,
+                  isNftItemPage ? "neutral" : isIncoming ? "negative" : "positive",
                   action.details.nft_item,
                   action.details.nft_item_index,
                   context.metadata,
+                  action.details.nft_collection,
                 ),
               )
             : valueLines(
@@ -2905,9 +2971,117 @@ function getHistoryActionDisplay(
                   action.details.nft_item,
                   action.details.nft_item_index,
                   context.metadata,
+                  action.details.nft_collection,
                 ),
               ),
         "Account",
+      )
+    }
+    case "nft_fixed_sale_create":
+    case "nft_fixed_sale_update":
+      return addressAction(
+        action.details.sale,
+        "sale",
+        false,
+        "Sale",
+        valueLines(
+          tonToNftValueLine(
+            action.details.price,
+            "neutral",
+            action.details.nft_item,
+            action.details.nft_item_index,
+            context.metadata,
+            action.details.nft_collection,
+          ),
+        ),
+      )
+    case "nft_fixed_sale_purchase":
+    case "nft_offer_accept": {
+      const amountTone = getTransferValueTone(
+        action.details.buyer,
+        action.details.seller,
+        context.ownerAddress,
+      )
+
+      return sourceDestinationAction(
+        action.details.seller,
+        action.details.recipient,
+        context.ownerAddress,
+        () =>
+          valueLines(
+            tonToNftValueLine(
+              action.details.price,
+              amountTone,
+              action.details.nft_item,
+              action.details.nft_item_index,
+              context.metadata,
+              action.details.nft_collection,
+            ),
+          ),
+        "Account",
+        {destinationAccounts: [action.details.buyer]},
+      )
+    }
+    case "nft_fixed_sale_cancel":
+      return addressAction(
+        action.details.sale,
+        "sale",
+        false,
+        "Sale",
+        valueLines(
+          actionNftValueLine(
+            action.details.nft_item,
+            action.details.nft_item_index,
+            context.metadata,
+            action.details.nft_collection,
+          ),
+        ),
+      )
+    case "nft_offer_create":
+      return sourceDestinationAction(
+        action.details.buyer,
+        action.details.offer,
+        context.ownerAddress,
+        () =>
+          valueLines(
+            tonToNftValueLine(
+              action.details.amount,
+              getTransferValueTone(
+                action.details.buyer,
+                action.details.offer,
+                context.ownerAddress,
+              ),
+              action.details.nft_item,
+              action.details.nft_item_index,
+              context.metadata,
+              action.details.nft_collection,
+            ),
+          ),
+        "Offer",
+      )
+    case "nft_offer_cancel":
+    case "nft_offer_signed_cancel":
+    case "nft_offer_expire":
+      return sourceDestinationAction(
+        action.details.offer,
+        action.details.buyer,
+        context.ownerAddress,
+        () =>
+          valueLines(
+            tonToNftValueLine(
+              action.details.refund_amount,
+              getTransferValueTone(
+                action.details.offer,
+                action.details.buyer,
+                context.ownerAddress,
+              ),
+              action.details.nft_item,
+              action.details.nft_item_index,
+              context.metadata,
+              action.details.nft_collection,
+            ),
+          ),
+        "Offer",
       )
     case "nft_put_on_sale":
       return addressAction(
@@ -2915,7 +3089,16 @@ function getHistoryActionDisplay(
         "sale",
         false,
         "Sale",
-        valueLines(tonValueLine(action.details.full_price, "neutral")),
+        valueLines(
+          tonToNftValueLine(
+            action.details.full_price,
+            "neutral",
+            action.details.nft_item,
+            action.details.nft_item_index,
+            context.metadata,
+            action.details.nft_collection,
+          ),
+        ),
       )
     case "nft_put_on_auction":
     case "teleitem_start_auction":
@@ -2931,6 +3114,7 @@ function getHistoryActionDisplay(
             action.details.nft_item,
             action.details.nft_item_index,
             context.metadata,
+            action.details.nft_collection,
           ),
         ),
       )
@@ -2940,7 +3124,14 @@ function getHistoryActionDisplay(
         "sale",
         false,
         "Sale",
-        valueLines(actionNftValueLine(action.details.nft_item, null, context.metadata)),
+        valueLines(
+          actionNftValueLine(
+            action.details.nft_item,
+            null,
+            context.metadata,
+            action.details.nft_collection,
+          ),
+        ),
       )
     case "nft_cancel_auction":
     case "teleitem_cancel_auction":
@@ -2950,7 +3141,14 @@ function getHistoryActionDisplay(
         "auction",
         false,
         "Auction",
-        valueLines(actionNftValueLine(action.details.nft_item, null, context.metadata)),
+        valueLines(
+          actionNftValueLine(
+            action.details.nft_item,
+            null,
+            context.metadata,
+            action.details.nft_collection,
+          ),
+        ),
       )
     case "nft_update_sale":
       return addressAction(
@@ -2971,6 +3169,7 @@ function getHistoryActionDisplay(
             action.details.nft_item,
             action.details.nft_item_index,
             context.metadata,
+            action.details.nft_collection,
           ),
         ),
       )
@@ -2983,19 +3182,20 @@ function getHistoryActionDisplay(
         EMPTY_VALUE_LINES,
       )
     case "stake_deposit":
-      return addressAction(
+      return sourceDestinationAction(
+        action.details.stake_holder,
         action.details.pool,
-        "to",
-        false,
-        "Pool",
-        valueLines(
-          assetOrTonValueLine(
-            action.details.amount,
-            action.details.asset,
-            context.metadata,
-            "negative",
+        context.ownerAddress,
+        isIncoming =>
+          valueLines(
+            assetOrTonValueLine(
+              action.details.amount,
+              action.details.source_asset,
+              context.metadata,
+              isIncoming ? "positive" : "negative",
+            ),
           ),
-        ),
+        "Pool",
       )
     case "stake_withdrawal":
       return addressAction(
@@ -3553,6 +3753,16 @@ function matchesAnyActionAddress(
   return addresses.some(address => (address ? isSameAddress(address, ownerAddress) : false))
 }
 
+function getTransferValueTone(
+  source: string | null,
+  destination: string | null,
+  ownerAddress: string,
+): HistoryValueTone {
+  if (matchesAnyActionAddress([source], ownerAddress)) return "negative"
+  if (matchesAnyActionAddress([destination], ownerAddress)) return "positive"
+  return "neutral"
+}
+
 function addressAction(
   address: string | null,
   relationLabel: string | undefined,
@@ -3702,6 +3912,7 @@ function actionNftValueLine(
   itemAddress: string | null | undefined,
   itemIndex: string | null | undefined,
   metadata: V3Metadata,
+  collectionAddress: string | null | undefined,
 ): HistoryNftValueLine | undefined {
   const tokenInfo = itemAddress
     ? getMetadataTokenInfo(metadata, itemAddress, "nft_items")
@@ -3713,13 +3924,15 @@ function actionNftValueLine(
     name ??
     (isNonEmptyString(itemIndex) ? `NFT #${shortenMiddle(itemIndex, {start: 6, end: 6})}` : "NFT")
 
-  const imageSources = getImageSources(tokenInfo, NFT_IMAGE_SOURCE_KEYS)
+  const imageSources = tokenInfo?.is_nsfw === true ? [] : getNftImageSources(tokenInfo)
   return {
     kind: "nft",
     label,
     fullLabel: fullLabel ?? "NFT",
     tone: "positive",
     ...(itemAddress ? {address: itemAddress} : {}),
+    ...(collectionAddress ? {collectionAddress} : {}),
+    ...(tokenInfo?.is_scam === true ? {isScam: true} : {}),
     imageSources,
   }
 }
@@ -3730,9 +3943,10 @@ function tonToNftValueLine(
   itemAddress: string | null,
   itemIndex: string | null,
   metadata: V3Metadata,
+  collectionAddress: string | null | undefined,
 ): HistoryValueLine | undefined {
   const ton = tonValueLine(amount, amountTone)
-  const nft = actionNftValueLine(itemAddress, itemIndex, metadata)
+  const nft = actionNftValueLine(itemAddress, itemIndex, metadata, collectionAddress)
 
   if (ton && nft) {
     return {

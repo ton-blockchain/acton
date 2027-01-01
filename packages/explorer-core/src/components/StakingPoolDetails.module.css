@@ -189,6 +189,26 @@
   border-radius: 0;
 }
 
+.tabDescription {
+  margin: 0;
+  padding: var(--acton-space-4) var(--acton-space-5);
+  color: var(--acton-color-text-muted);
+  font-size: var(--acton-font-size-xs);
+  line-height: 18px;
+  border-bottom: 1px solid var(--acton-color-border);
+}
+
+.tabFooter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--acton-space-3);
+  padding: var(--acton-space-5);
+  color: var(--acton-color-text-muted);
+  font-size: var(--acton-font-size-xs);
+  text-align: center;
+}
+
 @media (max-width: 640px) {
   .card {
     gap: var(--acton-space-4);

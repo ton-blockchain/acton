@@ -363,7 +363,7 @@ export const FavoriteAccountsPage: FC<FavoriteAccountsPageProps> = ({client}) =>
       </header>
 
       {!hasFavorites && (
-        <section className={styles.tableFrame}>
+        <section className={styles.tableFrame} data-snow-ledge="">
           <header className={styles.tableTitle}>
             <Star size={16} className={styles.titleIcon} />
             <span>Favorites</span>
@@ -382,7 +382,7 @@ export const FavoriteAccountsPage: FC<FavoriteAccountsPageProps> = ({client}) =>
       )}
 
       {favorites.length > 0 && (
-        <section className={styles.tableFrame} aria-label="Favorite accounts">
+        <section className={styles.tableFrame} data-snow-ledge="" aria-label="Favorite accounts">
           <header className={styles.tableTitle}>
             <Star size={16} className={styles.titleIcon} />
             <span>Accounts</span>
@@ -450,7 +450,7 @@ export const FavoriteAccountsPage: FC<FavoriteAccountsPageProps> = ({client}) =>
       )}
 
       {favoriteBlocks.length > 0 && (
-        <section className={styles.tableFrame} aria-label="Favorite blocks">
+        <section className={styles.tableFrame} data-snow-ledge="" aria-label="Favorite blocks">
           <header className={styles.tableTitle}>
             <Star size={16} className={styles.titleIcon} />
             <span>Blocks</span>
@@ -517,7 +517,11 @@ export const FavoriteAccountsPage: FC<FavoriteAccountsPageProps> = ({client}) =>
       )}
 
       {favoriteTransactions.length > 0 && (
-        <section className={styles.tableFrame} aria-label="Favorite transactions">
+        <section
+          className={styles.tableFrame}
+          data-snow-ledge=""
+          aria-label="Favorite transactions"
+        >
           <header className={styles.tableTitle}>
             <Star size={16} className={styles.titleIcon} />
             <span>Transactions</span>

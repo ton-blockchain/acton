@@ -8,6 +8,11 @@ use acton_debug::replayer::StepMode;
 use acton_debug::{ChildDebugContextSpec, ReplayerDebugSession};
 use log::warn;
 use num_bigint::BigInt;
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, CellFamily, HashBytes, Store};
+use rston::dict::Dict;
+use rston::models::vm::{ContData, Tuple, TupleItem};
+use rston::models::{IntAddr, LibDescr, StdAddr, Transaction};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 use std::collections::VecDeque;
@@ -18,17 +23,11 @@ use tolk_compiler::SourceMap;
 use tolk_compiler::abi::ContractABI;
 use tolk_compiler::types_kernel::TyIdx;
 use tolk_source_map::SourceLocation;
-use ton::ton_wallet::TonWallet;
 use ton_api::{Network, TonApiClient};
 use ton_emulator::emulator::{Emulator, SendMessageResult, SendMessageResultSuccess};
 use ton_emulator::world_state::WorldState;
 use ton_executor::ExecutorVerbosity;
 use ton_executor::get::GetMethodResultSuccess;
-use tvm_ffi::stack::{ContData, Tuple, TupleItem};
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, CellFamily, HashBytes, Store};
-use tycho_types::dict::Dict;
-use tycho_types::models::{IntAddr, LibDescr, StdAddr, Transaction};
 
 #[derive(Debug)]
 pub struct DebugStopRequested;
@@ -101,8 +100,12 @@ pub struct AssertDecimalFailure {
     pub location: Option<SourceLocation>,
 }
 
+/// Diagnostic context retained for one getter execution, including deferred assertions.
+/// VM logs and ABI belong to that invocation; an assertion can add its own explanation.
 #[derive(Debug, Clone)]
 pub struct GetMethodAssertFailure {
+    /// An assertion-specific explanation, or None for a failed getter unwrap.
+    pub message: Option<String>,
     pub get_method_presentation: String,
     pub vm_exit_code: i32,
     pub suggested_name: Option<String>,
@@ -262,6 +265,9 @@ impl AssertFailure {
 #[derive(Debug, Clone)]
 pub struct BuildCache {
     pub built: FxHashMap<PathBuf, CompilationResult>,
+    /// Named contracts whose generated dependencies are current for this run.
+    /// Explicit-path builds do not prepare manifest dependencies.
+    pub(crate) prepared_contracts: FxHashSet<String>,
 }
 
 impl Default for BuildCache {
@@ -275,6 +281,7 @@ impl BuildCache {
     pub fn new() -> Self {
         Self {
             built: FxHashMap::default(),
+            prepared_contracts: FxHashSet::default(),
         }
     }
 
@@ -406,7 +413,7 @@ pub(crate) fn compile_project_contract_with_cache(
     let path_display = path.display().to_string();
 
     let result = if let Some(file_cache) = file_cache {
-        if let Some(cached) = file_cache.get(&path_display, need_debug_info, false, 2, "1.4") {
+        if let Some(cached) = file_cache.get(&path_display, need_debug_info, false, false) {
             tolk_compiler::compiler::CompilerResultSuccess {
                 fift_code: cached.fift_code.unwrap_or_default(),
                 code_boc64: cached.code_boc64,
@@ -419,8 +426,7 @@ pub(crate) fn compile_project_contract_with_cache(
             }
         } else {
             let result = compile_project_contract(acton_config, &path, need_debug_info)?;
-            if let Err(err) =
-                file_cache.put(&path_display, &result, need_debug_info, false, 2, "1.4")
+            if let Err(err) = file_cache.put(&path_display, &result, need_debug_info, false, false)
             {
                 warn!("Failed to cache build for {path_display}: {err}");
             }
@@ -449,7 +455,7 @@ fn compile_project_contract(
     need_debug_info: bool,
 ) -> anyhow::Result<tolk_compiler::compiler::CompilerResultSuccess> {
     let mappings = acton_config.mappings();
-    match tolk_compiler::Compiler::new(2)
+    match tolk_compiler::Compiler::new()
         .with_mappings(&mappings)
         .compile(path, need_debug_info)
     {
@@ -532,6 +538,7 @@ impl Emulations {
 pub struct EmulationsState {
     pub results: FxHashMap<String, Emulations>,
     next_failed_message_id: u64,
+    get_method_diagnostics: Vec<GetMethodAssertFailure>,
 }
 
 impl Default for EmulationsState {
@@ -546,6 +553,7 @@ impl EmulationsState {
         Self {
             results: FxHashMap::default(),
             next_failed_message_id: 1,
+            get_method_diagnostics: Vec::new(),
         }
     }
 
@@ -629,6 +637,20 @@ impl EmulationsState {
             })
             .get_methods
             .push(get_method);
+    }
+
+    /// Retains invocation diagnostics until the emulation state is dropped.
+    /// Handles remain stable across subsequent getters and state clones used by test setup.
+    pub fn save_get_method_diagnostic(&mut self, diagnostic: GetMethodAssertFailure) -> usize {
+        let diagnostic_id = self.get_method_diagnostics.len();
+        self.get_method_diagnostics.push(diagnostic);
+        diagnostic_id
+    }
+
+    /// Retrieves the original getter context for a deferred unwrap or exit-code assertion.
+    #[must_use]
+    pub fn get_method_diagnostic(&self, diagnostic_id: usize) -> Option<&GetMethodAssertFailure> {
+        self.get_method_diagnostics.get(diagnostic_id)
     }
 
     pub fn save_trace_name(&mut self, env_name: &str, lt: u64, trace_name: String) {
@@ -931,25 +953,18 @@ impl MessageIterState {
 #[derive(Clone, Debug)]
 pub struct Wallet {
     pub name: String,
-    pub wallet: TonWallet,
+    pub wallet: rston::Wallet,
     pub seqno: Option<u32>,
 }
 
 impl Wallet {
     pub fn seqno(&self, client: &TonApiClient) -> anyhow::Result<(u32, bool)> {
-        client.get_wallet_seqno(&self.wallet.address.to_base64(true, true, true))
+        client.get_wallet_seqno(&self.wallet.address.display_base64_url(true).to_string())
     }
 
     #[must_use]
     pub fn address(&self) -> StdAddr {
-        StdAddr {
-            anycast: None,
-            address: HashBytes(
-                <[u8; 32]>::try_from(self.wallet.address.hash.as_slice())
-                    .expect("TonAddress hash must be exactly 32 bytes"),
-            ),
-            workchain: self.wallet.address.workchain as i8,
-        }
+        self.wallet.address.clone()
     }
 }
 

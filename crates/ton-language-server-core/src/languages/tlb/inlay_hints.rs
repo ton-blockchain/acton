@@ -67,8 +67,7 @@ fn print_constructor(
     let combinator = declaration.combinator()?;
     let mut result = constructor
         .name()
-        .map(|name| document.text_of(name).to_owned())
-        .unwrap_or_default();
+        .map_or_default(|name| document.text_of(name).to_owned());
 
     if !skip_tag && let Some(tag) = constructor.tag() {
         result.push_str(document.text_of(tag.syntax()));
@@ -88,8 +87,7 @@ fn print_constructor(
     result.push_str(
         combinator
             .name()
-            .map(|name| document.text_of(name))
-            .unwrap_or_default(),
+            .map_or_default(|name| document.text_of(name)),
     );
 
     let parameters = combinator

@@ -28,7 +28,9 @@ use serde_json::json;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
-use ton_api::toncenter::v3::requests::{
+use ton_api::OffchainJsonResolver;
+use toncenter::v3 as v3_types;
+use toncenter::v3::requests::{
     AccountStatesQuery, AddressInformationQuery, AddressesQuery, AdjacentTransactionsQuery,
     BlocksQuery, DnsRecordsQuery, EstimateFeeRequest, JettonBurnsQuery, JettonMastersQuery,
     JettonTransfersQuery, JettonWalletsQuery, MasterchainBlockShardStateQuery,
@@ -39,7 +41,6 @@ use ton_api::toncenter::v3::requests::{
     TransactionsByMessageQuery, TransactionsQuery, VestingQuery, WalletInformationQuery,
     WalletStatesQuery,
 };
-use ton_api::{OffchainJsonResolver, toncenter::v3 as v3_types};
 use toncenter_v3 as v3;
 
 const BLOCK_WORKCHAIN: i32 = 0;
@@ -249,7 +250,7 @@ pub async fn get_wallet_information_v3(
 ) -> impl IntoResponse {
     let use_v2 = payload.use_v2.unwrap_or(false);
     if use_v2 {
-        let request = ton_api::toncenter::v2::requests::AddressInformationRequest {
+        let request = toncenter::v2::requests::AddressInformationRequest {
             address: payload.address,
             seqno: None,
         };
@@ -259,7 +260,9 @@ pub async fn get_wallet_information_v3(
                 return request_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
             }
         };
-        if !state.wallet && state.account_state != "uninitialized" {
+        if !state.wallet
+            && state.account_state != toncenter::v2::responses::AccountStateEnum::Uninitialized
+        {
             return request_error(StatusCode::CONFLICT, "not a wallet");
         }
         return (StatusCode::OK, Json(v3::map_v2_wallet_information(&state))).into_response();
@@ -3013,6 +3016,7 @@ mod tests {
             opcode: Some(opcode),
             fwd_fee: 0,
             ihr_fee: 0,
+            extra_flags: 0,
             created_lt: 0,
             extra_currencies: Vec::new(),
         }

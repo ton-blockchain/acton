@@ -9,7 +9,14 @@ import styles from "./ParsedBodySection.module.css"
 export interface ParsedBodySectionProps
   extends Pick<
     ParsedValueViewProps,
-    "contracts" | "formatAddress" | "onCellInspect" | "onContractClick" | "renderCodeCellDetails"
+    | "addressMode"
+    | "contracts"
+    | "formatAddress"
+    | "onCellInspect"
+    | "onContractClick"
+    | "onDomainClick"
+    | "renderAddress"
+    | "renderCodeCellDetails"
   > {
   readonly parsedBody: ParsedTransactionBody | undefined
   readonly defaultExpanded?: boolean
@@ -18,13 +25,16 @@ export interface ParsedBodySectionProps
 
 export function ParsedBodySection({
   parsedBody,
+  addressMode,
   contracts,
   formatAddress,
   onCellInspect,
   onContractClick,
+  onDomainClick,
+  renderAddress,
   renderCodeCellDetails,
   defaultExpanded = false,
-  title = "Parsed Body",
+  title = "Parsed body",
 }: ParsedBodySectionProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const contentId = useId()
@@ -47,10 +57,13 @@ export function ParsedBodySection({
           <div className={styles.parsedBodyContent}>
             <ParsedValueView
               value={parsedBody.value}
+              addressMode={addressMode}
               contracts={contracts}
               formatAddress={formatAddress}
               onCellInspect={onCellInspect}
               onContractClick={onContractClick}
+              onDomainClick={onDomainClick}
+              renderAddress={renderAddress}
               renderCodeCellDetails={renderCodeCellDetails}
               fallbackTypeName={parsedBody.name}
             />

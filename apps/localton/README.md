@@ -155,7 +155,7 @@ localton bootstrap --state-dir ./networks/demo
 
 The first run performs these operations:
 
-1. It downloads the official TON `v2026.06` archive for the current platform.
+1. It downloads the official TON `v2026.10` archive for the current platform.
 2. It makes sure that the archive has the pinned SHA-256 digest.
 3. It creates DHT, validator, console, liteserver, and wallet keys.
 4. It creates the zerostate and the configuration for `validator-engine`.
@@ -190,6 +190,45 @@ TON_BIN_DIR=/path/to/ton localton bootstrap
 ```
 
 The bootstrap workflow stores this path in `manifest.json`. Later commands use the stored path.
+
+### Install binaries from a custom GitHub release
+
+Select a repository and an exact release tag:
+
+```bash
+ton_bin_dir=$(localton binaries install --repository my-org/ton --release v2026.10-custom)
+localton bootstrap --ton-bin-dir "$ton_bin_dir"
+```
+
+For a private repository, set `GITHUB_TOKEN` before the install command.
+A fine-grained token needs **Contents: read** permission for that repository.
+The command also accepts `--github-token`.
+Localton does not store the token in its cache or network state.
+
+The default asset name matches the current platform:
+
+| Platform | ZIP asset |
+| --- | --- |
+| macOS arm64 | `ton-mac-arm64.zip` |
+| macOS x86_64 | `ton-mac-x86-64.zip` |
+| Linux arm64 | `ton-linux-arm64.zip` |
+| Linux x86_64 | `ton-linux-x86_64.zip` |
+
+Use `--asset custom-build.zip` to select a different ZIP asset.
+The ZIP root must contain `create-state`, `dht-server`, `fift`, `generate-random-id`,
+`lite-client`, `validator-engine`, and `validator-engine-console`.
+It must also contain the `lib/` and `smartcont/` directories.
+
+Localton verifies custom archives against the SHA-256 digest from GitHub.
+If GitHub provides no digest, supply the expected checksum through `--sha256`.
+An explicit checksum takes precedence over the GitHub digest.
+Without `--sha256`, each install command reads the release metadata, even when the archive is cached.
+With `--sha256`, a complete cached installation also works offline.
+
+Custom installations use `<cache-root>/ton/github/<source-hash>/<platform>/`.
+The source hash includes the repository, tag, asset name, and checksum.
+Different builds therefore keep separate directories.
+The default `localton binaries install` command still uses the pinned official release and its built-in checksum.
 
 ### Shared TON binary cache
 
@@ -644,10 +683,16 @@ The configuration API on port `18000` provides these routes:
 
 - `GET /openapi.json` returns its generated OpenAPI document.
 - `GET /` returns the network manifest and service endpoints.
-- `GET /localhost.global.config.json` returns the global configuration.
-- `GET /config` returns the same global configuration.
+- `GET /localhost.global.config.json` returns the global configuration for host clients.
+- `GET /config` returns the global configuration advertised to joining nodes.
 - `POST /faucet` sends one development grant to a node-owned wallet.
 - `GET /livez` and `GET /healthz` return liveness data.
+
+If Docker forwards LiteServer TCP port `18004` to another host port, set
+`LOCALTON_HOST_LITESERVER_PORT` to that host port. The local config response uses
+that port and loopback address. Internal node configuration and `/config` retain
+their original endpoints. The environment variable applies to one run.
+Acton allocates the host port and sets this variable automatically.
 
 The administrative API on port `18001` provides these routes:
 
@@ -703,21 +748,21 @@ The local [`.gitignore`](.gitignore) file excludes state directories, keyrings, 
 
 ## Build the container image
 
-Build the complete image locally:
+Build the complete image from the repository root:
 
 ```bash
-docker build -t localton:dev .
-LOCALTON_IMAGE=localton:dev docker compose up -d
+docker build -f apps/localton/Dockerfile -t localton:dev .
+LOCALTON_IMAGE=localton:dev docker compose -f apps/localton/compose.yaml up -d
 ```
 
 For Localton development from the repository root, reuse the native TON and indexer files from the published image. This command builds the Rust workspace and replaces only the `localton` binary:
 
 ```bash
 just build-localton-dev-image
-ACTON_STUDIO_LOCALTON_IMAGE=localton:dev cargo run -- studio start
+ACTON_LOCALNET_IMAGE=localton:dev cargo run -- studio
 ```
 
-Set `LOCALTON_BASE_IMAGE` to use another base image. Set `ACTON_STUDIO_LOCALTON_IMAGE` to build and run another local tag. The environment variable applies when Studio creates a new full TON network environment. Existing environments keep the image recorded in their runtime configuration.
+Set `LOCALTON_BASE_IMAGE` to use another base image. Set `ACTON_STUDIO_LOCALTON_IMAGE` when running the build recipe to select another local tag, then pass that tag in `ACTON_LOCALNET_IMAGE` when starting Studio. Existing environments keep the image recorded in their runtime configuration.
 
 GitHub Actions publishes `ghcr.io/ton-blockchain/localton` for `linux/amd64` and `linux/arm64`. The workflow publishes `latest`, branch, tag, semantic-version, and commit tags.
 

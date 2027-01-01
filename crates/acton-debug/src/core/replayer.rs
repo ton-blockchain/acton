@@ -523,7 +523,9 @@ pub enum Tick {
     ScopeStart {
         range: SrcRange,
     },
-    ScopeEnd,
+    ScopeEnd {
+        range: SrcRange,
+    },
 
     TvmStackValues {
         stack: RuntimeStack,
@@ -922,13 +924,12 @@ impl TolkReplayer {
     /// Map a `call_stack` frame index to the corresponding `exec_stack` index.
     /// `call_stack` also contains inlined/built-in functions, whereas `exec_stack` only noinline contexts.
     fn exec_idx_for_frame(&self, frame_idx: usize) -> usize {
-        let mut idx = 0;
-        for j in 1..=frame_idx {
-            if !self.call_stack[j].is_inlined {
-                idx += 1;
-            }
-        }
-        idx // 0 (root, before entering "main" or get method) always exists
+        // The root already occupies execution slot zero.
+        self.call_stack[..=frame_idx]
+            .iter()
+            .skip(1)
+            .filter(|frame| !frame.is_inlined)
+            .count()
     }
 
     /// Full path for a `file_id` (as stored in source map JSON).
@@ -1147,8 +1148,10 @@ impl TolkReplayer {
                     range: range.clone(),
                 });
             }
-            DebugMark::ScopeEnd { .. } => {
-                self.pending_ticks.push_back(Tick::ScopeEnd);
+            DebugMark::ScopeEnd { range, .. } => {
+                self.pending_ticks.push_back(Tick::ScopeEnd {
+                    range: range.clone(),
+                });
             }
         }
     }
@@ -1424,10 +1427,15 @@ impl TolkReplayer {
                     });
                 }
             }
-            Tick::ScopeEnd => {
-                if let Some(frame) = self.call_stack.last_mut() {
-                    // .expect("no last frame");
-                    frame.scope_stack.pop();
+            Tick::ScopeEnd { range } => {
+                if let Some(frame) = self.call_stack.last_mut()
+                    && let Some(index) = frame
+                        .scope_stack
+                        .iter()
+                        .rposition(|scope| scope.range == range)
+                {
+                    // Loop transfers can close several nested scopes at once.
+                    frame.scope_stack.truncate(index);
                 }
             }
         }

@@ -1,13 +1,13 @@
 use crate::context::Context;
 use num_bigint::BigInt;
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, CellFamily, Store};
+use rston::models::vm::{Tuple, TupleItem};
+use rston::models::{StdAddr, StdAddrFormat};
 use std::env;
 use std::str::FromStr;
 use ton_emulator::{extension, register_ext_methods};
 use ton_executor::BaseExecutor;
-use tvm_ffi::stack::{Tuple, TupleItem};
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, CellFamily, Store};
-use tycho_types::models::{StdAddr, StdAddrFormat};
 
 extension!(env_int in (Context) with (name: String) using env_int_impl);
 fn env_int_impl(_ctx: &mut Context, stack: &mut Tuple, name: String) -> anyhow::Result<()> {
@@ -88,11 +88,7 @@ extension!(env_cell in (Context) with (name: String) using env_cell_impl);
 fn env_cell_impl(_ctx: &mut Context, stack: &mut Tuple, name: String) -> anyhow::Result<()> {
     match env::var(&name) {
         Ok(val) => {
-            let cell = if let Ok(b) = Boc::decode_base64(&val) {
-                Some(b)
-            } else {
-                Boc::decode_hex(&val).ok()
-            };
+            let cell = Boc::decode_any(&val).ok();
 
             if let Some(cell) = cell {
                 stack.push(TupleItem::Cell(cell));

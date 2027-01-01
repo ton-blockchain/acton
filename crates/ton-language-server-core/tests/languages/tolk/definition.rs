@@ -68,6 +68,20 @@ fn resolves_function_in_same_file() {
 }
 
 #[test]
+fn resolves_user_defined_bytes_alias() {
+    case_tolk_definition(
+        "file:///fixture/main.tolk",
+        r"
+            type bytes32 = bits256;
+            fun main(value: <caret>bytes32) {}
+        ",
+        |_| {},
+        expect![[r"
+            1:16 -> file:///fixture/main.tolk 0:5 resolved"]],
+    );
+}
+
+#[test]
 fn resolves_stdlib_method_on_string_literal() {
     case_tolk_definition(
         "file:///fixture/main.tolk",
@@ -78,7 +92,7 @@ fn resolves_stdlib_method_on_string_literal() {
         "#,
         |_| {},
         expect![[r"
-            1:31 -> file:///__tolk_stdlib__/common.tolk 1079:11 resolved"]],
+            1:31 -> file:///__tolk_stdlib__/common.tolk 1071:11 resolved"]],
     );
 }
 
@@ -517,8 +531,8 @@ fn resolves_stdlib_static_and_generic_methods() {
         ",
         |_| {},
         expect![[r"
-            4:12 -> file:///__tolk_stdlib__/common.tolk 483:6 resolved
-            5:13 -> file:///__tolk_stdlib__/common.tolk 378:13 resolved"]],
+            4:12 -> file:///__tolk_stdlib__/common.tolk 480:6 resolved
+            5:13 -> file:///__tolk_stdlib__/common.tolk 375:13 resolved"]],
     );
 }
 
@@ -540,11 +554,11 @@ fn resolves_chained_generic_stdlib_methods() {
         ",
         |_| {},
         expect![[r"
-            6:9 -> file:///__tolk_stdlib__/common.tolk 1320:12 resolved
-            7:9 -> file:///__tolk_stdlib__/common.tolk 1325:12 resolved
-            7:25 -> file:///__tolk_stdlib__/common.tolk 473:6 resolved
-            7:34 -> file:///__tolk_stdlib__/common.tolk 562:12 resolved
-            8:9 -> file:///__tolk_stdlib__/common.tolk 1299:12 resolved"]],
+            6:9 -> file:///__tolk_stdlib__/common.tolk 1312:12 resolved
+            7:9 -> file:///__tolk_stdlib__/common.tolk 1317:12 resolved
+            7:25 -> file:///__tolk_stdlib__/common.tolk 470:6 resolved
+            7:34 -> file:///__tolk_stdlib__/common.tolk 559:12 resolved
+            8:9 -> file:///__tolk_stdlib__/common.tolk 1291:12 resolved"]],
     );
 }
 
@@ -740,4 +754,18 @@ fn render_definition(caret_position: Position, locations: &[Location]) -> String
 
 fn format_position(position: Position) -> String {
     format!("{}:{}", position.line, position.character)
+}
+
+#[test]
+fn resolves_method_with_nearest_alias_receiver() {
+    case_tolk_definition(
+        "file:///fixture/main.tolk",
+        r"type Id = int;
+type DeepId = Id;
+fun int.pick(self, base: int): int1 { return 0; }
+fun Id.pick(self, alias: int): int2 { return 0; }
+fun main(value: DeepId) { value.<caret>pick(0); }",
+        |_| {},
+        expect!["4:32 -> file:///fixture/main.tolk 3:7 resolved"],
+    );
 }

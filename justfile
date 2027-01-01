@@ -1,7 +1,7 @@
 NEXTEST_PROFILE_ARGS := if env_var_or_default("CI", "") != "" { "-P ci" } else { "" }
 TEST_FEATURE_ARGS := if env_var_or_default("CI", "") != "" { "--features only_ci" } else { "" }
 SOURCE_TRACE_WASM_OUT := env_var_or_default("ACTON_SOURCE_TRACE_WASM_OUT", "/tmp/acton-source-trace-wasm")
-FAUCET_POW_WASM_OUT := env_var_or_default("ACTON_FAUCET_POW_WASM_OUT", justfile_directory() + "/packages/explorer-ui/src/faucet/wasm")
+FAUCET_POW_WASM_OUT := env_var_or_default("ACTON_FAUCET_POW_WASM_OUT", justfile_directory() + "/packages/faucet-ui/src/wasm")
 LOCALTON_DEV_IMAGE := env_var_or_default("ACTON_STUDIO_LOCALTON_IMAGE", "localton:dev")
 LOCALTON_BASE_IMAGE := env_var_or_default("LOCALTON_BASE_IMAGE", "ghcr.io/ton-blockchain/localton:sha-72bf7425d9d034adf81ac7ebd900c7d03182f234")
 
@@ -134,6 +134,7 @@ check-docs:
 
 check-schema:
     cargo run -p xtask -- schema --schema acton-toml --check
+    cargo run -p xtask -- schema --schema genesis-toml --check
     cargo run -p xtask -- schema --schema lint-report --check
     cargo run -p xtask -- schema --schema mutation-rules --check
     cargo run -p xtask -- schema --schema language-server-settings --check
@@ -158,10 +159,14 @@ check-grammar-security:
     cd crates/tree-sitter-tlb && npm audit --audit-level=moderate
     cd crates/tree-sitter-tolk && npm audit --audit-level=moderate
 
+# Rebuild the checked-in decoder embedded in ton-state's standalone storage page.
+ton-state-web:
+    bun build crates/ton-state/web/storage-decoder.ts --target browser --minify --outfile crates/ton-state/src/storage-decoder.js
+
 check-ui-security:
   bun audit --audit-level=moderate
 
-check-security: check-deny check-audit check-templates-security check-grammar-security check-ui-security
+check-security: check-deny check-audit check-ui-security check-templates-security check-grammar-security
 
 check-tolk:
     cargo run -- test
@@ -230,13 +235,23 @@ update-template-wrappers:
 
 precommit: fmt fmt-ui build build-ui check check-ui
 
-clean:
+[env("RUSTC_WRAPPER", "")]
+cargo-clean:
     cargo clean
+    cargo clean --manifest-path apps/actonscan-backend/Cargo.toml
+    cargo clean --manifest-path apps/faucet/Cargo.toml
+    cargo clean --manifest-path apps/faucet-bot/Cargo.toml
+    cargo clean --manifest-path apps/hookshot/Cargo.toml
+    cargo clean --manifest-path apps/localton/Cargo.toml
+    cargo clean --manifest-path apps/verifier/Cargo.toml
+
+clean: cargo-clean
     rm -rf packages/test-ui/dist
     rm -rf packages/studio-ui/dist
 
 generate-schema:
     cargo run -p xtask -- schema --schema acton-toml
+    cargo run -p xtask -- schema --schema genesis-toml
     cargo run -p xtask -- schema --schema lint-report
     cargo run -p xtask -- schema --schema mutation-rules
     cargo run -p xtask -- schema --schema language-server-settings

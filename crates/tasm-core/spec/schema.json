@@ -510,7 +510,7 @@
     },
     "DeltaArg": {
       "type": "object",
-      "description": "Represents argument with specified inner type and delta for it.",
+      "description": "Add the delta to the decoded argument. For an unsigned field with a negative delta, interpret the encoded value modulo 2^len in the interval [delta, 2^len + delta). For example, with four bits and delta -1, only 15 changes to -1. Stack register indices always use ordinary addition.",
       "properties": {
         "$": {
           "type": "string",
@@ -618,7 +618,7 @@
     },
     "LargeIntArg": {
       "type": "object",
-      "description": "Represents a special `PUSHINT_LONG` argument with a range of valid values. This argument can be deserialized as follows: `len = slice.load_uint(5); value = slice.load_uint(3 + ((len & 31) + 2) * 8) )` and serialized as\n\nlen = t === 0n ? 1 : t.toString(2).length + (t < 0n ? 0 : 1);\nlen2 = trunc((len + 7) / 8) - 2;\nif (len2 <= 0 || len2 >= 32) \n    b.store_uint(t, 24);\n    return;\n\ncount_bits = ceil((len - 19) / 8);\nb.store_uint(count_bits, 5);\ndata_bits = 8 * count_bits + 19;\nb.store_int(t, data_bits);\n.",
+      "description": "PUSHINT_LONG stores a five-bit unsigned length n (0 to 30) followed by a signed two's complement integer in 19 + 8 * n bits. Choose the smallest n that fits the value and sign-extend it to that width. The TVM stack accepts signed 257-bit integers, even when the encoded field occupies 259 bits.",
       "properties": {
         "$": {
           "type": "string",
@@ -687,7 +687,7 @@
     },
     "SliceArg": {
       "type": "object",
-      "description": "Represents data slice argument.",
+      "description": "Decode the reference count, including any delta, before reading the length field. Read 8 * bits + pad data bits and remove the completion bit and trailing zeros. Keep the referenced cells intact, including their exotic types.",
       "properties": {
         "$": {
           "type": "string",

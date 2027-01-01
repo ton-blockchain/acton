@@ -8,27 +8,27 @@ use crate::localnet::{
 use crate::types::{BocBytes, Hash256};
 use crate::{LiteServerErrorCode, LocalnetError};
 use anyhow::Context;
-use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::time::{Instant, sleep};
-use ton_liteapi::liteclient::types::LiteError;
-use ton_liteapi::tl::common::{BlockIdExt, LibraryEntry, String as TlString, TransactionId3};
-use ton_liteapi::tl::request::{
+use rston::boc::Boc;
+use rston::boc::ser::BocHeader;
+use rston::liteclient::types::LiteError;
+use rston::models::vm::Tuple;
+use rston::tl::common::{BlockIdExt, LibraryEntry, String as TlString, TransactionId3};
+use rston::tl::request::{
     GetAccountState, GetAllShardsInfo, GetBlock, GetBlockHeader, GetBlockProof, GetConfigAll,
     GetConfigParams, GetLibraries, GetLibrariesWithProof, GetOneTransaction, GetShardBlockProof,
     GetShardInfo, GetTransactions, ListBlockTransactions, LookupBlock, LookupBlockWithProof,
     Request, RunSmcMethod, SendMessage, WaitMasterchainSeqno, WrappedRequest,
 };
-use ton_liteapi::tl::response::{
+use rston::tl::response::{
     AccountState, AllShardsInfo, BlockData, BlockTransactions, BlockTransactionsExt, ConfigInfo,
     CurrentTime, Error as TlServerError, LibraryResult, LibraryResultWithProof, LookupBlockResult,
     PartialBlockProof, Response, RunMethodResult, SendMsgStatus, ShardBlockLink, ShardBlockProof,
     ShardInfo, TransactionId, TransactionInfo, TransactionList, Version,
 };
-use tvm_ffi::stack::Tuple;
-use tycho_types::boc::Boc;
-use tycho_types::boc::ser::BocHeader;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::time::{Instant, sleep};
 
 const SEND_MESSAGE_ACCEPTED_STATUS: u32 = 1;
 const RUN_SMC_METHOD_RESULT_MODE: u32 = 1 << 2;
@@ -346,8 +346,7 @@ async fn get_one_transaction(
     let transaction = transactions
         .into_iter()
         .find(|tx| tx.transaction_id.lt == request.lt)
-        .map(|tx| tx.data.0)
-        .unwrap_or_default();
+        .map_or_default(|tx| tx.data.0);
 
     Ok(Response::TransactionInfo(TransactionInfo {
         id: request.id,
@@ -600,7 +599,7 @@ async fn lookup_block_header_cell(
     node: &Localnet,
     requested_workchain: i32,
     header: &LocalnetBlockHeader,
-) -> anyhow::Result<tycho_types::cell::Cell> {
+) -> anyhow::Result<rston::cell::Cell> {
     let data = if requested_workchain == MASTERCHAIN_WORKCHAIN {
         node.get_masterchain_block_data(header.id.seqno).await?.0
     } else {

@@ -25,7 +25,7 @@ import {useLocalnetRuntime} from "../../LocalnetRuntimeProvider"
 import type {TonClient} from "@acton/explorer-core/api/client"
 import type {LocalnetContract} from "@acton/explorer-core/api/types"
 import {ExplorerAddressChip} from "@acton/explorer-core/components/ExplorerAddressChip"
-import {formatAddress} from "@acton/explorer-core/components/utils"
+import {formatAddress, toRawAddress} from "@acton/explorer-core/components/utils"
 import {useExplorerRoutePaths} from "@acton/explorer-core/hooks/useExplorerRoutePaths"
 import {useAddressFormat} from "@acton/explorer-core/hooks/useNetworkInfo"
 import {localnetContractPath, useLocalnetRoutes} from "../../routes"
@@ -49,7 +49,7 @@ export function ContractsPage({addOpen, client, onAddOpenChange}: ContractsPageP
   const localnetRoutes = useLocalnetRoutes()
   const addressFormat = useAddressFormat()
   const {environment} = useLocalnetRuntime()
-  const simulatorEnabled = supports(environment, "simulator")
+  const transactionEmulatorEnabled = supports(environment, "simulator")
   const [contracts, setContracts] = useState<readonly LocalnetContract[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string>()
@@ -115,7 +115,7 @@ export function ContractsPage({addOpen, client, onAddOpenChange}: ContractsPageP
     void navigate(routes.addressPath(formatAddress(address, false, addressFormat)))
   }
 
-  const openSimulator = (address: string) => {
+  const openTransactionEmulator = (address: string) => {
     const search = new URLSearchParams({
       address: formatAddress(address, false, addressFormat),
     })
@@ -228,7 +228,7 @@ export function ContractsPage({addOpen, client, onAddOpenChange}: ContractsPageP
                     </DataTableCell>
                     <DataTableCell>
                       <ExplorerAddressChip
-                        address={contract.address}
+                        address={toRawAddress(contract.address)}
                         resolveName={false}
                         onAddressClick={openExplorer}
                       />
@@ -251,11 +251,11 @@ export function ContractsPage({addOpen, client, onAddOpenChange}: ContractsPageP
                           icon={<ExternalLink />}
                           onClick={() => openExplorer(contract.address)}
                         />
-                        {simulatorEnabled ? (
+                        {transactionEmulatorEnabled ? (
                           <InlineAction
-                            label="Open in Simulator"
+                            label="Open in transaction emulator"
                             icon={<Waypoints />}
-                            onClick={() => openSimulator(contract.address)}
+                            onClick={() => openTransactionEmulator(contract.address)}
                           />
                         ) : null}
                         <InlineAction

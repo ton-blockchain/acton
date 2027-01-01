@@ -1,0 +1,12 @@
+{
+  "mainnet": {
+    "TON DNS": ["0:b774d95eb20543f186c06b371ab88ad704f7e256130caf96189368a7d0cb6ccf"],
+    "Telegram Usernames": ["0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2"],
+    "Anonymous Telegram Numbers": [
+      "0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2"
+    ]
+  },
+  "testnet": {
+    "TON DNS": ["0:e33ed33a42eb2032059f97d90c706f8400bb256d32139ca707f1564ad699c7dd"]
+  }
+}

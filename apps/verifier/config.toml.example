@@ -1,21 +1,26 @@
 [server]
 bind_addr = "127.0.0.1:3000"
 # api_key = "migration-api-key"
+read_only = false
+# Block verification and source/ABI access. One hex or base64 hash per line.
+# Blank lines and lines starting with # after trimming whitespace are ignored.
+# Docker env: VERIFIER_BLOCKED_CODE_HASHES_PATH=/etc/verifier/blocked-code-hashes.txt.
+# blocked_code_hashes_path = "blocked-code-hashes.txt"
 
 [logging]
 # Supported values: trace, debug, info, warn, error.
 level = "info"
 
-[network]
-# Payment verification supports only testnet.
-name = "testnet"
-
 [toncenter]
-# base_url = "https://testnet.toncenter.com"
-# api_key = "your-api-key"
+# mainnet_base_url = "https://toncenter.com"
+# mainnet_api_key = "your-api-key"
+# testnet_base_url = "https://testnet.toncenter.com"
+# testnet_api_key = "your-api-key"
 
 [payment]
-# Required in production. Use a raw basechain address.
+# Supported values: mainnet, testnet.
+primary_network = "testnet"
+# Required in production. Use a raw basechain address on the selected network.
 # address = "0:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 # min_amount_nano = 500000000 # 0.5 GRAM
 ledger_path = "verifier-payments.sqlite3"
@@ -34,6 +39,19 @@ author_email = "ton-verifier@example.invalid"
 path = "verifier-index.sqlite3"
 
 [compiler]
+# All compilers and versions are allowed unless matched by a rule below.
+# Compiler names are case-insensitive; versions are compared as literal strings.
+# A name matches all versions; name@version matches one exact version, including suffixes.
+# For example: ["tact", "func@0.4.4", "tolk@1.4.1"]. No range or wildcard expansion.
+# Disabled compilers are rejected before payment and compilation.
+# Acton <=1.2.0 is exempt for backward compatibility. Blueprint requires >=0.47.1.
+# Docker env: VERIFIER_COMPILER_DISABLED=tact,func@0.4.4 (used when generating config).
+disabled = []
 node_bin = "node"
 worker_path = "compiler-worker/compile.mjs"
 timeout_ms = 10000
+# Set to -1 to allow unlimited concurrent compilations.
+max_concurrent_compilations = 1
+
+[upload_limits]
+max_request_bytes = 524288

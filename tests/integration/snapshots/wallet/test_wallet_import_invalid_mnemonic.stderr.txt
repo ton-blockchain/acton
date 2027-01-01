@@ -1,4 +1,4 @@
 Error: Invalid mnemonic phrase
 
 Caused by:
-  MnemonicWordsCount: expected 24 words, got 3
+  expected 24 mnemonic words, got 3

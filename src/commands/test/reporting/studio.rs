@@ -10,8 +10,8 @@ use acton_studio::{
     TestRunEventEnvelope, TestRunRecord, TestRunSource, TestRunStats, TestRunStatus,
     is_valid_test_run_id, new_test_run_id, persist_test_run, test_trace_dir,
 };
-use chrono::Utc;
 use crossbeam_channel::{Sender, TrySendError};
+use jiff::Timestamp;
 use serde_json::json;
 
 use super::{TestReport, TestReporter, TestStatus, TestSuiteStats};
@@ -40,6 +40,11 @@ struct StudioEventWorker {
 }
 
 impl StudioReporter {
+    /// Keeps optional viewer outputs with this run, separate from reusable CLI exports.
+    pub(crate) fn artifact_dir(&self) -> PathBuf {
+        acton_studio::test_artifact_dir(&self.project_root, &self.run.id)
+    }
+
     pub(crate) fn prepare(
         project_root: &Path,
         workspace_name: &str,
@@ -62,7 +67,13 @@ impl StudioReporter {
         let project_root =
             dunce::canonicalize(project_root).unwrap_or_else(|_| project_root.to_path_buf());
         let dropped_events = Arc::new(AtomicUsize::new(0));
-        let studio_url = studio_discovery::running_studio_url(&project_root, workspace_name)?;
+        // Studio already owns these runs. Keep their durable reports even when
+        // the server is too busy to answer discovery or receive live events.
+        let studio_url = if source == TestRunSource::Studio {
+            studio_discovery::configured_studio_url(&project_root)?
+        } else {
+            studio_discovery::running_studio_url(&project_root, workspace_name)?
+        };
 
         let event_worker =
             start_event_worker(studio_url, run_id.clone(), Arc::clone(&dropped_events))?;
@@ -163,7 +174,7 @@ impl StudioReporter {
         if self.finished {
             return;
         }
-        let finished_at = Utc::now();
+        let finished_at = Timestamp::now();
         self.run.stats = stats;
         self.run.status = status;
         self.run.finished_at = Some(finished_at);

@@ -5,18 +5,20 @@ use std::{
     time::Duration,
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use utoipa::ToSchema;
 
 const DEFAULT_CONFIG_PATH: &str = "config.toml";
 const CONFIG_PATH_ENV: &str = "VERIFIER_CONFIG";
 const DEFAULT_LOG_LEVEL: &str = "info";
 const MAINNET_TONCENTER_BASE_URL: &str = "https://toncenter.com";
 const TESTNET_TONCENTER_BASE_URL: &str = "https://testnet.toncenter.com";
-const LOCALNET_TONCENTER_BASE_URL: &str = "http://127.0.0.1:5411";
 const DEFAULT_COMPILER_NODE_BIN: &str = "node";
 const DEFAULT_COMPILER_WORKER_PATH: &str = "compiler-worker/compile.mjs";
 const DEFAULT_COMPILER_TIMEOUT_MS: u64 = 10_000;
+pub(crate) const DEFAULT_MAX_CONCURRENT_COMPILATIONS: usize = 1;
+pub(crate) const DEFAULT_MAX_REQUEST_BYTES: usize = 512 * 1024;
 const DEFAULT_SOURCE_REPOSITORY_REMOTE: &str = "origin";
 const DEFAULT_SOURCE_REPOSITORY_STORAGE_ROOT: &str = "sources";
 const DEFAULT_SOURCE_REPOSITORY_COMMIT_ENABLED: bool = true;
@@ -30,25 +32,25 @@ const DEFAULT_PAYMENT_LEDGER_PATH: &str = "verifier-payments.sqlite3";
 pub struct Config {
     bind_addr: SocketAddr,
     api_key: Option<String>,
+    read_only: bool,
+    blocked_code_hashes_path: Option<PathBuf>,
     logging_level: String,
-    network: TonNetwork,
-    toncenter_base_url: Option<String>,
-    toncenter_api_key: Option<String>,
-    source_repository_path: Option<PathBuf>,
-    source_repository_remote: String,
-    source_repository_storage_root: String,
-    source_repository_branch: Option<String>,
-    source_repository_commit_enabled: bool,
-    source_repository_push_enabled: bool,
-    source_repository_author_name: String,
-    source_repository_author_email: String,
+    toncenter_mainnet_base_url: Option<String>,
+    toncenter_mainnet_api_key: Option<String>,
+    toncenter_testnet_base_url: Option<String>,
+    toncenter_testnet_api_key: Option<String>,
+    source_repository: SourceRepositorySettings,
     registry_index_path: PathBuf,
     payment_address: Option<String>,
     payment_min_amount_nano: Option<u64>,
     payment_ledger_path: PathBuf,
+    payment_primary_network: TonNetwork,
     compiler_node_bin: String,
     compiler_worker_path: PathBuf,
     compiler_timeout: Duration,
+    disabled_compilers: Vec<String>,
+    max_concurrent_compilations: Option<usize>,
+    max_request_bytes: usize,
 }
 
 impl Config {
@@ -56,8 +58,8 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns an error if the config file cannot be read, parsed as TOML, or
-    /// selects a network other than testnet.
+    /// Returns an error if the config file cannot be read, parsed as TOML, or has an invalid
+    /// compiler limit.
     pub fn load() -> Result<Self, ConfigError> {
         let path = env::var_os(CONFIG_PATH_ENV)
             .map_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH), PathBuf::from);
@@ -69,8 +71,8 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns an error if the config file cannot be read, parsed as TOML, or
-    /// selects a network other than testnet.
+    /// Returns an error if the config file cannot be read, parsed as TOML, or has an invalid
+    /// compiler limit.
     pub fn load_from_path(path: impl AsRef<Path>) -> Result<Self, ConfigError> {
         let path = path.as_ref();
         let raw_config = fs::read_to_string(path).map_err(|source| ConfigError::Read {
@@ -83,14 +85,7 @@ impl Config {
                 source,
             })?;
 
-        let config = file.into_config();
-        if config.network != TonNetwork::Testnet {
-            return Err(ConfigError::UnsupportedNetwork {
-                network: config.network,
-            });
-        }
-
-        Ok(config)
+        file.into_config()
     }
 
     #[must_use]
@@ -104,65 +99,47 @@ impl Config {
     }
 
     #[must_use]
+    pub const fn read_only(&self) -> bool {
+        self.read_only
+    }
+
+    #[must_use]
+    pub fn blocked_code_hashes_path(&self) -> Option<&Path> {
+        self.blocked_code_hashes_path.as_deref()
+    }
+
+    #[must_use]
     pub fn logging_level(&self) -> &str {
         &self.logging_level
     }
 
     #[must_use]
-    pub const fn network(&self) -> TonNetwork {
-        self.network
-    }
-
-    #[must_use]
-    pub fn toncenter_base_url(&self) -> &str {
-        self.toncenter_base_url
+    pub fn toncenter_mainnet_base_url(&self) -> &str {
+        self.toncenter_mainnet_base_url
             .as_deref()
-            .unwrap_or_else(|| self.network.default_toncenter_base_url())
+            .unwrap_or(TonNetwork::Mainnet.default_toncenter_base_url())
     }
 
     #[must_use]
-    pub fn toncenter_api_key(&self) -> Option<&str> {
-        self.toncenter_api_key.as_deref()
+    pub fn toncenter_mainnet_api_key(&self) -> Option<&str> {
+        self.toncenter_mainnet_api_key.as_deref()
     }
 
     #[must_use]
-    pub fn source_repository_path(&self) -> Option<&Path> {
-        self.source_repository_path.as_deref()
+    pub fn toncenter_testnet_base_url(&self) -> &str {
+        self.toncenter_testnet_base_url
+            .as_deref()
+            .unwrap_or(TonNetwork::Testnet.default_toncenter_base_url())
     }
 
     #[must_use]
-    pub fn source_repository_remote(&self) -> &str {
-        &self.source_repository_remote
+    pub fn toncenter_testnet_api_key(&self) -> Option<&str> {
+        self.toncenter_testnet_api_key.as_deref()
     }
 
     #[must_use]
-    pub fn source_repository_storage_root(&self) -> &str {
-        &self.source_repository_storage_root
-    }
-
-    #[must_use]
-    pub fn source_repository_branch(&self) -> Option<&str> {
-        self.source_repository_branch.as_deref()
-    }
-
-    #[must_use]
-    pub const fn source_repository_commit_enabled(&self) -> bool {
-        self.source_repository_commit_enabled
-    }
-
-    #[must_use]
-    pub const fn source_repository_push_enabled(&self) -> bool {
-        self.source_repository_push_enabled
-    }
-
-    #[must_use]
-    pub fn source_repository_author_name(&self) -> &str {
-        &self.source_repository_author_name
-    }
-
-    #[must_use]
-    pub fn source_repository_author_email(&self) -> &str {
-        &self.source_repository_author_email
+    pub const fn source_repository(&self) -> &SourceRepositorySettings {
+        &self.source_repository
     }
 
     #[must_use]
@@ -186,6 +163,11 @@ impl Config {
     }
 
     #[must_use]
+    pub const fn payment_primary_network(&self) -> TonNetwork {
+        self.payment_primary_network
+    }
+
+    #[must_use]
     pub fn compiler_node_bin(&self) -> &str {
         &self.compiler_node_bin
     }
@@ -199,6 +181,21 @@ impl Config {
     pub const fn compiler_timeout(&self) -> Duration {
         self.compiler_timeout
     }
+
+    #[must_use]
+    pub fn disabled_compilers(&self) -> &[String] {
+        &self.disabled_compilers
+    }
+
+    #[must_use]
+    pub const fn max_concurrent_compilations(&self) -> Option<usize> {
+        self.max_concurrent_compilations
+    }
+
+    #[must_use]
+    pub const fn max_request_bytes(&self) -> usize {
+        self.max_request_bytes
+    }
 }
 
 impl Default for Config {
@@ -206,48 +203,41 @@ impl Default for Config {
         Self {
             bind_addr: default_bind_addr(),
             api_key: None,
+            read_only: false,
+            blocked_code_hashes_path: None,
             logging_level: DEFAULT_LOG_LEVEL.to_owned(),
-            network: TonNetwork::Testnet,
-            toncenter_base_url: None,
-            toncenter_api_key: None,
-            source_repository_path: None,
-            source_repository_remote: DEFAULT_SOURCE_REPOSITORY_REMOTE.to_owned(),
-            source_repository_storage_root: DEFAULT_SOURCE_REPOSITORY_STORAGE_ROOT.to_owned(),
-            source_repository_branch: None,
-            source_repository_commit_enabled: DEFAULT_SOURCE_REPOSITORY_COMMIT_ENABLED,
-            source_repository_push_enabled: DEFAULT_SOURCE_REPOSITORY_PUSH_ENABLED,
-            source_repository_author_name: DEFAULT_SOURCE_REPOSITORY_AUTHOR_NAME.to_owned(),
-            source_repository_author_email: DEFAULT_SOURCE_REPOSITORY_AUTHOR_EMAIL.to_owned(),
+            toncenter_mainnet_base_url: None,
+            toncenter_mainnet_api_key: None,
+            toncenter_testnet_base_url: None,
+            toncenter_testnet_api_key: None,
+            source_repository: SourceRepositorySettings::default(),
             registry_index_path: PathBuf::from(DEFAULT_REGISTRY_INDEX_PATH),
             payment_address: None,
             payment_min_amount_nano: None,
             payment_ledger_path: PathBuf::from(DEFAULT_PAYMENT_LEDGER_PATH),
+            payment_primary_network: TonNetwork::Testnet,
             compiler_node_bin: DEFAULT_COMPILER_NODE_BIN.to_owned(),
             compiler_worker_path: PathBuf::from(DEFAULT_COMPILER_WORKER_PATH),
             compiler_timeout: Duration::from_millis(DEFAULT_COMPILER_TIMEOUT_MS),
+            disabled_compilers: Vec::new(),
+            max_concurrent_compilations: Some(DEFAULT_MAX_CONCURRENT_COMPILATIONS),
+            max_request_bytes: DEFAULT_MAX_REQUEST_BYTES,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TonNetwork {
     Mainnet,
     Testnet,
-    Localnet,
 }
 
 impl TonNetwork {
-    #[must_use]
-    pub const fn uses_testnet_address_format(self) -> bool {
-        matches!(self, Self::Testnet | Self::Localnet)
-    }
-
     const fn default_toncenter_base_url(self) -> &'static str {
         match self {
             Self::Mainnet => MAINNET_TONCENTER_BASE_URL,
             Self::Testnet => TESTNET_TONCENTER_BASE_URL,
-            Self::Localnet => LOCALNET_TONCENTER_BASE_URL,
         }
     }
 }
@@ -257,7 +247,6 @@ impl fmt::Display for TonNetwork {
         match self {
             Self::Mainnet => formatter.write_str("mainnet"),
             Self::Testnet => formatter.write_str("testnet"),
-            Self::Localnet => formatter.write_str("localnet"),
         }
     }
 }
@@ -271,8 +260,8 @@ pub enum ConfigError {
         path: PathBuf,
         source: toml::de::Error,
     },
-    #[error("unsupported network {network}: verifier supports only testnet")]
-    UnsupportedNetwork { network: TonNetwork },
+    #[error("compiler max_concurrent_compilations must be -1 or a positive integer, got {value}")]
+    InvalidCompilerConcurrency { value: i64 },
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -282,57 +271,49 @@ struct ConfigFile {
     #[serde(default)]
     logging: LoggingConfig,
     #[serde(default)]
-    network: NetworkConfig,
-    #[serde(default)]
     toncenter: ToncenterConfig,
     #[serde(default)]
-    source_repository: SourceRepositoryConfig,
+    source_repository: SourceRepositorySettings,
     #[serde(default)]
     registry_index: RegistryIndexConfig,
     #[serde(default)]
     payment: PaymentConfig,
     #[serde(default)]
     compiler: CompilerConfig,
+    #[serde(default)]
+    upload_limits: UploadLimitsConfig,
 }
 
 impl ConfigFile {
-    fn into_config(self) -> Config {
-        Config {
+    fn into_config(self) -> Result<Config, ConfigError> {
+        let max_concurrent_compilations = match self
+            .compiler
+            .max_concurrent_compilations
+            .unwrap_or(DEFAULT_MAX_CONCURRENT_COMPILATIONS as i64)
+        {
+            -1 => None,
+            value if value > 0 => {
+                let value = usize::try_from(value)
+                    .map_err(|_| ConfigError::InvalidCompilerConcurrency { value })?;
+                Some(value)
+            }
+            value => return Err(ConfigError::InvalidCompilerConcurrency { value }),
+        };
+
+        Ok(Config {
             bind_addr: self.server.bind_addr.unwrap_or_else(default_bind_addr),
             api_key: self.server.api_key.filter(|api_key| !api_key.is_empty()),
+            read_only: self.server.read_only.unwrap_or(false),
+            blocked_code_hashes_path: self.server.blocked_code_hashes_path,
             logging_level: self
                 .logging
                 .level
                 .unwrap_or_else(|| DEFAULT_LOG_LEVEL.to_owned()),
-            network: self.network.name.unwrap_or(TonNetwork::Testnet),
-            toncenter_base_url: self.toncenter.base_url,
-            toncenter_api_key: self.toncenter.api_key,
-            source_repository_path: self.source_repository.path,
-            source_repository_remote: self
-                .source_repository
-                .remote
-                .unwrap_or_else(|| DEFAULT_SOURCE_REPOSITORY_REMOTE.to_owned()),
-            source_repository_storage_root: self
-                .source_repository
-                .storage_root
-                .unwrap_or_else(|| DEFAULT_SOURCE_REPOSITORY_STORAGE_ROOT.to_owned()),
-            source_repository_branch: self.source_repository.branch,
-            source_repository_commit_enabled: self
-                .source_repository
-                .commit_enabled
-                .unwrap_or(DEFAULT_SOURCE_REPOSITORY_COMMIT_ENABLED),
-            source_repository_push_enabled: self
-                .source_repository
-                .push_enabled
-                .unwrap_or(DEFAULT_SOURCE_REPOSITORY_PUSH_ENABLED),
-            source_repository_author_name: self
-                .source_repository
-                .author_name
-                .unwrap_or_else(|| DEFAULT_SOURCE_REPOSITORY_AUTHOR_NAME.to_owned()),
-            source_repository_author_email: self
-                .source_repository
-                .author_email
-                .unwrap_or_else(|| DEFAULT_SOURCE_REPOSITORY_AUTHOR_EMAIL.to_owned()),
+            toncenter_mainnet_base_url: self.toncenter.mainnet_base_url,
+            toncenter_mainnet_api_key: self.toncenter.mainnet_api_key,
+            toncenter_testnet_base_url: self.toncenter.testnet_base_url,
+            toncenter_testnet_api_key: self.toncenter.testnet_api_key,
+            source_repository: self.source_repository,
             registry_index_path: self
                 .registry_index
                 .path
@@ -343,6 +324,7 @@ impl ConfigFile {
                 .payment
                 .ledger_path
                 .unwrap_or_else(|| PathBuf::from(DEFAULT_PAYMENT_LEDGER_PATH)),
+            payment_primary_network: self.payment.primary_network.unwrap_or(TonNetwork::Testnet),
             compiler_node_bin: self
                 .compiler
                 .node_bin
@@ -356,7 +338,13 @@ impl ConfigFile {
                     .timeout_ms
                     .unwrap_or(DEFAULT_COMPILER_TIMEOUT_MS),
             ),
-        }
+            max_concurrent_compilations,
+            disabled_compilers: self.compiler.disabled.unwrap_or_default(),
+            max_request_bytes: self
+                .upload_limits
+                .request
+                .unwrap_or(DEFAULT_MAX_REQUEST_BYTES),
+        })
     }
 }
 
@@ -364,6 +352,8 @@ impl ConfigFile {
 struct ServerConfig {
     bind_addr: Option<SocketAddr>,
     api_key: Option<String>,
+    read_only: Option<bool>,
+    blocked_code_hashes_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -372,26 +362,39 @@ struct LoggingConfig {
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct NetworkConfig {
-    name: Option<TonNetwork>,
-}
-
-#[derive(Debug, Default, Deserialize)]
 struct ToncenterConfig {
-    base_url: Option<String>,
-    api_key: Option<String>,
+    mainnet_base_url: Option<String>,
+    mainnet_api_key: Option<String>,
+    testnet_base_url: Option<String>,
+    testnet_api_key: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct SourceRepositoryConfig {
-    path: Option<PathBuf>,
-    remote: Option<String>,
-    storage_root: Option<String>,
-    branch: Option<String>,
-    commit_enabled: Option<bool>,
-    push_enabled: Option<bool>,
-    author_name: Option<String>,
-    author_email: Option<String>,
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct SourceRepositorySettings {
+    pub path: Option<PathBuf>,
+    pub remote: String,
+    pub storage_root: String,
+    pub branch: Option<String>,
+    pub commit_enabled: bool,
+    pub push_enabled: bool,
+    pub author_name: String,
+    pub author_email: String,
+}
+
+impl Default for SourceRepositorySettings {
+    fn default() -> Self {
+        Self {
+            path: None,
+            remote: DEFAULT_SOURCE_REPOSITORY_REMOTE.to_owned(),
+            storage_root: DEFAULT_SOURCE_REPOSITORY_STORAGE_ROOT.to_owned(),
+            branch: None,
+            commit_enabled: DEFAULT_SOURCE_REPOSITORY_COMMIT_ENABLED,
+            push_enabled: DEFAULT_SOURCE_REPOSITORY_PUSH_ENABLED,
+            author_name: DEFAULT_SOURCE_REPOSITORY_AUTHOR_NAME.to_owned(),
+            author_email: DEFAULT_SOURCE_REPOSITORY_AUTHOR_EMAIL.to_owned(),
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -401,6 +404,7 @@ struct RegistryIndexConfig {
 
 #[derive(Debug, Default, Deserialize)]
 struct PaymentConfig {
+    primary_network: Option<TonNetwork>,
     address: Option<String>,
     min_amount_nano: Option<u64>,
     ledger_path: Option<PathBuf>,
@@ -408,9 +412,17 @@ struct PaymentConfig {
 
 #[derive(Debug, Default, Deserialize)]
 struct CompilerConfig {
+    disabled: Option<Vec<String>>,
     node_bin: Option<String>,
     worker_path: Option<PathBuf>,
     timeout_ms: Option<u64>,
+    max_concurrent_compilations: Option<i64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct UploadLimitsConfig {
+    #[serde(rename = "max_request_bytes")]
+    request: Option<usize>,
 }
 
 const fn default_bind_addr() -> SocketAddr {

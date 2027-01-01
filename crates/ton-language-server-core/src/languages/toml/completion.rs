@@ -42,7 +42,7 @@ pub(super) fn completion(
             replacement_range,
         } => schema
             .completion_for_path(&object_path)
-            .map(|completion| {
+            .map_or_default(|completion| {
                 let is_top_level = object_path.is_empty();
                 completion
                     .properties
@@ -59,16 +59,14 @@ pub(super) fn completion(
                         )
                     })
                     .collect()
-            })
-            .unwrap_or_default(),
+            }),
         CompletionContext::Values {
             value_path,
             in_string,
             replacement_range,
         } => schema
             .summary_for_path(&value_path)
-            .map(|doc| value_items(doc, in_string, replacement_range))
-            .unwrap_or_default(),
+            .map_or_default(|doc| value_items(doc, in_string, replacement_range)),
     };
 
     CompletionList::new(items)

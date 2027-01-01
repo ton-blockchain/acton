@@ -1,12 +1,14 @@
 use std::env;
+use std::fs::OpenOptions;
+use std::io::Write;
 
-use anyhow::Result;
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use anyhow::{Context, Result};
 use clap::Args;
+use jiff::{SignedDuration, Timestamp};
 
 const CI_ENV: &str = "CI";
 
-pub(crate) const DEFAULT_LAST_ACCESSED_DELETE_AFTER_DAYS: i64 = 1;
+pub(crate) const DEFAULT_LAST_ACCESSED_DELETE_AFTER_DAYS: i64 = 2;
 pub(crate) const DEFAULT_CREATED_DELETE_AFTER_DAYS: i64 = 3;
 
 #[derive(Args, Debug, Clone, Copy)]
@@ -19,6 +21,12 @@ pub(crate) struct CacheCleanupOptions {
         help = "Show which cache entries would be deleted without deleting them. Defaults to `true` outside CI and `false` in CI when omitted"
     )]
     pub(crate) dry_run: Option<bool>,
+
+    #[arg(
+        long = "summary",
+        help = "Append a Markdown cleanup report to GITHUB_STEP_SUMMARY even outside CI. Enabled by default in CI"
+    )]
+    pub(crate) summary: bool,
 
     #[arg(
         long = "last-accessed-days",
@@ -58,11 +66,12 @@ pub(crate) struct ActionsCacheEntry {
     pub(crate) branch: String,
     pub(crate) key: String,
     pub(crate) size: u64,
-    pub(crate) created_at: DateTime<Utc>,
-    pub(crate) last_accessed_at: Option<DateTime<Utc>>,
+    pub(crate) created_at: Timestamp,
+    pub(crate) last_accessed_at: Option<Timestamp>,
 }
 
 pub(crate) fn run_cache_cleanup<F>(
+    provider: &str,
     options: CacheCleanupOptions,
     entries: Vec<ActionsCacheEntry>,
     mut delete_entry: F,
@@ -71,7 +80,7 @@ where
     F: FnMut(&ActionsCacheEntry) -> Result<()>,
 {
     let policy = options.policy();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (to_delete, to_keep) = plan_cache_cleanup(entries, &now, &policy);
 
     let is_ci = env::var(CI_ENV) == Ok("true".to_string());
@@ -85,38 +94,112 @@ where
 
     print_prune_plan(dry_run, &policy, &to_delete, &to_keep);
 
+    let mut deleted_count = 0;
+    let result = (|| {
+        if dry_run {
+            println!();
+            println!("Dry run: no cache entries were deleted.");
+            return Ok(());
+        }
+
+        if to_delete.is_empty() {
+            println!();
+            println!("No cache entries to delete.");
+            return Ok(());
+        }
+
+        println!();
+        println!("Deleting {} cache entries...", to_delete.len());
+
+        for entry in &to_delete {
+            delete_entry(entry)?;
+            deleted_count += 1;
+            println!("Deleted {}  {}  {}", entry.id, entry.branch, entry.key);
+        }
+
+        let deleted_size = total_entries_size(&to_delete);
+        let kept_size = total_entries_size(&to_keep);
+        let total_cache_size = deleted_size + kept_size;
+
+        println!();
+        println!(
+            "Deleted {} cache entries, freed {} of {} total, kept {}.",
+            to_delete.len(),
+            human_size(deleted_size),
+            human_size(total_cache_size),
+            to_keep.len()
+        );
+
+        Ok(())
+    })();
+
+    if (options.summary || is_ci)
+        && let Err(error) = append_step_summary(
+            provider,
+            dry_run,
+            &to_delete,
+            &to_keep,
+            deleted_count,
+            result.is_ok(),
+        )
+    {
+        eprintln!("Warning: failed to write cache cleanup summary: {error:#}");
+    }
+
+    result
+}
+
+fn append_step_summary(
+    provider: &str,
+    dry_run: bool,
+    to_delete: &[ActionsCacheEntry],
+    to_keep: &[ActionsCacheEntry],
+    deleted_count: usize,
+    success: bool,
+) -> Result<()> {
+    let Some(path) = env::var_os("GITHUB_STEP_SUMMARY") else {
+        return Ok(());
+    };
+
+    let mut summary = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .context("failed to open GITHUB_STEP_SUMMARY")?;
+
+    let status = if success { "success" } else { "failure" };
+    writeln!(summary, "\n## {provider} Actions cache cleanup\n")?;
+    writeln!(summary, "- Status: {status}")?;
+    writeln!(summary, "- Dry run: {dry_run}\n")?;
+    writeln!(summary, "| Cache entries | Count | Size |")?;
+    writeln!(summary, "| --- | ---: | ---: |")?;
+
+    let found_count = to_delete.len() + to_keep.len();
+    let planned_size = total_entries_size(to_delete);
+    let found_size = planned_size + total_entries_size(to_keep);
+    let deleted_size = total_entries_size(&to_delete[..deleted_count]);
+    for (label, count, size) in [
+        ("Found", found_count, found_size),
+        ("Planned for deletion", to_delete.len(), planned_size),
+        ("Deleted (freed)", deleted_count, deleted_size),
+        (
+            "Remaining",
+            found_count - deleted_count,
+            found_size - deleted_size,
+        ),
+    ] {
+        writeln!(summary, "| {label} | {count} | {} |", human_size(size))?;
+    }
+    writeln!(summary)?;
+
     if dry_run {
-        println!();
-        println!("Dry run: no cache entries were deleted.");
-        return Ok(());
+        writeln!(summary, "Dry run: no cache entries were deleted.\n")?;
+    } else if !success {
+        writeln!(
+            summary,
+            "Cleanup stopped after an error. See the cleanup step logs for details.\n"
+        )?;
     }
-
-    if to_delete.is_empty() {
-        println!();
-        println!("No cache entries to delete.");
-        return Ok(());
-    }
-
-    println!();
-    println!("Deleting {} cache entries...", to_delete.len());
-
-    for entry in &to_delete {
-        delete_entry(entry)?;
-        println!("Deleted {}  {}  {}", entry.id, entry.branch, entry.key);
-    }
-
-    let deleted_size = total_entries_size(&to_delete);
-    let kept_size = total_entries_size(&to_keep);
-    let total_cache_size = deleted_size + kept_size;
-
-    println!();
-    println!(
-        "Deleted {} cache entries, freed {} of {} total, kept {}.",
-        to_delete.len(),
-        human_size(deleted_size),
-        human_size(total_cache_size),
-        to_keep.len()
-    );
 
     Ok(())
 }
@@ -230,27 +313,26 @@ fn print_entries_table(title: &str, entries: &[ActionsCacheEntry]) {
     }
 }
 
-fn format_timestamp(timestamp: &DateTime<Utc>) -> String {
-    timestamp.to_rfc3339_opts(SecondsFormat::Secs, true)
+fn format_timestamp(timestamp: &Timestamp) -> String {
+    format!("{timestamp:.0}")
 }
 
-fn format_optional_timestamp(timestamp: Option<&DateTime<Utc>>) -> String {
+fn format_optional_timestamp(timestamp: Option<&Timestamp>) -> String {
     timestamp.map_or_else(|| "never".to_owned(), format_timestamp)
 }
 
-fn should_delete(entry: &ActionsCacheEntry, now: &DateTime<Utc>, policy: &CleanupPolicy) -> bool {
-    let last_accessed_cutoff = now.to_owned() - Duration::days(policy.last_accessed_days);
-    let created_cutoff = now.to_owned() - Duration::days(policy.created_days);
+fn should_delete(entry: &ActionsCacheEntry, now: &Timestamp, policy: &CleanupPolicy) -> bool {
+    let (timestamp, days) = match entry.last_accessed_at {
+        Some(last_accessed) => (last_accessed, policy.last_accessed_days),
+        None => (entry.created_at, policy.created_days),
+    };
 
-    match entry.last_accessed_at.as_ref() {
-        Some(last_accessed_at) => last_accessed_at < &last_accessed_cutoff,
-        None => entry.created_at < created_cutoff,
-    }
+    now.duration_since(timestamp) > SignedDuration::from_secs(days.saturating_mul(86_400))
 }
 
 fn plan_cache_cleanup(
     entries: Vec<ActionsCacheEntry>,
-    now: &DateTime<Utc>,
+    now: &Timestamp,
     policy: &CleanupPolicy,
 ) -> (Vec<ActionsCacheEntry>, Vec<ActionsCacheEntry>) {
     let (to_delete, to_keep): (Vec<ActionsCacheEntry>, Vec<ActionsCacheEntry>) = entries
@@ -266,7 +348,12 @@ fn plan_cache_cleanup(
             .into_iter()
             .partition(|entry| entry.last_accessed_at.is_some());
 
-    let to_keep = to_keep.into_iter().chain(protected_entries).collect();
+    let to_keep: Vec<ActionsCacheEntry> = to_keep.into_iter().chain(protected_entries).collect();
+
+    if to_keep.is_empty() && !to_delete.is_empty() {
+        println!("Skipping cache deletion because it would leave no cache entries.");
+        return (Vec::new(), to_delete);
+    }
 
     (to_delete, to_keep)
 }

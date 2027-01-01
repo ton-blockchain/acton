@@ -231,6 +231,38 @@ const externalOutMessage = (body: Cell) => ({
 })
 
 describe("decodeMessageBody", () => {
+  test("decodes rich bounced bodies from the original payload reference", () => {
+    const receiverAbi = createUintMessageAbi({
+      contractName: "BouncedReceiver",
+      messageName: "OriginalOutgoing",
+      direction: "outgoing",
+      prefix: 1,
+    })
+    const original = beginCell().storeUint(1, 32).storeUint(42, 32).endCell()
+    const body = beginCell()
+      .storeUint(0xff_ff_ff_fe, 32)
+      .storeRef(original)
+      .storeRef(beginCell().storeCoins(0n).storeBit(false).storeUint(0, 96).endCell())
+      .storeUint(0, 8)
+      .storeInt(-14, 32)
+      .storeBit(false)
+      .endCell()
+
+    expect(
+      decodeMessageBody(
+        internalMessage(body, true),
+        contractsByAddress([receiverAddress, receiverAbi]),
+      ),
+    ).toMatchSnapshot()
+  })
+
+  test("does not use rich bounce diagnostics as an opcode when the original ref is missing", () => {
+    const body = beginCell().storeUint(0xff_ff_ff_fe, 32).storeUint(1, 32).endCell()
+
+    expect(getMessageOpcode(internalMessage(body, true))).toMatchSnapshot()
+    expect(decodeMessageBody(internalMessage(body, true), new Map())).toMatchSnapshot()
+  })
+
   test("decodes a single prefixless Wallet V4 external message before a text comment", () => {
     const body = beginCell()
       .storeUint(0n, 512)
@@ -492,6 +524,37 @@ describe("decodeMessageBody", () => {
     ).toMatchSnapshot()
   })
 
+  test("decodes the domain label in a TON DNS collection deployment", () => {
+    const dnsCollectionAbi: ContractABI = {
+      ...counterAbi,
+      contract_name: "DnsCollection",
+      declarations: [
+        {
+          fields: [{name: "domain", ty_idx: 14}],
+          kind: "struct",
+          name: "DnsCollectionDeployDomain",
+          prefix: {prefix_len: 32, prefix_num: 0},
+          ty_idx: 12,
+        },
+      ],
+      incoming_messages: [{body_ty_idx: 12}],
+      unique_types: [
+        ...counterAbi.unique_types.slice(0, 12),
+        {kind: "StructRef", struct_name: "DnsCollectionDeployDomain"},
+        counterAbi.unique_types[13],
+        {kind: "remaining"},
+      ],
+    }
+    const body = beginCell().storeUint(0, 32).storeStringTail("petrmakhnev").endCell()
+
+    expect(
+      decodeMessageBody(
+        internalMessage(body),
+        contractsByAddress([receiverAddress, dnsCollectionAbi]),
+      ),
+    ).toMatchSnapshot()
+  })
+
   test("returns undefined when no ABI or built-in parser matches", () => {
     const receiverAbi = createUintMessageAbi({
       contractName: "InternalReceiver",
@@ -513,10 +576,10 @@ describe("decodeCellWithAbi", () => {
 
     expect(decodeCellWithAbi(cell, extendedAbi)).toEqual({
       category: "comment",
-      name: "Text Comment",
+      name: "Text comment",
       value: {
         kind: "object",
-        typeName: "Text Comment",
+        typeName: "Text comment",
         entries: [{key: "text", value: {kind: "scalar", value: "hello"}}],
       },
       provenance: {source: "text-comment", parser: "built-in"},
@@ -614,6 +677,55 @@ describe("decodeCellWithAbi", () => {
         codeHashes: ["counter-code-hash"],
       },
     })
+  })
+
+  test("decodes the TON DNS collection metadata URL from storage", () => {
+    const dnsCollectionAbi: ContractABI = {
+      ...counterAbi,
+      contract_name: "DnsCollection",
+      declarations: [
+        {
+          fields: [
+            {name: "collectionContent", ty_idx: 16},
+            {name: "nftItemCode", ty_idx: 3},
+          ],
+          kind: "struct",
+          name: "DnsCollectionStorage",
+          ty_idx: 17,
+        },
+        {
+          fields: [
+            {name: "offchainTag", ty_idx: 15},
+            {name: "url", ty_idx: 14},
+          ],
+          kind: "struct",
+          name: "DnsCollectionOffchainContent",
+          ty_idx: 18,
+        },
+      ],
+      incoming_messages: [],
+      storage: {storage_ty_idx: 17},
+      unique_types: [
+        ...counterAbi.unique_types,
+        {kind: "remaining"},
+        {kind: "uintN", n: 8},
+        {kind: "cellOf", inner_ty_idx: 18},
+        {kind: "StructRef", struct_name: "DnsCollectionStorage"},
+        {kind: "StructRef", struct_name: "DnsCollectionOffchainContent"},
+      ],
+    }
+    const content = beginCell()
+      .storeUint(1, 8)
+      .storeStringTail("https://example.com/dns.json")
+      .endCell()
+    const storage = beginCell().storeRef(content).storeRef(beginCell().endCell()).endCell()
+
+    expect(
+      decodeCellWithAbi(storage, {
+        compiler_abi: dnsCollectionAbi,
+        code_hashes: [],
+      }),
+    ).toMatchSnapshot()
   })
 
   test("returns undefined when the cell matches no ABI schema", () => {

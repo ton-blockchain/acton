@@ -24,16 +24,12 @@ fn render_hints(hints: &[InlayHint]) -> String {
     hints
         .iter()
         .map(|hint| {
-            let edit = hint
-                .text_edits
-                .first()
-                .map(|edit| {
-                    format!(
-                        "{}:{}={}",
-                        edit.range.start.line, edit.range.start.character, edit.new_text
-                    )
-                })
-                .unwrap_or_default();
+            let edit = hint.text_edits.first().map_or_default(|edit| {
+                format!(
+                    "{}:{}={}",
+                    edit.range.start.line, edit.range.start.character, edit.new_text
+                )
+            });
             format!(
                 "{}:{} {} edit={edit}",
                 hint.position.line, hint.position.character, hint.label

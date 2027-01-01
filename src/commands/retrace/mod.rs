@@ -2,17 +2,17 @@ use crate::commands::common::error_fmt;
 use crate::formatter::FormatterContext;
 use crate::stdlib;
 use acton_config::color::OwoColorize;
-use acton_config::config::{ActonConfig, project_root as configured_project_root};
+use acton_config::config::{ActonConfig, manifest_path, project_root as configured_project_root};
 use acton_debug::replayer::TolkReplayer;
 use acton_debug::serve_single_replayer_dap;
 use anyhow::{Context, anyhow};
+use rston::boc::Boc;
+use rston::cell::Cell;
+use rston::models::{IntAddr, OutAction, RelaxedMsgInfo, TickTock, TxInfo};
 use std::collections::HashMap;
 use std::fs;
 use std::str::FromStr;
 use ton_retrace::{ComputeInfo, Network, retrace};
-use tycho_types::boc::Boc;
-use tycho_types::cell::Cell;
-use tycho_types::models::{IntAddr, OutAction, RelaxedMsgInfo};
 
 struct ContractTraceArtifacts {
     code_cell: Cell,
@@ -60,9 +60,16 @@ pub fn retrace_cmd(
         vec![Network::Mainnet, Network::Testnet]
     };
 
+    let config = if manifest_path().exists() {
+        ActonConfig::load_manifest()?
+    } else {
+        ActonConfig::default()
+    };
+    let custom_networks = config.custom_networks();
+
     let mut last_error = None;
     for network in networks {
-        let retrace_future = retrace(network.clone(), &hash, HashMap::new());
+        let retrace_future = retrace(network.clone(), &hash, HashMap::new(), &custom_networks);
         match rt.block_on(retrace_future) {
             Ok(result) => {
                 if let Some(logs_dir) = &logs_dir {
@@ -133,16 +140,14 @@ fn print_retrace_result(
         ComputeInfo::Skipped => false,
     };
 
+    let tx_info = tx.raw.load_info().ok();
+    let action_phase = match &tx_info {
+        Some(TxInfo::Ordinary(info)) => info.action_phase.as_ref(),
+        Some(TxInfo::TickTock(info)) => info.action_phase.as_ref(),
+        None => None,
+    };
     let (action_success, action_exit_code) =
-        if let Ok(tycho_types::models::TxInfo::Ordinary(desc)) = tx.raw.load_info() {
-            if let Some(action) = &desc.action_phase {
-                (action.success, action.result_code)
-            } else {
-                (true, 0)
-            }
-        } else {
-            (true, 0)
-        };
+        action_phase.map_or((true, 0), |action| (action.success, action.result_code));
 
     let is_success = compute_success && action_success;
 
@@ -190,7 +195,13 @@ fn print_retrace_result(
         "Account:".dimmed(),
         format_address(result.in_msg.contract.clone()).cyan()
     );
-    if let Some(sender) = &result.in_msg.sender {
+    if let Some(TxInfo::TickTock(info)) = tx_info {
+        let kind = match info.kind {
+            TickTock::Tick => "Tick",
+            TickTock::Tock => "Tock",
+        };
+        println!("  {:<15} {}", "Type:".dimmed(), kind);
+    } else if let Some(sender) = &result.in_msg.sender {
         println!(
             "  {:<15} {}",
             "Sender:".dimmed(),
@@ -203,9 +214,9 @@ fn print_retrace_result(
     println!(
         "  {:<15} {}",
         "Time:".dimmed(),
-        chrono::DateTime::from_timestamp(tx.utime as i64, 0).map_or_else(
-            || tx.utime.to_string(),
-            |d| d.format("%d.%m.%Y, %H:%M:%S").to_string()
+        jiff::Timestamp::from_second(tx.utime as i64).map_or_else(
+            |_| tx.utime.to_string(),
+            |d| d.strftime("%d.%m.%Y, %H:%M:%S").to_string()
         )
     );
 
@@ -343,7 +354,7 @@ fn print_retrace_result(
                             println!(
                                 "     {:<15} {}",
                                 "Body:".dimmed(),
-                                Boc::encode_hex(msg.body.1.clone()).yellow()
+                                Boc::encode_hex(msg.body.1).yellow()
                             );
                         } else {
                             println!(
@@ -394,7 +405,7 @@ fn print_retrace_result(
 
                     println!("     {:<15} {}", "Mode:".dimmed(), clean_mode.yellow());
                     match lib {
-                        tycho_types::models::LibRef::Hash(h) => {
+                        rston::models::LibRef::Hash(h) => {
                             let value = &h.to_string();
                             println!(
                                 "     {:<15} {}",
@@ -402,7 +413,7 @@ fn print_retrace_result(
                                 format!("0x{value}").yellow()
                             );
                         }
-                        tycho_types::models::LibRef::Cell(c) => {
+                        rston::models::LibRef::Cell(c) => {
                             if verbose {
                                 println!(
                                     "     {:<15} {}",
@@ -464,7 +475,7 @@ fn build_contract_trace_artifacts(contract_name: &str) -> anyhow::Result<Contrac
     }
 
     let mappings = acton_config.mappings();
-    let compiler = tolk_compiler::Compiler::new(2).with_mappings(&mappings);
+    let compiler = tolk_compiler::Compiler::new().with_mappings(&mappings);
     let compilation_result = compiler.compile(&contract_path, true);
 
     match compilation_result {
@@ -533,7 +544,7 @@ fn format_tokens(nanograms: u64) -> String {
 }
 
 fn format_action_title(action: &OutAction) -> String {
-    use tycho_types::models::OutAction;
+    use rston::models::OutAction;
     match action {
         OutAction::SendMsg { .. } => "Send Message".bright_blue().to_string(),
         OutAction::SetCode { .. } => "Set Code".bright_magenta().to_string(),

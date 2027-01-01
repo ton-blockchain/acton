@@ -31,7 +31,7 @@ impl SourceFile {
     /// Returns an iterator over declaration/definition items in program body.
     #[must_use]
     pub fn top_levels(&self) -> AstChildren<'_, TopLevel<'_>> {
-        self.program().map(|p| p.items()).unwrap_or_default()
+        self.program().map_or_default(|p| p.items())
     }
 }
 

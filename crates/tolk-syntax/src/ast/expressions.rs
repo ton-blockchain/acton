@@ -559,9 +559,7 @@ impl<'tree> Call<'tree> {
 
     #[must_use]
     pub fn arguments(&self) -> AstChildren<'tree, CallArgument<'tree>> {
-        self.argument_list()
-            .map(|args| args.arguments())
-            .unwrap_or_default()
+        self.argument_list().map_or_default(|args| args.arguments())
     }
 
     #[must_use]
@@ -629,8 +627,7 @@ impl<'tree> Match<'tree> {
     pub fn arms(&self) -> AstChildren<'tree, MatchArm<'tree>> {
         self.0
             .field::<MatchBody<'_>>("body")
-            .map(|body| body.arms())
-            .unwrap_or_default()
+            .map_or_default(|body| body.arms())
     }
 
     #[must_use]
@@ -652,7 +649,7 @@ impl<'tree> ObjectLit<'tree> {
 
     #[must_use]
     pub fn arguments(&self) -> AstChildren<'tree, InstanceArg<'tree>> {
-        self.body().map(|body| body.arguments()).unwrap_or_default()
+        self.body().map_or_default(|body| body.arguments())
     }
 
     #[must_use]
@@ -699,8 +696,7 @@ impl<'tree> Lambda<'tree> {
     pub fn parameters(&self) -> AstChildren<'tree, LambdaParameter<'tree>> {
         self.0
             .child_by_field_name("parameters")
-            .map(AstChildren::new)
-            .unwrap_or_default()
+            .map_or_default(AstChildren::new)
     }
 
     #[must_use]
@@ -1046,27 +1042,21 @@ impl<'tree> MatchArm<'tree> {
 
     #[must_use]
     pub fn body(&self) -> Option<MatchArmBody<'tree>> {
-        if let Some(block) = self.0.field("block") {
-            return Some(MatchArmBody::Block(block));
-        }
-        if let Some(ret) = self.0.field("return") {
-            return Some(MatchArmBody::Return(ret));
-        }
-        if let Some(throw) = self.0.field("throw") {
-            return Some(MatchArmBody::Throw(throw));
-        }
-        if let Some(expr) = self.0.field("expr") {
-            return Some(MatchArmBody::Expr(expr));
-        }
-        None
+        ["block", "return", "throw", "statement", "expr"]
+            .into_iter()
+            .find_map(|field| self.0.field(field))
     }
 }
 
+/// An arm can evaluate an expression or execute a statement without an enclosing block.
+/// Consumers must visit statement bodies so their control flow and references are retained.
 #[derive(Clone, Copy, Debug)]
 pub enum MatchArmBody<'tree> {
     Block(Block<'tree>),
     Return(crate::ast::statements::Return<'tree>),
     Throw(crate::ast::statements::Throw<'tree>),
+    /// Control-flow statements other than the block, return and throw forms above.
+    Statement(crate::ast::statements::Stmt<'tree>),
     Expr(Expr<'tree>),
 }
 
@@ -1076,6 +1066,9 @@ impl<'t> From<Node<'t>> for MatchArmBody<'t> {
             b"block_statement" => MatchArmBody::Block(Block(node)),
             b"return_statement" => MatchArmBody::Return(crate::ast::statements::Return(node)),
             b"throw_statement" => MatchArmBody::Throw(crate::ast::statements::Throw(node)),
+            _ if node.kind().ends_with("_statement") => {
+                MatchArmBody::Statement(crate::ast::statements::Stmt::from(node))
+            }
             _ => MatchArmBody::Expr(Expr::from(node)),
         }
     }

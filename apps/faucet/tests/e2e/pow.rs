@@ -68,6 +68,9 @@ pub(super) fn config(pow_enabled: bool) -> Config {
         database: DatabaseConfig {
             url: "sqlite::memory:".to_string(),
         },
+        antifraud_database: DatabaseConfig {
+            url: "sqlite::memory:".to_string(),
+        },
         server: ServerConfig {
             host: "127.0.0.1".to_string(),
             port: 3001,
@@ -104,6 +107,8 @@ pub(super) fn config(pow_enabled: bool) -> Config {
             amount: 1_000_000,
             message: "Testnet faucet".to_string(),
             read_only: false,
+            web_enabled: true,
+            cli_enabled: true,
         },
         pow: PowConfig {
             enabled: pow_enabled,
@@ -123,6 +128,10 @@ pub(super) fn config(pow_enabled: bool) -> Config {
             wallet_balance: WalletBalanceCheckConfig {
                 enabled: true,
                 max_wallet_balance: 25_000_000_000,
+            },
+            uninit_wallet_balance: WalletBalanceCheckConfig {
+                enabled: true,
+                max_wallet_balance: 4_000_000_000,
             },
             sent_amount_window: SentAmountWindowCheckConfig {
                 enabled: true,

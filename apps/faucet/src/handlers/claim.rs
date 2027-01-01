@@ -1,15 +1,15 @@
-use crate::AppState;
-use crate::address::{AddressValidationError, parse_testnet_address};
-use crate::antifraud_subject;
-use crate::github_auth::FaucetTier;
+use crate::antifraud::subject;
+use crate::app::AppState;
+use crate::auth::github::FaucetTier;
+use crate::blockchain::address::{AddressValidationError, parse_testnet_address};
 use crate::handlers::{auth, challenge};
+use crate::middlewares::ClientContext;
 use apalis::prelude::TaskSink;
 use axum::{
     Extension, Json,
     extract::State,
     http::{HeaderMap, StatusCode},
 };
-use faucet::middlewares::ClientContext;
 use faucet_valkey::{AmountWindowDecision, AntifraudModule, SuccessfulClaimWindowDecision};
 use real::RealIp;
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,9 @@ pub(crate) struct CreateClaim {
     pub(crate) address: String,
     pub(crate) challenge: String,
     pub(crate) nonce: u64,
+    pub(crate) client_ip: std::net::IpAddr,
+    pub(crate) device_uid: String,
+    pub(crate) client_kind: String,
     #[serde(default)]
     pub(crate) github_user_id: Option<u64>,
     #[serde(default)]
@@ -87,16 +90,19 @@ pub(super) async fn create_claim(
     headers: HeaderMap,
     Json(payload): Json<CreateClaimRequest>,
 ) -> ClaimResult {
+    let raw_address = parse_testnet_address(&payload.address).map(|address| address.to_string());
+
     info!(
         address = %payload.address,
+        raw_address = raw_address.as_deref().ok(),
         client_ip = %client_ip.ip(),
         device_uid = %client.device_uid,
         client = %client.client_kind,
         "Received faucet claim request"
     );
 
-    let address = match parse_testnet_address(&payload.address) {
-        Ok(address) => address.to_hex(),
+    let address = match raw_address {
+        Ok(address) => address,
         Err(AddressValidationError::Invalid) => {
             return Err(bad_request("Invalid TON address"));
         }
@@ -114,7 +120,8 @@ pub(super) async fn create_claim(
         .valkey
         .get_ephemeral(&challenge_key)
         .await
-        .map_err(|_| {
+        .map_err(|err| {
+            error!(address = %address, error = ?err, "Failed to load challenge");
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to load challenge",
@@ -122,7 +129,8 @@ pub(super) async fn create_claim(
         })?
         .ok_or_else(|| bad_request("Invalid or expired challenge"))?;
     let challenge_context: challenge::ChallengeContext = serde_json::from_str(&encoded_context)
-        .map_err(|_| {
+        .map_err(|err| {
+            error!(address = %address, error = ?err, "Failed to decode challenge");
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to decode challenge",
@@ -155,34 +163,38 @@ pub(super) async fn create_claim(
         return Err(bad_request("Invalid PoW solution"));
     }
 
-    check_successful_claim_window(&state, &address, max_requests).await?;
-    let client_window_subject = antifraud_subject::client_ip(client_ip.ip());
-    let device_window_subject = antifraud_subject::device_uid(&client.device_uid);
+    check_successful_claim_window(&state, &address, &address, max_requests).await?;
+    let client_window_subject = subject::client_ip(client_ip.ip());
+    let device_window_subject = subject::device_uid(&client.device_uid);
     if let Some(github_user_id) = github_user_id {
         check_successful_claim_window(
             &state,
-            &antifraud_subject::github(github_user_id),
+            &address,
+            &subject::github(github_user_id),
             max_requests,
         )
         .await?;
     }
-    check_successful_claim_window(&state, &device_window_subject, max_requests).await?;
+    check_successful_claim_window(&state, &address, &device_window_subject, max_requests).await?;
     if tier == FaucetTier::Guest {
         check_successful_claim_window(
             &state,
+            &address,
             &client_window_subject,
             state.config.antifraud.successful_claim_window.max_requests,
         )
         .await?;
     }
 
-    let subnet_amount_window_subject = check_subnet_amount_window(&state, client_ip.ip()).await?;
+    let subnet_amount_window_subject =
+        check_subnet_amount_window(&state, &address, client_ip.ip()).await?;
 
     let consumed_context = state
         .valkey
         .take_capped_ephemeral(challenge::POW_CHALLENGE_INDEX_KEY, &challenge_key)
         .await
-        .map_err(|_| {
+        .map_err(|err| {
+            error!(address = %address, error = ?err, "Failed to consume challenge");
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to consume challenge",
@@ -196,9 +208,12 @@ pub(super) async fn create_claim(
         .storage
         .push(CreateClaim {
             request_id: request_id.to_string(),
-            address,
+            address: address.clone(),
             challenge: payload.challenge,
             nonce: payload.nonce,
+            client_ip: client_ip.ip(),
+            device_uid: client.device_uid.clone(),
+            client_kind: client.client_kind.as_str().to_owned(),
             github_user_id,
             tier,
             max_requests,
@@ -207,7 +222,10 @@ pub(super) async fn create_claim(
             subnet_amount_window_subject,
         })
         .await
-        .map_err(|_| response_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to queue claim"))?;
+        .map_err(|err| {
+            error!(address = %address, error = ?err, "Failed to queue claim");
+            response_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to queue claim")
+        })?;
 
     Ok((
         StatusCode::OK,
@@ -219,25 +237,29 @@ pub(super) async fn create_claim(
 
 async fn check_subnet_amount_window(
     state: &AppState,
+    address: &str,
     client_ip: std::net::IpAddr,
 ) -> Result<Option<String>, (StatusCode, Json<ErrorResponse>)> {
     let Some(window) = state.antifraud.subnet_amount_window() else {
         return Ok(None);
     };
     let amount = state.config.faucet.amount;
-    let subject = antifraud_subject::client_subnet(client_ip, window.ipv4_prefix_length);
+    let subject = subject::client_subnet(client_ip, window.ipv4_prefix_length);
 
     if let Err(err) = state.antifraud.check_subnet_amount_window_transfer(amount) {
-        state
-            .record_antifraud_trigger(AntifraudModule::SubnetAmountWindow)
-            .await;
         error!(
+            module = AntifraudModule::SubnetAmountWindow.name(),
+            reason = "claim-amount-exceeds-window-limit",
+            address,
             subject,
             amount,
             max_amount = window.max_amount,
             error = ?err,
-            "Claim amount exceeds subnet amount window limit"
+            "Antifraud module triggered"
         );
+        state
+            .record_antifraud_trigger(AntifraudModule::SubnetAmountWindow, address)
+            .await;
         return Err(response_error(
             StatusCode::TOO_MANY_REQUESTS,
             "Subnet amount limit exceeded",
@@ -272,18 +294,21 @@ async fn check_subnet_amount_window(
             window_seconds,
             retry_after_ms,
         }) => {
-            state
-                .record_antifraud_trigger(AntifraudModule::SubnetAmountWindow)
-                .await;
             warn!(
+                module = AntifraudModule::SubnetAmountWindow.name(),
+                reason = "subnet-amount-window-limit-reached",
+                address,
                 subject,
                 current_sent_nanocoins = current,
                 attempted_amount = attempted,
                 max_amount = max,
                 window_seconds,
                 retry_after_ms,
-                "Subnet amount sliding window limit reached"
+                "Antifraud module triggered"
             );
+            state
+                .record_antifraud_trigger(AntifraudModule::SubnetAmountWindow, address)
+                .await;
             Err(response_error(
                 StatusCode::TOO_MANY_REQUESTS,
                 "Subnet amount limit exceeded",
@@ -292,7 +317,7 @@ async fn check_subnet_amount_window(
         Err(err) => {
             error!(
                 subject,
-                error = %err,
+                error = ?err,
                 "Failed to check subnet amount window"
             );
             Err(response_error(
@@ -306,6 +331,7 @@ async fn check_subnet_amount_window(
 // TODO: сделать по другому
 async fn check_successful_claim_window(
     state: &AppState,
+    address: &str,
     subject: &str,
     max_requests: u32,
 ) -> ClaimLimitResult {
@@ -338,17 +364,20 @@ async fn check_successful_claim_window(
             window_seconds,
             retry_after_ms,
         }) => {
-            state
-                .record_antifraud_trigger(AntifraudModule::SuccessfulClaimWindow)
-                .await;
             warn!(
+                module = AntifraudModule::SuccessfulClaimWindow.name(),
+                reason = "successful-claim-window-limit-reached",
+                address,
                 subject,
                 successful_claims = current,
                 max_requests = max,
                 window_seconds,
                 retry_after_ms,
-                "Successful claim window limit reached"
+                "Antifraud module triggered"
             );
+            state
+                .record_antifraud_trigger(AntifraudModule::SuccessfulClaimWindow, address)
+                .await;
             Err(response_error(
                 StatusCode::TOO_MANY_REQUESTS,
                 "Successful claim limit exceeded",
@@ -357,7 +386,7 @@ async fn check_successful_claim_window(
         Err(err) => {
             error!(
                 subject,
-                error = %err,
+                error = ?err,
                 "Failed to check successful claim window"
             );
             Err(response_error(
@@ -408,10 +437,19 @@ mod tests {
             "address": "0:abc",
             "challenge": "challenge",
             "nonce": 42,
+            "client_ip": "192.0.2.1",
+            "device_uid": "00000000000000000000000000000000",
+            "client_kind": "test-client",
         }))
         .unwrap();
 
         assert_eq!(claim.github_user_id, None);
+        assert_eq!(
+            claim.client_ip,
+            "192.0.2.1".parse::<std::net::IpAddr>().unwrap()
+        );
+        assert_eq!(claim.device_uid, "00000000000000000000000000000000");
+        assert_eq!(claim.client_kind, "test-client");
         assert_eq!(claim.request_id, "00000000-0000-4000-8000-000000000001");
         assert_eq!(claim.tier, FaucetTier::Guest);
         assert_eq!(claim.max_requests, 0);

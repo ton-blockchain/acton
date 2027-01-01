@@ -1,8 +1,8 @@
 import {Cell} from "@ton/core"
 
-import {hashToHex} from "../components/utils"
 import {addressKey, type ExtendedContractABI} from "./compilerAbi"
 import {parseNetworkConfig, type NetworkConfig} from "./config"
+import {parseLiquidStakingPool, type LiquidStakingPoolData} from "./liquidStaking"
 import {
   parseSuspendedAccountsConfig,
   readSuspendedAccountsConfigCache,
@@ -20,7 +20,6 @@ import type {
   JettonTransfer,
   JettonWallet,
   JettonWalletData,
-  LocalnetCheckpoint,
   LocalnetContract,
   LocalnetMineResult,
   LocalnetMiningMode,
@@ -117,7 +116,15 @@ interface DnsRecordsResponse {
   readonly records: readonly {
     readonly domain: string
     readonly dns_wallet?: string | null
+    readonly nft_item_address?: string | null
   }[]
+}
+
+/** Renewal data belongs to the DNS item; the wallet record may be absent or temporarily unavailable. */
+export interface DnsDomainDetails {
+  readonly lastRenewedAt: number
+  readonly walletAddress?: string
+  readonly walletLookupFailed: boolean
 }
 
 interface DnsResolvedResponse {
@@ -178,23 +185,6 @@ export interface RawBlockReference {
   readonly file_hash: string
 }
 
-export function buildToncoinBlockDownloadUrl(
-  toncoinOrigin: string,
-  block: RawBlockReference,
-): URL | undefined {
-  const rootHash = hashToHex(block.root_hash)
-  const fileHash = hashToHex(block.file_hash)
-  if (!rootHash || !fileHash) return undefined
-
-  const url = new URL("/download", toncoinOrigin)
-  url.searchParams.append("workchain", block.workchain.toString())
-  url.searchParams.append("shard", block.shard)
-  url.searchParams.append("seqno", block.seqno.toString())
-  url.searchParams.append("roothash", rootHash.toUpperCase())
-  url.searchParams.append("filehash", fileHash.toUpperCase())
-  return url
-}
-
 interface GetTracesOptions {
   readonly includeActions?: boolean
 }
@@ -203,6 +193,7 @@ interface GetJettonWalletsOptions {
   readonly limit?: number
   readonly offset?: number
   readonly sort?: "asc" | "desc"
+  readonly excludeZeroBalance?: boolean
 }
 
 type JettonWalletMetadata = Record<
@@ -612,6 +603,38 @@ export class TonClient {
       .find(address => address !== undefined)
   }
 
+  /** Loads renewal time from the item contract and accepts wallet records only for that same item. */
+  async getDnsDomainDetails(address: string, domain: string): Promise<DnsDomainDetails> {
+    const url = this.buildUrl(this.v3BaseUrl, "/dns/records")
+    url.searchParams.append("domain", domain)
+
+    const [renewal, dnsRecords] = await Promise.all([
+      this.runGetMethod(address, "get_last_fill_up_time"),
+      this.request<DnsRecordsResponse>(url, "Failed to load TON DNS records").then(
+        records => ({records, failed: false}),
+        () => ({records: undefined, failed: true}),
+      ),
+    ])
+
+    const lastRenewedAt = Number(this.stackNumber(renewal.stack[0]))
+    if (renewal.exit_code !== 0 || !Number.isSafeInteger(lastRenewedAt) || lastRenewedAt <= 0) {
+      throw new Error("get_last_fill_up_time returned an unexpected result")
+    }
+
+    const walletAddress = dnsRecords.records?.records.find(
+      record =>
+        record.domain.toLowerCase() === domain.toLowerCase() &&
+        record.nft_item_address &&
+        addressKey(record.nft_item_address) === addressKey(address),
+    )?.dns_wallet
+
+    return {
+      lastRenewedAt,
+      walletAddress: walletAddress ?? undefined,
+      walletLookupFailed: dnsRecords.failed,
+    }
+  }
+
   async getWalletDnsNames(address: string): Promise<readonly string[]> {
     const url = this.buildUrl(this.v3BaseUrl, "/dns/records")
     url.searchParams.append("wallet", address)
@@ -779,6 +802,29 @@ export class TonClient {
     return this.request(url, "Failed to fetch nominator pool")
   }
 
+  async getLiquidStakingPool(address: string): Promise<LiquidStakingPoolData> {
+    return parseLiquidStakingPool(await this.runGetMethod(address, "get_pool_full_data"))
+  }
+
+  /** Resolve a staking pool only when the master and pool both reference each other. */
+  async getJettonStakingPoolAddress(
+    master: Pick<JettonMaster, "address" | "admin_address">,
+  ): Promise<string | undefined> {
+    const adminAddress = master.admin_address
+    if (!adminAddress || addressKey(adminAddress) === addressKey(master.address)) return undefined
+
+    const states = await this.getAccountStates([adminAddress], false)
+    const admin = states.accounts.find(
+      account => addressKey(account.address) === addressKey(adminAddress),
+    )
+    if (!admin?.interfaces?.some(iface => iface.trim().toLowerCase() === "tonstake_pool")) {
+      return undefined
+    }
+
+    const pool = await this.getLiquidStakingPool(adminAddress)
+    return addressKey(pool.jettonMinter) === addressKey(master.address) ? adminAddress : undefined
+  }
+
   async runGetMethod(
     address: string,
     method: string | number,
@@ -855,6 +901,9 @@ export class TonClient {
         }
         if (options.sort) {
           url.searchParams.append("sort", options.sort)
+        }
+        if (options.excludeZeroBalance !== undefined) {
+          url.searchParams.append("exclude_zero_balance", String(options.excludeZeroBalance))
         }
         const response = await this.request<JettonWalletsResponse>(
           url,
@@ -956,7 +1005,12 @@ export class TonClient {
     return this.request(url, "Failed to fetch blocks")
   }
 
-  async getRawBlockBoc(block: RawBlockReference): Promise<Cell> {
+  /**
+   * Fetches the original block BoC from the selected network's v2 endpoint.
+   * Downloads must retain the exact bytes used to calculate the file hash,
+   * so this method decodes base64 without reserializing the cells.
+   */
+  async getRawBlockBoc(block: RawBlockReference): Promise<Buffer> {
     const url = this.buildUrl(this.v2BaseUrl, "/getBlock")
     url.searchParams.append("workchain", block.workchain.toString())
     url.searchParams.append("shard", v3ShardToV2Shard(block.shard))
@@ -965,11 +1019,7 @@ export class TonClient {
     url.searchParams.append("file_hash", block.file_hash)
     url.searchParams.append("archival", "true")
     const response = await this.request<RawBlockResponse>(url, "Failed to fetch raw block")
-    try {
-      return Cell.fromBase64(response.data)
-    } catch {
-      throw new Error("Raw block response contains invalid BoC data")
-    }
+    return Buffer.from(response.data, "base64")
   }
 
   async getMasterchainBlockShards(seqno: number): Promise<V3BlocksResponse> {
@@ -1249,83 +1299,6 @@ export class TonClient {
   async getNodeInfo(): Promise<LocalnetNodeInfo> {
     const url = this.buildUrl(this.addressNameBaseUrl, "/acton_nodeInfo")
     return this.request(url, "Failed to fetch node info")
-  }
-
-  async downloadState(): Promise<Blob> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_dumpState")
-    return this.requestBlob(url, "Failed to download localnet state")
-  }
-
-  async loadState(state: Blob): Promise<void> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_loadState")
-    await this.request<null>(url, "Failed to load localnet state", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: state,
-    })
-  }
-
-  async createCheckpoint(name: string, force = false): Promise<LocalnetCheckpoint> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_createCheckpoint")
-    return this.request(url, "Failed to create checkpoint", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({name, force}),
-    })
-  }
-
-  async listCheckpoints(): Promise<readonly LocalnetCheckpoint[]> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_listCheckpoints")
-    return this.request(url, "Failed to list checkpoints")
-  }
-
-  async restoreCheckpoint(name: string): Promise<LocalnetCheckpoint> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_restoreCheckpoint")
-    return this.request(url, "Failed to restore checkpoint", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({name}),
-    })
-  }
-
-  async deleteCheckpoint(name: string): Promise<LocalnetCheckpoint> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_deleteCheckpoint")
-    return this.request(url, "Failed to delete checkpoint", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({name}),
-    })
-  }
-
-  async clearCheckpoints(): Promise<number> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_clearCheckpoints")
-    const result = await this.request<{readonly deleted: number}>(
-      url,
-      "Failed to clear checkpoints",
-      {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: "{}",
-      },
-    )
-    return result.deleted
-  }
-
-  async downloadCheckpoint(name: string): Promise<Blob> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_exportCheckpoint")
-    url.searchParams.set("name", name)
-    return this.requestBlob(url, "Failed to download checkpoint")
-  }
-
-  async importCheckpoint(name: string, state: Blob, force = false): Promise<LocalnetCheckpoint> {
-    const url = this.buildUrl(this.addressNameBaseUrl, "/acton_importCheckpoint")
-    url.searchParams.set("name", name)
-    url.searchParams.set("force", force.toString())
-    return this.request(url, "Failed to import checkpoint", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: state,
-    })
   }
 
   async mineBlocks(blocks = 1): Promise<LocalnetMineResult> {
@@ -1684,24 +1657,6 @@ export class TonClient {
     url.searchParams.append("ttl", DNS_RESOLVE_TTL.toString())
 
     return this.request<DnsResolvedResponse>(url, "Failed to resolve TON DNS name on-chain")
-  }
-
-  private async requestBlob(url: URL, errorMessage: string): Promise<Blob> {
-    const response = await fetch(url.toString(), this.withRequestHeaders(url))
-    if (response.status === 401) {
-      this.onUnauthorized?.()
-    }
-    if (!response.ok) {
-      const text = await response.text()
-      let error = text
-      try {
-        error = this.extractError(JSON.parse(text) as unknown) ?? text
-      } catch {
-        // Preserve a non-JSON server response when one is available.
-      }
-      throw new Error(error || errorMessage)
-    }
-    return response.blob()
   }
 
   private pendingRequestKey(url: URL, options?: RequestInit): string | undefined {

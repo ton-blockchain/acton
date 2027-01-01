@@ -3,8 +3,11 @@ use crate::formatter::FormatterContext;
 use acton_config::color::{OwoColorize, colors_enabled};
 use acton_config::test::GasProfileFormat;
 use acton_debug::replayer::{CallFrameInfo, StepMode, Tick, TolkReplayer};
-use chrono;
 use comfy_table::{Cell as TableCell, CellAlignment, Color, ContentArrangement, Table};
+use jiff::Timestamp;
+use rston::boc::Boc;
+use rston::cell::CellSlice;
+use rston::models::{ComputePhase, MsgInfo, TxInfo};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -19,13 +22,13 @@ use tolk_compiler::types_kernel::TyIdx;
 use ton_emulator::emulator::SendMessageResultSuccess;
 use ton_executor::get::DEFAULT_GET_METHOD_GAS_LIMIT;
 use ton_retrace::trace::{Trace, TraceStep};
-use tycho_types::boc::Boc;
-use tycho_types::cell::CellSlice;
-use tycho_types::models::{ComputePhase, MsgInfo, TxInfo};
 
 const SIGNIFICANT_PERCENT_CHANGE: f64 = 5.0;
 
-pub(super) fn collect_profile(runner: &TestRunner) -> anyhow::Result<Option<UiGasProfileReport>> {
+pub(super) fn collect_profile(
+    runner: &TestRunner,
+    collect_viewer_report: bool,
+) -> anyhow::Result<Option<UiGasProfileReport>> {
     let collect_snapshot_stats =
         runner.config.snapshot.is_some() || runner.config.baseline_snapshot.is_some();
     let mut ui_gas_profile = None;
@@ -97,7 +100,7 @@ pub(super) fn collect_profile(runner: &TestRunner) -> anyhow::Result<Option<UiGa
             &runner.project_root,
             gas_profile_filename,
         )?;
-        if runner.config.ui {
+        if collect_viewer_report {
             ui_gas_profile = Some(build_ui_gas_profile(
                 &execution_samples,
                 &acton_profile_roots(runner),
@@ -194,10 +197,7 @@ fn decode_declared_message_name(
         MsgInfo::ExtOut(_) => return None,
     };
 
-    let mut body = in_message.body;
-    if bounced && body.skip_first(32, 0).is_err() {
-        return None;
-    }
+    let body = tvm_ffi::message::original_message_body(in_message.body, bounced)?;
     let opcode = {
         let mut parser = body;
         parser.load_u32().ok()
@@ -309,9 +309,9 @@ fn print_opcode_gas_table(
     let mut table = Table::new();
     if let Some(snapshot) = baseline_with_opcodes {
         let baseline_label = baseline_path.unwrap_or("<unknown>");
-        let datetime = chrono::DateTime::from_timestamp(snapshot.timestamp as i64, 0)
-            .unwrap_or(chrono::DateTime::UNIX_EPOCH);
-        let formatted_time = datetime.format("%Y-%m-%d %H:%M:%S UTC");
+        let datetime =
+            Timestamp::from_second(snapshot.timestamp as i64).unwrap_or(Timestamp::UNIX_EPOCH);
+        let formatted_time = datetime.strftime("%Y-%m-%d %H:%M:%S UTC");
 
         print_section_header("GAS USAGE COMPARISON");
         println!(
@@ -477,9 +477,9 @@ fn print_trace_summary_table(
 
     if let Some(snapshot) = baseline_snapshot {
         let baseline_label = baseline_path.unwrap_or("<unknown>");
-        let datetime = chrono::DateTime::from_timestamp(snapshot.timestamp as i64, 0)
-            .unwrap_or(chrono::DateTime::UNIX_EPOCH);
-        let formatted_time = datetime.format("%Y-%m-%d %H:%M:%S UTC");
+        let datetime =
+            Timestamp::from_second(snapshot.timestamp as i64).unwrap_or(Timestamp::UNIX_EPOCH);
+        let formatted_time = datetime.strftime("%Y-%m-%d %H:%M:%S UTC");
 
         print_section_header("CHAIN GAS & FEES SUMMARY COMPARISON");
         println!(
@@ -696,13 +696,11 @@ fn print_test_trace_table_comparison(
 ) {
     print_section_header(&format!("CHAIN GAS & FEES · {test_name}"));
 
-    let baseline_by_key = baseline_rows
-        .map(|rows| {
-            rows.iter()
-                .map(|(snapshot_key, trace)| (*snapshot_key, *trace))
-                .collect::<HashMap<_, _>>()
-        })
-        .unwrap_or_default();
+    let baseline_by_key = baseline_rows.map_or_default(|rows| {
+        rows.iter()
+            .map(|(snapshot_key, trace)| (*snapshot_key, *trace))
+            .collect::<HashMap<_, _>>()
+    });
 
     let mut table = Table::new();
     table
@@ -1264,7 +1262,7 @@ fn collect_profile_executions(runner: &TestRunner) -> Vec<ProfileExecutionInput>
                     test_name: test_name.clone(),
                     vm_log: get_result.vm_log.clone(),
                     initial_gas: Some(DEFAULT_GET_METHOD_GAS_LIMIT as u64),
-                    source_map: build_result.source_map.clone(),
+                    source_map: build_result.source_map,
                     contract_display_name: None,
                 });
             }

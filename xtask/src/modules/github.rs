@@ -1,7 +1,7 @@
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -38,7 +38,7 @@ impl Github {
                     .err()
                     .map(|error| error.to_string())
             })
-            .collect::<Vec<_>>();
+            .collect::<Vec<String>>();
 
         if !failures.is_empty() {
             bail!(
@@ -50,12 +50,19 @@ impl Github {
         Ok(())
     }
 
-    pub(crate) fn download_release_asset(self, tag: &str, asset_name: &str) -> Result<Vec<u8>> {
+    pub(crate) fn download_release_asset(
+        self,
+        repository: &str,
+        tag: &str,
+        asset_name: &str,
+    ) -> Result<Vec<u8>> {
         let output = self
             .command_output(&[
                 "release",
                 "download",
                 tag,
+                "--repo",
+                repository,
                 "--pattern",
                 asset_name,
                 "--output",
@@ -63,7 +70,7 @@ impl Github {
             ])
             .with_context(|| {
                 format!(
-                    "failed to download asset `{asset_name}` from release `{tag}` in the current repository"
+                    "failed to download asset `{asset_name}` from release `{tag}` in `{repository}`"
                 )
             })?;
 
@@ -84,6 +91,19 @@ impl Github {
     pub(crate) fn delete_cache_entry(self, cache_entry_id: &str) -> Result<()> {
         self.command_output(&["cache", "delete", cache_entry_id])
             .map(|_| ())
+    }
+
+    pub(crate) fn dispatch_workflow(self, workflow: &str) -> Result<String> {
+        let output = self.command_output(&["workflow", "run", workflow])?;
+        let url = String::from_utf8(output.stdout)
+            .context("workflow dispatch output is not valid UTF-8")?;
+        let url = url.trim();
+
+        if url.is_empty() {
+            bail!("gh did not return a URL for the dispatched workflow run");
+        }
+
+        Ok(url.to_owned())
     }
 
     pub(crate) fn ensure_release_does_not_exist(self, tag: &str) -> Result<()> {
@@ -149,7 +169,7 @@ impl Github {
             let expected = expected_conclusions
                 .iter()
                 .map(|conclusion| format!("`{conclusion}`"))
-                .collect::<Vec<_>>()
+                .collect::<Vec<String>>()
                 .join(", ");
             bail!(
                 "workflow `{workflow_name}` for ref `{ref_name}` concluded with `{actual_conclusion}` instead of one of {expected}"
@@ -208,8 +228,8 @@ pub(crate) struct GithubCacheEntry {
     pub(crate) branch: String,
     pub(crate) key: String,
     pub(crate) size_in_bytes: u64,
-    pub(crate) created_at: DateTime<Utc>,
-    pub(crate) last_accessed_at: Option<DateTime<Utc>>,
+    pub(crate) created_at: Timestamp,
+    pub(crate) last_accessed_at: Option<Timestamp>,
 }
 
 fn find_latest_workflow_run_for_ref<'a>(

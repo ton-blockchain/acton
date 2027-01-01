@@ -654,7 +654,7 @@ fn test_new_jetton_project_non_interactive() {
 }
 
 #[test]
-fn test_new_jetton_project_script_without_prior_build_reports_current_error() {
+fn test_new_jetton_project_script_without_prior_build_deploys() {
     let project = ProjectBuilder::new("new-jetton-script-without-build")
         .without_acton_toml()
         .build();
@@ -667,9 +667,9 @@ fn test_new_jetton_project_script_without_prior_build_reports_current_error() {
         .script("scripts/deploy.tolk")
         .current_dir(&project_dir)
         .run()
-        .failure()
+        .success()
         .assert_snapshot_matches(
-            "integration/snapshots/new/test_new_jetton_project_script_without_prior_build_reports_current_error.stdout.txt",
+            "integration/snapshots/new/test_new_jetton_project_script_without_prior_build_deploys.stdout.txt",
         );
 }
 
@@ -1218,39 +1218,57 @@ fn test_new_nft_app_project_with_agents_flag() {
 
 #[test]
 fn test_new_empty_project_with_hooks_flag() {
-    let project = ProjectBuilder::new("new-empty-hooks")
-        .without_acton_toml()
-        .build();
+    use std::fmt::Write as _;
 
-    let output = project
-        .acton()
-        .arg("new")
-        .arg(&project.path().join("foobar").display().to_string())
-        .arg("--name")
-        .arg("hooks-project")
-        .arg("--description")
-        .arg("hooks description")
-        .arg("--template")
-        .arg("empty")
-        .arg("--license")
-        .arg("MIT")
-        .arg("--hooks")
-        .run()
-        .success();
+    let mut report = String::new();
+    for (flag, hook) in [
+        ("--hooks", "pre-push"),
+        ("--hooks=pre-push", "pre-push"),
+        ("--hooks=pre-commit", "pre-commit"),
+    ] {
+        let project = ProjectBuilder::new(&format!("new-empty-{hook}"))
+            .without_acton_toml()
+            .build();
 
-    output
-        .assert_contains("Created new Acton project")
-        .assert_contains("Template: empty")
-        .assert_contains("Git hooks: installed")
-        .assert_file_snapshot_matches(
-            "foobar/.githooks/pre-commit",
-            "integration/snapshots/hooks/test_hooks_new_default.pre-commit.txt",
-        );
+        let output = project
+            .acton()
+            .arg("new")
+            .arg(&project.path().join("foobar").display().to_string())
+            .arg("--name")
+            .arg("hooks-project")
+            .arg("--description")
+            .arg("hooks description")
+            .arg("--template")
+            .arg("empty")
+            .arg("--license")
+            .arg("MIT")
+            .arg(flag)
+            .run()
+            .success();
 
-    let project_dir = project.path().join("foobar");
-    assert_eq!(
-        git_config_get(&project_dir, "core.hooksPath").as_deref(),
-        Some(".githooks")
+        output
+            .assert_contains("Created new Acton project")
+            .assert_contains("Template: empty")
+            .assert_contains(&format!("Git hooks: {hook}"))
+            .assert_file_snapshot_matches(
+                &format!("foobar/.githooks/{hook}"),
+                "integration/snapshots/hooks/test_hooks_new_default.hook.txt",
+            );
+
+        let project_dir = project.path().join("foobar");
+        writeln!(
+            report,
+            "{flag}: installed={:?}, pre-push={}, pre-commit={}",
+            git_config_get(&project_dir, "core.hooksPath"),
+            project_dir.join(".githooks/pre-push").exists(),
+            project_dir.join(".githooks/pre-commit").exists(),
+        )
+        .unwrap();
+    }
+
+    crate::common::assertion().eq(
+        report.trim_end(),
+        snapbox::file!["snapshots/new/test_new_hook_selection.txt"],
     );
 }
 
@@ -1453,63 +1471,81 @@ fn test_new_templates_returns_machine_readable_json() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_prompts_for_hooks() {
-    use expectrl::Eof;
+    use std::fmt::Write as _;
 
-    let project = ProjectBuilder::new("new-empty-hooks-interactive")
-        .without_acton_toml()
-        .build();
+    let mut report = String::new();
+    for (index, hook) in ["pre-push", "pre-commit", "none"].into_iter().enumerate() {
+        let project = ProjectBuilder::new(&format!("new-{hook}-interactive"))
+            .without_acton_toml()
+            .build();
 
-    let mut session = project
-        .acton()
-        .arg("new")
-        .arg(&project.path().join("foobar").display().to_string())
-        .arg("--name")
-        .arg("interactive-hooks")
-        .arg("--description")
-        .arg("interactive hooks description")
-        .arg("--template")
-        .arg("empty")
-        .arg("--license")
-        .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        let mut session = project
+            .acton()
+            .arg("new")
+            .arg(&project.path().join("foobar").display().to_string())
+            .arg("--name")
+            .arg("interactive-hooks")
+            .arg("--description")
+            .arg("interactive hooks description")
+            .arg("--template")
+            .arg("empty")
+            .arg("--license")
+            .arg("MIT")
+            .spawn_pty(Duration::from_secs(20));
 
-    session.expect("Include the TypeScript dApp?");
-    session.send_line("", "failed to keep default no-app choice");
-    session.expect("Do you want to configure advanced options (Git hooks, license, etc.)?");
-    session.send_line("y", "failed to open advanced options");
-    session.expect("Set up Git hooks to run checks before each commit?");
-    session.send_line("y", "failed to confirm Git hooks");
-    session.expect("Include AGENTS.md guidance for coding agents?");
-    session.send_line("", "failed to keep default no-agents choice");
-    session.expect("Created new Acton project");
-    session.expect("Project name: interactive-hooks");
-    session.expect("Description: interactive hooks description");
-    session.expect("Template: empty");
-    session.expect("Git hooks: installed");
-    session.expect("License: MIT");
-    session.expect("Created Acton.toml with project configuration");
-    session.expect("acton build");
-    session.expect("acton test");
-    session.expect(Eof);
-    session.assert_file_snapshot_matches(
-        "foobar/.githooks/pre-commit",
-        "integration/snapshots/hooks/test_hooks_new_default.pre-commit.txt",
+        session.expect("Include the TypeScript dApp?");
+        session.send_line("", "failed to keep default no-app choice");
+        session.expect("Do you want to configure advanced options (Git hooks, license, etc.)?");
+        session.send_line("y", "failed to open advanced options");
+        session.expect("Git hooks:");
+        for _ in 0..index {
+            session
+                .send("\u{1b}[B")
+                .expect("failed to navigate hook choices");
+        }
+        session.send_line("", "failed to select Git hook");
+        session.expect("Include AGENTS.md guidance for coding agents?");
+        session.send_line("", "failed to keep default no-agents choice");
+        session.expect("Created new Acton project");
+        session.expect("Project name: interactive-hooks");
+        session.expect("Description: interactive hooks description");
+        session.expect("Template: empty");
+        if hook != "none" {
+            session.expect(format!("Git hooks: {hook}"));
+        }
+        session.expect("License: MIT");
+        session.expect("Created Acton.toml with project configuration");
+        session.expect("acton build");
+        session.expect("acton test");
+        session.expect_eof();
+        if hook != "none" {
+            session.assert_file_snapshot_matches(
+                &format!("foobar/.githooks/{hook}"),
+                "integration/snapshots/hooks/test_hooks_new_default.hook.txt",
+            );
+        }
+
+        let project_dir = project.path().join("foobar");
+        writeln!(
+            report,
+            "{hook}: installed={:?}, pre-push={}, pre-commit={}",
+            git_config_get(&project_dir, "core.hooksPath"),
+            project_dir.join(".githooks/pre-push").exists(),
+            project_dir.join(".githooks/pre-commit").exists(),
+        )
+        .unwrap();
+        assert!(!project_dir.join("AGENTS.md").exists());
+    }
+
+    crate::common::assertion().eq(
+        report.trim_end(),
+        snapbox::file!["snapshots/new/test_new_interactive_hook_selection.txt"],
     );
-
-    let project_dir = project.path().join("foobar");
-    assert_eq!(
-        git_config_get(&project_dir, "core.hooksPath").as_deref(),
-        Some(".githooks")
-    );
-    assert!(!project_dir.join("AGENTS.md").exists());
 }
 
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_full_interactive_flow_without_flags() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-empty-full-interactive")
         .without_acton_toml()
         .build();
@@ -1518,8 +1554,7 @@ fn test_new_empty_project_full_interactive_flow_without_flags() {
         .acton()
         .arg("new")
         .arg(&project.path().join("foobar").display().to_string())
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Project name:");
     session.send_line("interactive-empty", "failed to enter project name");
@@ -1536,8 +1571,11 @@ fn test_new_empty_project_full_interactive_flow_without_flags() {
     );
     session.expect("License:");
     session.send_line("", "failed to accept default license");
-    session.expect("Set up Git hooks to run checks before each commit?");
-    session.send_line("", "failed to keep default no-hooks choice");
+    session.expect("Git hooks:");
+    session
+        .send("\u{1b}[B\u{1b}[B")
+        .expect("failed to select no hooks");
+    session.send_line("", "failed to confirm no-hooks choice");
     session.expect("Include AGENTS.md guidance for coding agents?");
     session.send_line("", "failed to keep default no-agents choice");
     session.expect("Created new Acton project");
@@ -1547,7 +1585,7 @@ fn test_new_empty_project_full_interactive_flow_without_flags() {
     session.expect("License: MIT");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
 
     let project_dir = project.path().join("foobar");
     let acton_toml = fs::read_to_string(project_dir.join("Acton.toml")).unwrap();
@@ -1560,8 +1598,6 @@ fn test_new_empty_project_full_interactive_flow_without_flags() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_interactive_prompts_accept_default_name_and_description() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-empty-default-interactive")
         .without_acton_toml()
         .build();
@@ -1570,8 +1606,7 @@ fn test_new_empty_project_interactive_prompts_accept_default_name_and_descriptio
         .acton()
         .arg("new")
         .arg(&project.path().join("foobar").display().to_string())
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Project name:");
     session.send_line("", "failed to accept default project name");
@@ -1586,7 +1621,7 @@ fn test_new_empty_project_interactive_prompts_accept_default_name_and_descriptio
     session.expect("Description: A TON blockchain project");
     session.expect("Template: empty");
     session.expect("License: MIT");
-    session.expect(Eof);
+    session.expect_eof();
 
     let project_dir = project.path().join("foobar");
     let acton_toml = fs::read_to_string(project_dir.join("Acton.toml")).unwrap();
@@ -1598,8 +1633,6 @@ fn test_new_empty_project_interactive_prompts_accept_default_name_and_descriptio
 #[cfg(unix)]
 #[test]
 fn test_new_counter_project_can_be_selected_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-counter-template-interactive")
         .without_acton_toml()
         .build();
@@ -1614,8 +1647,7 @@ fn test_new_counter_project_can_be_selected_interactively() {
         .arg("interactive selected counter description")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Template:");
     session
@@ -1631,7 +1663,7 @@ fn test_new_counter_project_can_be_selected_interactively() {
     session.expect("Description: interactive selected counter description");
     session.expect("Template: counter");
     session.expect("License: MIT");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_counter_project_can_be_selected_interactively.acton.toml.gen",
@@ -1647,8 +1679,6 @@ fn test_new_counter_project_can_be_selected_interactively() {
 #[cfg(unix)]
 #[test]
 fn test_new_w5_extension_project_can_be_selected_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-w5-extension-template-interactive")
         .without_acton_toml()
         .build();
@@ -1663,8 +1693,7 @@ fn test_new_w5_extension_project_can_be_selected_interactively() {
         .arg("interactive selected w5 extension description")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Template:");
     for _ in 0..4 {
@@ -1682,7 +1711,7 @@ fn test_new_w5_extension_project_can_be_selected_interactively() {
     session.expect("Description: interactive selected w5 extension description");
     session.expect("Template: w5-extension");
     session.expect("License: MIT");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_w5_extension_project_can_be_selected_interactively.acton.toml.gen",
@@ -1703,8 +1732,6 @@ fn test_new_w5_extension_project_can_be_selected_interactively() {
 #[cfg(unix)]
 #[test]
 fn test_new_counter_project_prompts_for_app_when_supported() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-counter-app-interactive")
         .without_acton_toml()
         .build();
@@ -1721,8 +1748,7 @@ fn test_new_counter_project_prompts_for_app_when_supported() {
         .arg("counter")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("y", "failed to confirm TypeScript app scaffold");
@@ -1738,7 +1764,7 @@ fn test_new_counter_project_prompts_for_app_when_supported() {
     session.expect("acton build");
     session.expect("npm ci");
     session.expect("npm run dev");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_counter_project_prompts_for_app_when_supported.acton.toml.gen",
@@ -1756,8 +1782,6 @@ fn test_new_counter_project_prompts_for_app_when_supported() {
 #[cfg(unix)]
 #[test]
 fn test_new_w5_extension_project_prompts_for_app_when_supported() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-w5-extension-app-interactive")
         .without_acton_toml()
         .build();
@@ -1774,8 +1798,7 @@ fn test_new_w5_extension_project_prompts_for_app_when_supported() {
         .arg("w5-extension")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("y", "failed to confirm TypeScript app scaffold");
@@ -1791,7 +1814,7 @@ fn test_new_w5_extension_project_prompts_for_app_when_supported() {
     session.expect("acton build");
     session.expect("npm ci");
     session.expect("npm run dev");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_w5_extension_project_prompts_for_app_when_supported.acton.toml.gen",
@@ -1816,8 +1839,6 @@ fn test_new_w5_extension_project_prompts_for_app_when_supported() {
 #[cfg(unix)]
 #[test]
 fn test_new_counter_project_interactive_decline_keeps_standard_layout() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-counter-app-interactive-decline")
         .without_acton_toml()
         .build();
@@ -1834,8 +1855,7 @@ fn test_new_counter_project_interactive_decline_keeps_standard_layout() {
         .arg("counter")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -1849,7 +1869,7 @@ fn test_new_counter_project_interactive_decline_keeps_standard_layout() {
     session.expect("Created Acton.toml with project configuration");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_counter_project_interactive_decline_keeps_standard_layout.acton.toml.gen",
@@ -1865,8 +1885,6 @@ fn test_new_counter_project_interactive_decline_keeps_standard_layout() {
 #[cfg(unix)]
 #[test]
 fn test_new_w5_extension_project_interactive_decline_keeps_standard_layout() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-w5-extension-app-interactive-decline")
         .without_acton_toml()
         .build();
@@ -1883,8 +1901,7 @@ fn test_new_w5_extension_project_interactive_decline_keeps_standard_layout() {
         .arg("w5-extension")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -1898,7 +1915,7 @@ fn test_new_w5_extension_project_interactive_decline_keeps_standard_layout() {
     session.expect("Created Acton.toml with project configuration");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_w5_extension_project_interactive_decline_keeps_standard_layout.acton.toml.gen",
@@ -1919,8 +1936,6 @@ fn test_new_w5_extension_project_interactive_decline_keeps_standard_layout() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_prompts_for_agents() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-empty-agents-interactive")
         .without_acton_toml()
         .build();
@@ -1937,15 +1952,17 @@ fn test_new_empty_project_prompts_for_agents() {
         .arg("empty")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
     session.expect("Do you want to configure advanced options (Git hooks, license, etc.)?");
     session.send_line("y", "failed to open advanced options");
-    session.expect("Set up Git hooks to run checks before each commit?");
-    session.send_line("", "failed to keep default no-hooks choice");
+    session.expect("Git hooks:");
+    session
+        .send("\u{1b}[B\u{1b}[B")
+        .expect("failed to select no hooks");
+    session.send_line("", "failed to confirm no-hooks choice");
     session.expect("Include AGENTS.md guidance for coding agents?");
     session.send_line("y", "failed to confirm AGENTS.md guidance");
     session.expect("Created new Acton project");
@@ -1957,7 +1974,7 @@ fn test_new_empty_project_prompts_for_agents() {
     session.expect("Created Acton.toml with project configuration");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/AGENTS.md",
         "integration/snapshots/new/test_new_empty_project_with_agents_flag.agents.md.gen",
@@ -1967,8 +1984,6 @@ fn test_new_empty_project_prompts_for_agents() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_accepts_other_license_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-empty-other-license")
         .without_acton_toml()
         .build();
@@ -1984,8 +1999,7 @@ fn test_new_empty_project_accepts_other_license_interactively() {
         .arg("other license description")
         .arg("--template")
         .arg("empty")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -2007,7 +2021,7 @@ fn test_new_empty_project_accepts_other_license_interactively() {
     session.expect("Description: other license description");
     session.expect("Template: empty");
     session.expect("License: Custom-Proprietary");
-    session.expect(Eof);
+    session.expect_eof();
 
     let project_dir = project.path().join("foobar");
     let acton_toml = fs::read_to_string(project_dir.join("Acton.toml")).unwrap();
@@ -2754,8 +2768,6 @@ fn test_new_current_directory_overwrites_colliding_files_with_flag_non_interacti
 #[cfg(unix)]
 #[test]
 fn test_new_current_directory_warns_before_overwriting_colliding_files_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-current-directory-collision-interactive")
         .without_acton_toml()
         .raw_file("README.md", "# Existing README\n")
@@ -2774,8 +2786,7 @@ fn test_new_current_directory_warns_before_overwriting_colliding_files_interacti
         .arg("empty")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -2786,7 +2797,7 @@ fn test_new_current_directory_warns_before_overwriting_colliding_files_interacti
     session.expect("Overwrite existing files?");
     session.send_line("", "failed to reject overwrite prompt");
     session.expect("Aborted to avoid overwriting existing files.");
-    session.expect(Eof);
+    session.expect_eof();
 
     assert_eq!(
         fs::read_to_string(project.path().join("README.md")).unwrap(),
@@ -2816,8 +2827,7 @@ fn test_new_current_directory_overwrites_after_confirmation_interactively() {
         .arg("empty")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -3026,7 +3036,7 @@ fn test_new_project_uses_acton_user_when_git_user_name_is_missing() {
         .build();
     let fake_path = setup_fake_git_without_user_name_toolchain(project.path());
     let project_dir = project.path().join("foobar");
-    let current_year = chrono::Local::now().format("%Y").to_string();
+    let current_year = jiff::ZonedDateTime::now().year().to_string();
 
     let output = project
         .acton()

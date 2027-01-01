@@ -99,11 +99,66 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
         return Err(Error::invalid("Election time must be at least 4 seconds"));
     }
 
+    let genesis = request
+        .genesis
+        .unwrap_or_default()
+        .with_timing(request.block_time_ms, request.election_time_seconds)
+        .map_err(|error| Error::invalid(format!("Invalid genesis: {error:#}")))?;
+    if !genesis.workchain_enabled
+        && (!request.imported_account_bocs.is_empty() || !request.startup_wallets.is_empty())
+    {
+        return Err(Error::invalid(
+            "Enable the workchain to add startup wallets or import accounts",
+        ));
+    }
+
     for boc in &request.imported_account_bocs {
         if boc.is_empty() || boc.len() % 2 != 0 || !boc.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(Error::invalid(
                 "Imported ShardAccount BoCs must be nonempty hexadecimal strings",
             ));
+        }
+    }
+
+    // Wallets and imported contracts share one genesis address space. Reject
+    // collisions before persisting a network or launching Docker.
+    if !request.startup_wallets.is_empty() {
+        let mut names = std::collections::BTreeSet::new();
+        for wallet in &request.startup_wallets {
+            if wallet.name.trim().is_empty() || !names.insert(&wallet.name) {
+                return Err(Error::invalid(
+                    "Startup wallet names must be nonempty and unique",
+                ));
+            }
+        }
+        let mut addresses = std::collections::BTreeSet::new();
+        for boc in request.imported_account_bocs.iter().chain(
+            request
+                .startup_wallets
+                .iter()
+                .map(|wallet| &wallet.shard_account_boc_hex),
+        ) {
+            let shard = rston::boc::BocRepr::decode_hex::<rston::models::ShardAccount, _>(boc)
+                .map_err(|error| {
+                    Error::invalid(format!("Invalid genesis ShardAccount: {error}"))
+                })?;
+            let account = shard
+                .load_account()
+                .map_err(|error| Error::invalid(format!("Invalid genesis account: {error}")))?
+                .ok_or_else(|| Error::invalid("Genesis account is empty"))?;
+            if !matches!(&account.address, rston::models::IntAddr::Std(address) if address.workchain == 0)
+                || !matches!(account.state, rston::models::AccountState::Active(_))
+            {
+                return Err(Error::invalid(
+                    "Genesis wallets and imports must be active accounts in workchain 0",
+                ));
+            }
+            if !addresses.insert(account.address.to_string()) {
+                return Err(Error::invalid(format!(
+                    "Account {} was selected more than once for genesis",
+                    account.address
+                )));
+            }
         }
     }
 
@@ -121,6 +176,7 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
         request.ports.api_v2,
         request.ports.api_v3,
         request.ports.observability,
+        request.ports.liteserver,
     ];
     let available_port = |port: u16| {
         port > 0
@@ -144,8 +200,8 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
     // in the first default range, so that range must be skipped, not rejected.
     let available = |base: u16| {
         base > 0
-            && base <= 65531
-            && (base..=base + 4)
+            && base <= 65530
+            && (base..=base + 5)
                 .zip(requested)
                 .all(|(port, explicit_port)| {
                     explicit_port.is_some() || (!explicit.contains(&port) && available_port(port))
@@ -156,11 +212,11 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
         Some(base) if available(base) => base,
         Some(_) => {
             return Err(Error::invalid(
-                "The requested five-port range is unavailable",
+                "The requested six-port range is unavailable",
             ));
         }
-        None => (19000..=65531)
-            .step_by(5)
+        None => (19000..=65530)
+            .step_by(6)
             .find(|base| available(*base))
             .ok_or_else(|| Error::invalid("No port range is available"))?,
     };
@@ -171,6 +227,7 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
         port_base + 2,
         port_base + 3,
         port_base + 4,
+        port_base + 5,
     ];
     let selected: Vec<_> = requested
         .into_iter()
@@ -183,14 +240,17 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
         api_v2: selected[2],
         api_v3: selected[3],
         observability: selected[4],
+        liteserver: selected[5],
     };
 
     let config = NetworkConfig {
+        genesis: Some(genesis.clone()),
         port_base,
         ports: Some(ports),
         block_time_ms: request.block_time_ms,
         election_time_seconds: request.election_time_seconds,
         imported_account_bocs: request.imported_account_bocs,
+        startup_wallets: request.startup_wallets,
     };
 
     let id = uuid::Uuid::new_v4().to_string();
@@ -213,6 +273,15 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
         .await
         .map_err(|e| Error::storage(&data_dir, e))?;
     storage::write_json(&data_dir.join("network.json"), &record).await?;
+    let genesis_path = data_dir.join("genesis.toml");
+    tokio::fs::write(
+        &genesis_path,
+        genesis
+            .to_toml()
+            .map_err(|error| Error::invalid(error.to_string()))?,
+    )
+    .await
+    .map_err(|error| Error::storage(&genesis_path, error))?;
     Ok(NetworkDirectory {
         network: record,
         path: data_dir,

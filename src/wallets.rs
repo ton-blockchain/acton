@@ -7,19 +7,23 @@ use hmac::{Hmac, Mac};
 use keyring::{Entry, Error as KeyringError};
 use rand::Rng;
 use ring::pbkdf2;
+use rston::Wallet as SigningWallet;
+use rston::models::{Base64StdAddrFlags, DisplayBase64StdAddr, StdAddr, StdAddrFormat};
+use rston::wallet::{Mnemonic, WALLET_ID_DEFAULT, WORDLIST_EN_SET, WalletVersion};
 use sha2::Sha512;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
-use std::str::FromStr;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use ton::ton_core::types::TonAddress;
-use ton::ton_wallet::{Mnemonic, TonWallet, WALLET_ID_DEFAULT, WORDLIST_EN_SET, WalletVersion};
 use ton_retrace::Network;
 
 const WALLET_MESSAGE_TTL_SECONDS: u64 = 600;
+
+/// Initial funding shared by simulated startup and localnet genesis wallets.
+pub const STARTUP_ACCOUNT_BALANCE_NANOGRAMS: u128 = 100_000_000_000;
+
 const KEYRING_SERVICE: &str = "ton.acton.wallet";
 const TEST_KEYRING_DIR_ENV: &str = "ACTON_TEST_KEYRING_DIR"; // integration tests only
 
@@ -40,8 +44,16 @@ pub fn wallet_message_expire_at(network: &Network) -> anyhow::Result<u32> {
     Ok(expires_at.try_into().unwrap_or(u32::MAX))
 }
 
-fn format_ton_address(address: &TonAddress, testnet: bool, bounceable: bool) -> String {
-    address.to_base64(!testnet, bounceable, true)
+fn format_ton_address(address: &StdAddr, testnet: bool, bounceable: bool) -> String {
+    DisplayBase64StdAddr {
+        addr: address,
+        flags: Base64StdAddrFlags {
+            testnet,
+            bounceable,
+            base64_url: true,
+        },
+    }
+    .to_string()
 }
 
 fn test_keyring_file_path(id: &str) -> Option<PathBuf> {
@@ -255,6 +267,17 @@ pub fn load_mnemonic(wallet_name: &str, wallet: &config::WalletConfig) -> anyhow
     }
 }
 
+/// Parses a phrase with the configured scheme, without guessing from word count.
+/// The returned mnemonic owns and clears its copy of secret material on drop.
+pub fn parse_mnemonic(phrase: &str, scheme: config::MnemonicScheme) -> anyhow::Result<Mnemonic> {
+    let scheme = match scheme {
+        config::MnemonicScheme::Ton => rston::mnemonic::MnemonicScheme::Ton,
+        config::MnemonicScheme::Bip39 => rston::mnemonic::MnemonicScheme::Bip39,
+        config::MnemonicScheme::Rotation => rston::mnemonic::MnemonicScheme::Rotation,
+    };
+    Ok(Mnemonic::from_str_with_scheme(phrase, None, scheme)?)
+}
+
 pub fn open_wallets(
     config: &ActonConfig,
     net: Option<&Network>,
@@ -268,8 +291,7 @@ pub fn open_wallets(
     let wallets = config
         .wallets
         .as_ref()
-        .map(|w| w.wallets.clone())
-        .unwrap_or_default();
+        .map_or_default(|w| w.wallets.clone());
 
     let mut open_wallets: BTreeMap<String, Wallet> = BTreeMap::new();
 
@@ -277,28 +299,32 @@ pub fn open_wallets(
         let mnemonic_str = load_mnemonic(&name, &wallet)
             .with_context(|| format!("No mnemonic found for '{name}' wallet"))?;
 
-        let mnemonic = Mnemonic::from_str(&mnemonic_str, None)?;
+        let mnemonic = parse_mnemonic(&mnemonic_str, wallet.mnemonic_scheme)?;
 
         let wallet_version = parse_wallet_version(&wallet.kind)?;
-        let wallet_id = wallet_id_from_global_id(wallet_version, config.network_global_id(net));
+        let wallet_id = wallet.wallet_id.map_or_else(
+            || wallet_id_from_global_id(wallet_version, config.network_global_id(net)),
+            |id| id as i32,
+        );
 
-        let ton_wallet = TonWallet::new_with_params(
+        let ton_wallet = SigningWallet::new_with_mnemonic(
             wallet_version,
-            mnemonic.to_key_pair()?,
+            &mnemonic,
             wallet.workchain.unwrap_or(0),
             wallet_id,
         )?;
 
         if let Some(expected) = &wallet.expected {
             let expected_address = match net {
-                Network::Mainnet => expected
-                    .address_mainnet
-                    .as_ref()
-                    .map(|a| TonAddress::from_str(&a.clone())),
-                Network::Testnet | Network::Localnet => expected
-                    .address_testnet
-                    .as_ref()
-                    .map(|a| TonAddress::from_str(&a.clone())),
+                Network::Mainnet => expected.address_mainnet.as_ref().map(|address| {
+                    StdAddr::from_str_ext(address, StdAddrFormat::any()).map(|(address, _)| address)
+                }),
+                Network::Testnet | Network::Localnet => {
+                    expected.address_testnet.as_ref().map(|address| {
+                        StdAddr::from_str_ext(address, StdAddrFormat::any())
+                            .map(|(address, _)| address)
+                    })
+                }
                 Network::Custom(_) => None,
             };
 
@@ -313,7 +339,7 @@ pub fn open_wallets(
                                 false,
                             );
                             anyhow::bail!(
-                                "Wallet address mismatch for '{name}' on '{net}':\n  Expected: {expected_addr}\n  Derived:  {derived_address}\n\nPossible causes:\n  - Wrong mnemonic/private key\n  - Incorrect 'kind' or 'workchain'\n  - Keys rotated but expected.address-{net} not updated",
+                                "Wallet address mismatch for '{name}' on '{net}':\n  Expected: {expected_addr}\n  Derived:  {derived_address}\n\nPossible causes:\n  - Wrong mnemonic/private key\n  - Incorrect 'kind', 'workchain', or 'wallet-id'\n  - Keys rotated but expected.address-{net} not updated",
                             );
                         }
                     }
@@ -337,7 +363,7 @@ pub fn open_wallets(
         open_wallets.insert(
             name.clone(),
             Wallet {
-                name: name.clone(),
+                name,
                 wallet: ton_wallet,
                 seqno: None,
             },
@@ -345,6 +371,93 @@ pub fn open_wallets(
     }
 
     Ok(open_wallets)
+}
+
+/// Freezes selected project wallets' public state for a new localnet.
+///
+/// Keys remain in Acton; resuming the network does not repeat funding or deployment.
+/// Default wallet IDs use the genesis global ID; explicit project wallet IDs are retained.
+pub fn prepare_localnet_wallets(
+    config: &ActonConfig,
+    names: &[String],
+    global_id: i32,
+) -> anyhow::Result<Vec<acton_localnet::StartupWallet>> {
+    use rston::{
+        boc::BocRepr,
+        cell::{HashBytes, Lazy},
+        models::{
+            Account, AccountState, CurrencyCollection, IntAddr, OptionalAccount, ShardAccount,
+        },
+    };
+
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut wallets = open_selected_wallets(config, names, &Network::Localnet)?;
+    apply_wallet_global_id(config, &mut wallets, global_id)?;
+    let mut addresses = std::collections::BTreeSet::new();
+    wallets
+        .into_iter()
+        .map(|(name, wallet)| {
+            anyhow::ensure!(
+                wallet.wallet.address.workchain == 0,
+                "Startup wallet '{name}' must be in workchain 0 for localnet"
+            );
+
+            let address = wallet.address();
+            anyhow::ensure!(
+                addresses.insert(address.clone()),
+                "Startup wallet '{name}' duplicates address {address}"
+            );
+
+            let state_init = wallet.wallet.state_init()?;
+            let account = ShardAccount {
+                account: Lazy::new(&OptionalAccount(Some(Account {
+                    address: IntAddr::Std(address),
+                    storage_stat: Default::default(),
+                    last_trans_lt: 0,
+                    balance: CurrencyCollection::new(STARTUP_ACCOUNT_BALANCE_NANOGRAMS),
+                    state: AccountState::Active(state_init),
+                })))?,
+                last_trans_hash: HashBytes::ZERO,
+                last_trans_lt: 0,
+            };
+            Ok(acton_localnet::StartupWallet {
+                name,
+                shard_account_boc_hex: BocRepr::encode_hex(account)?,
+            })
+        })
+        .collect()
+}
+
+/// Re-derives default wallet IDs and addresses for a localnet's genesis.
+///
+/// Explicit IDs and signing keys stay unchanged. Both startup accounts and the
+/// Studio wallet list must use this rule so they refer to the same contracts.
+pub(crate) fn apply_wallet_global_id(
+    config: &ActonConfig,
+    wallets: &mut BTreeMap<String, Wallet>,
+    global_id: i32,
+) -> anyhow::Result<()> {
+    for (name, wallet) in wallets {
+        let explicit_id = config
+            .wallets
+            .as_ref()
+            .and_then(|wallets| wallets.wallets.get(name))
+            .and_then(|wallet| wallet.wallet_id);
+        if explicit_id.is_some() {
+            continue;
+        }
+        let id = wallet_id_from_global_id(wallet.wallet.version, global_id);
+        if id != wallet.wallet.wallet_id {
+            wallet.wallet.wallet_id = id;
+            let state_init = rston::cell::CellBuilder::build_from(wallet.wallet.state_init()?)?;
+            wallet.wallet.address =
+                StdAddr::new(wallet.wallet.address.workchain, *state_init.repr_hash());
+        }
+    }
+    Ok(())
 }
 
 pub fn open_selected_wallets(
@@ -355,8 +468,7 @@ pub fn open_selected_wallets(
     let configured_wallets = config
         .wallets
         .as_ref()
-        .map(|wallets| wallets.wallets.clone())
-        .unwrap_or_default();
+        .map_or_default(|wallets| wallets.wallets.clone());
 
     if configured_wallets.is_empty() {
         anyhow::bail!("No wallets are configured in Acton.toml");
@@ -412,6 +524,7 @@ pub const fn wallet_id(wallet: WalletVersion, network: &Network) -> i32 {
 pub const fn wallet_id_from_global_id(wallet: WalletVersion, network_global_id: i32) -> i32 {
     match wallet {
         WalletVersion::V5R1 => network_global_id ^ i32::MIN,
+        WalletVersion::TgWallet => network_global_id ^ 0x80008000u32 as i32,
         _ => WALLET_ID_DEFAULT,
     }
 }
@@ -428,6 +541,7 @@ fn parse_wallet_version(kind: &str) -> anyhow::Result<WalletVersion> {
         "v4r1" => Ok(WalletVersion::V4R1),
         "v4r2" => Ok(WalletVersion::V4R2),
         "v5r1" => Ok(WalletVersion::V5R1),
+        "tg-wallet" => Ok(WalletVersion::TgWallet),
         "highloadv1r1" => Ok(WalletVersion::HLV1R1),
         "highloadv1r2" => Ok(WalletVersion::HLV1R2),
         "highloadv2" => Ok(WalletVersion::HLV2),
@@ -486,7 +600,7 @@ const PBKDF_ITERATIONS_SEED: NonZeroU32 = match NonZeroU32::new(PBKDF_ITERATIONS
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ton::ton_wallet::{WALLET_V5R1_ID_DEFAULT, WALLET_V5R1_ID_DEFAULT_TESTNET};
+    use rston::wallet::{WALLET_V5R1_ID_DEFAULT, WALLET_V5R1_ID_DEFAULT_TESTNET};
 
     #[test]
     fn wallet_v5_derives_id_from_network_global_id() {

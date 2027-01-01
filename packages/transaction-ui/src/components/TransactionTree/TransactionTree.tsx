@@ -1,4 +1,5 @@
 import type {Address} from "@ton/core"
+import type {ContractABI} from "@ton/tolk-abi-to-typescript"
 import type React from "react"
 import {
   memo,
@@ -49,13 +50,21 @@ import {
 } from "../../lib/transaction"
 
 import {TransactionDetails} from "../TransactionDetails/TransactionDetails"
+import {ExternalOutMessageDetails} from "../TransactionDetails/ExternalOutMessageDetails"
 
 import {SmartTooltip} from "./SmartTooltip"
 import styles from "./TransactionTree.module.css"
 import {useTooltip} from "./useTooltip"
+import {layoutTraceTree} from "./treeLayout"
 
 const EAGER_MESSAGE_BODY_DECODE_TRANSACTION_LIMIT = 50
 const MemoizedTransactionDetails = memo(TransactionDetails)
+
+interface TreeSelection {
+  readonly transactionId: string
+  // Dictionary keys distinguish even identical external-out messages from one transaction.
+  readonly externalMessageIndex?: number
+}
 
 interface EdgeTransactionTooltipData {
   readonly fromAddress: string | undefined
@@ -116,6 +125,7 @@ interface TransactionTreeProps {
   readonly traceGapError?: string
   readonly onCellInspect?: (boc: string) => void
   readonly onContractClick?: (address: string) => void
+  readonly onDomainClick?: (domain: string, event?: React.MouseEvent<HTMLElement>) => void
   readonly onTransactionSelect?: (tx: TransactionInfo) => void
   readonly onTraceGapLoad?: () => void
   readonly renderAddressChip?: (
@@ -154,27 +164,20 @@ const TREE_EDGE_LABEL = {width: 150, height: 64, failedHeight: 84, x: -180, y: -
 const TREE_ACCOUNT_LABEL_MAX_LENGTH = 20
 const TREE_SCALE_EXTENT = {min: 1, max: 1} as const
 
+const TREE_LINK_RADIUS = 10
+
 const getTreeLinkPath = ({source, target}: TreeLinkDatum): string => {
-  const attributes = target.data.attributes ?? {}
-  if (attributes.isFirst) {
-    return "M"
-      .concat(source.y.toString(), ",")
-      .concat(source.x.toString(), "V")
-      .concat((target.x + 10).toString(), "a10 10 0 0 1 10 -10H")
-      .concat((target.y - 18).toString())
+  // Horizontal trees use D3's x coordinate for screen y and y for screen x.
+  const start = `M${source.y},${source.x}`
+  const end = `H${target.y - 18}`
+  // Only the outer branches turn a rounded corner; inner ones meet the trunk at a T-junction.
+  const siblings = source.children ?? []
+  if (target.x === source.x || (target !== siblings[0] && target !== siblings.at(-1))) {
+    return `${start}V${target.x}${end}`
   }
-  if (attributes.isLast) {
-    return "M"
-      .concat(source.y.toString(), ",")
-      .concat(source.x.toString(), "V")
-      .concat((target.x - 10).toString(), "a10 10 0 0 0 10 10H")
-      .concat((target.y - 18).toString())
-  }
-  return "M"
-    .concat(source.y.toString(), ",")
-    .concat(source.x.toString(), "V")
-    .concat(target.x.toString(), "H")
-    .concat((target.y - 18).toString())
+  const r = TREE_LINK_RADIUS
+  const dir = Math.sign(target.x - source.x)
+  return `${start}V${target.x - dir * r}a${r},${r} 0 0 ${dir < 0 ? 1 : 0} ${r},${dir * r}${end}`
 }
 
 const getTreeLinkClass = ({source, target}: TreeLinkDatum): string => {
@@ -207,13 +210,27 @@ interface TransactionTreeCanvasProps {
   readonly renderNode: (props: CustomNodeElementProps) => React.JSX.Element
 }
 
+class TraceTree extends Tree {
+  override generateTree(): ReturnType<Tree["generateTree"]> {
+    const layout = super.generateTree()
+    const [root] = layout.nodes
+    if (root) {
+      layoutTraceTree(root, {
+        siblings: TREE_NODE_SIZE.y * TREE_SEPARATION.siblings,
+        nonSiblings: TREE_NODE_SIZE.y * TREE_SEPARATION.nonSiblings,
+      })
+    }
+    return layout
+  }
+}
+
 const TransactionTreeCanvas = memo(function TransactionTreeCanvas({
   data,
   translate,
   renderNode,
 }: TransactionTreeCanvasProps): React.JSX.Element {
   return (
-    <Tree
+    <TraceTree
       data={data}
       orientation="horizontal"
       pathFunc={getTreeLinkPath}
@@ -246,7 +263,7 @@ function EdgeTransactionTooltipContent({
   return (
     <div className={styles.tooltipContent}>
       <div className={styles.tooltipField}>
-        <div className={styles.tooltipFieldLabel}>From Address</div>
+        <div className={styles.tooltipFieldLabel}>From address</div>
         <div className={styles.tooltipFieldValue}>
           {data.fromAddress ? (
             <span className={fromAddressContent ? styles.tooltipAddressChip : undefined}>
@@ -259,7 +276,7 @@ function EdgeTransactionTooltipContent({
       </div>
 
       <div className={styles.tooltipField}>
-        <div className={styles.tooltipFieldLabel}>Compute Phase</div>
+        <div className={styles.tooltipFieldLabel}>Compute phase</div>
         <div className={styles.tooltipFieldValue}>
           {data.computePhase.success ? "Success" : "Failed"}
           {data.computePhase.exitCode !== undefined && data.computePhase.exitCode !== 0 && (
@@ -270,12 +287,12 @@ function EdgeTransactionTooltipContent({
           )}
           {data.computePhase.gasUsed !== undefined && (
             <div className={styles.tooltipSubValue}>
-              Gas Used: {data.computePhase.gasUsed.toString()}
+              Gas used: {data.computePhase.gasUsed.toString()}
             </div>
           )}
           {data.computePhase.vmSteps !== undefined && (
             <div className={styles.tooltipSubValue}>
-              VM Steps: {data.computePhase.vmSteps.toString()}
+              VM steps: {data.computePhase.vmSteps.toString()}
             </div>
           )}
         </div>
@@ -285,14 +302,14 @@ function EdgeTransactionTooltipContent({
         <div className={styles.tooltipFieldLabel}>Money</div>
         <div className={styles.tooltipFieldValue}>
           <div>
-            Sent Total: <GramAmount value={data.sentTotal} />
+            Sent total: <GramAmount value={data.sentTotal} />
           </div>
           <div className={styles.tooltipSubValue}>
-            Total Fees: <GramAmount value={data.fees.totalFees} />
+            Total fees: <GramAmount value={data.fees.totalFees} />
           </div>
           {data.fees.gasFees !== undefined && (
             <div className={styles.tooltipSubValue}>
-              Gas Fees: <GramAmount value={data.fees.gasFees} />
+              Gas fees: <GramAmount value={data.fees.gasFees} />
             </div>
           )}
         </div>
@@ -353,6 +370,7 @@ function NodeTransactionTooltipContent({
             )}
             <div className={styles.storageDiffScroll}>
               <ParsedValueDiffView
+                addressMode="contract"
                 diff={data.storageDiff}
                 contracts={contracts}
                 onContractClick={onContractClick}
@@ -381,6 +399,7 @@ function TransactionTreeComponent({
   traceGapError,
   onCellInspect,
   onContractClick,
+  onDomainClick,
   onTransactionSelect,
   onTraceGapLoad,
   renderAddressChip,
@@ -400,10 +419,10 @@ function TransactionTreeComponent({
     calculateOptimalPosition,
   } = useTooltip()
 
-  const [expandedTransactionId, setExpandedTransactionId] = useState<string | undefined>(
-    selectedTransactionId,
+  const [selection, setSelection] = useState<TreeSelection | undefined>(
+    selectedTransactionId ? {transactionId: selectedTransactionId} : undefined,
   )
-  const expandedTransactionIdRef = useRef(selectedTransactionId)
+  const selectionRef = useRef(selection)
   const triggerRectReference = useRef<DOMRect | undefined>(undefined)
   const treeContainerRef = useRef<HTMLDivElement | null>(null)
   const treeWrapperRef = useRef<HTMLDivElement | null>(null)
@@ -428,6 +447,15 @@ function TransactionTreeComponent({
     }
     return map
   }, [originatingTransaction, transactions])
+
+  const additionalAbis = useMemo(
+    () =>
+      [
+        ...allContracts.map(contract => contract.abi),
+        ...(compilerAbisByCodeHash?.values() ?? []),
+      ].filter((abi): abi is ContractABI => abi !== undefined),
+    [allContracts, compilerAbisByCodeHash],
+  )
 
   // react-d3-tree calls the node renderer for every node whenever its callback changes.
   // Keep event-only dependencies behind a committed ref so route changes and tooltip state do
@@ -458,9 +486,9 @@ function TransactionTreeComponent({
     transactionMap,
   ])
 
-  const updateExpandedTransaction = useCallback((id: string | undefined): void => {
-    expandedTransactionIdRef.current = id
-    setExpandedTransactionId(id)
+  const updateSelection = useCallback((nextSelection: TreeSelection | undefined): void => {
+    selectionRef.current = nextSelection
+    setSelection(nextSelection)
   }, [])
 
   const handleNodeClick = useCallback(
@@ -471,29 +499,43 @@ function TransactionTreeComponent({
       if (!transaction) return
 
       forceHideTooltip()
-      if (expandedTransactionIdRef.current === id) {
-        updateExpandedTransaction(undefined)
+      if (
+        selectionRef.current?.transactionId === id &&
+        selectionRef.current.externalMessageIndex === undefined
+      ) {
+        updateSelection(undefined)
         return
       }
 
-      updateExpandedTransaction(id)
+      updateSelection({transactionId: id})
       selectTransaction?.(transaction)
     },
-    [forceHideTooltip, updateExpandedTransaction],
+    [forceHideTooltip, updateSelection],
   )
 
   const handleExternalOutClick = useCallback(
-    (parentId: string): void => {
+    (parentId: string, messageIndex: number): void => {
       const {transactionMap: currentTransactionMap, onTransactionSelect: selectTransaction} =
         eventContextRef.current
       const parentTransaction = currentTransactionMap.get(parentId)
-      if (!parentTransaction || expandedTransactionIdRef.current === parentId) return
+      if (
+        parentTransaction?.transaction.outMessages.get(messageIndex)?.info.type !== "external-out"
+      )
+        return
 
       forceHideTooltip()
-      updateExpandedTransaction(parentId)
+      if (
+        selectionRef.current?.transactionId === parentId &&
+        selectionRef.current.externalMessageIndex === messageIndex
+      ) {
+        updateSelection(undefined)
+        return
+      }
+
+      updateSelection({transactionId: parentId, externalMessageIndex: messageIndex})
       selectTransaction?.(parentTransaction)
     },
-    [forceHideTooltip, updateExpandedTransaction],
+    [forceHideTooltip, updateSelection],
   )
 
   const handleTraceGapLoad = useCallback((): void => {
@@ -684,25 +726,22 @@ function TransactionTreeComponent({
       const id = tx.id
       const isActionHighlighted = highlightedTransactionIds?.has(id) ?? false
 
-      const externalOutMessage = [...tx.transaction.outMessages.values()].find(outMessage => {
-        return outMessage.info.type === "external-out"
-      })
+      const externalOutChildren: RawNodeDatum[] = []
+      for (const [messageIndex, message] of tx.transaction.outMessages) {
+        if (message.info.type !== "external-out") continue
 
-      const externalOutChildren =
-        externalOutMessage?.info.type === "external-out"
-          ? [
-              {
-                name: "",
-                attributes: {
-                  isExternalOut: true,
-                  parentId: id,
-                  destination: externalOutMessage.info.dest?.toString() ?? "External",
-                  createdLt: externalOutMessage.info.createdLt.toString(),
-                },
-                children: [],
-              },
-            ]
-          : []
+        externalOutChildren.push({
+          name: "",
+          attributes: {
+            isExternalOut: true,
+            parentId: id,
+            messageIndex,
+            destination: message.info.dest?.toString() ?? "External",
+            createdLt: message.info.createdLt.toString(),
+          },
+          children: [],
+        })
+      }
 
       return {
         name: addressName,
@@ -1075,12 +1114,13 @@ function TransactionTreeComponent({
 
       if (nodeDatum.attributes?.isExternalOut) {
         const parentId = nodeDatum.attributes.parentId as string
-        const externalOutAriaLabel = `External-out message from transaction ${parentId}`
+        const messageIndex = nodeDatum.attributes.messageIndex as number
+        const externalOutAriaLabel = `External-out message ${messageIndex} from transaction ${parentId}`
         const externalOutDestination = nodeDatum.attributes.destination as string
         const createdLt = nodeDatum.attributes.createdLt as string
 
         return (
-          <g>
+          <g data-external-message-id={`${parentId}:${messageIndex}`}>
             <foreignObject
               width="4"
               height="6"
@@ -1095,7 +1135,7 @@ function TransactionTreeComponent({
                 xmlns="http://www.w3.org/2000/svg"
                 className={styles.iconSvg}
               >
-                <title>External Out</title>
+                <title>External out</title>
                 <path
                   d="M0.400044 0.549983C0.648572 0.218612 1.11867 0.151455 1.45004 0.399983L3.45004 1.89998C3.6389 2.04162 3.75004 2.26392 3.75004 2.49998C3.75004 2.73605 3.6389 2.95834 3.45004 3.09998L1.45004 4.59998C1.11867 4.84851 0.648572 4.78135 0.400044 4.44998C0.151516 4.11861 0.218673 3.64851 0.550044 3.39998L1.75004 2.49998L0.550044 1.59998C0.218673 1.35145 0.151516 0.881354 0.400044 0.549983Z"
                   fill="var(--acton-color-text-subtle)"
@@ -1108,20 +1148,23 @@ function TransactionTreeComponent({
               role="button"
               tabIndex={0}
               aria-label={externalOutAriaLabel}
+              aria-pressed={false}
               fill="transparent"
               stroke="var(--acton-color-border)"
               strokeWidth={1}
               className={styles.nodeCircle}
               onClick={() => {
-                handleExternalOutClick(parentId)
+                handleExternalOutClick(parentId, messageIndex)
               }}
               onKeyDown={event => {
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault()
-                  handleExternalOutClick(parentId)
+                  handleExternalOutClick(parentId, messageIndex)
                 }
               }}
             />
+            {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: The SVG focus ring is decorative and cannot receive focus. */}
+            <circle r={20} className={styles.nodeFocusRing} aria-hidden="true" />
 
             <foreignObject
               width={TREE_EDGE_LABEL.width}
@@ -1179,7 +1222,7 @@ function TransactionTreeComponent({
               xmlns="http://www.w3.org/2000/svg"
               className={styles.iconSvg}
             >
-              <title>Incoming Message</title>
+              <title>Incoming message</title>
               <path
                 d="M0.400044 0.549983C0.648572 0.218612 1.11867 0.151455 1.45004 0.399983L3.45004 1.89998C3.6389 2.04162 3.75004 2.26392 3.75004 2.49998C3.75004 2.73605 3.6389 2.95834 3.45004 3.09998L1.45004 4.59998C1.11867 4.84851 0.648572 4.78135 0.400044 4.44998C0.151516 4.11861 0.218673 3.64851 0.550044 3.39998L1.75004 2.49998L0.550044 1.59998C0.218673 1.35145 0.151516 0.881354 0.400044 0.549983Z"
                 fill="var(--acton-color-text-subtle)"
@@ -1224,6 +1267,8 @@ function TransactionTreeComponent({
             }}
             className={nodeCircleClassName}
           />
+          {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: The SVG focus ring is decorative and cannot receive focus. */}
+          <circle r={20} className={styles.nodeFocusRing} aria-hidden="true" />
 
           <text
             fill={
@@ -1328,14 +1373,22 @@ function TransactionTreeComponent({
   )
 
   useLayoutEffect(() => {
-    updateExpandedTransaction(selectedTransactionId)
-  }, [selectedTransactionId, updateExpandedTransaction])
+    // Selecting an external-out also selects its parent route. Preserve the message selection
+    // when the caller reflects that same parent back through selectedTransactionId.
+    if (selectedTransactionId !== selectionRef.current?.transactionId) {
+      updateSelection(selectedTransactionId ? {transactionId: selectedTransactionId} : undefined)
+    }
+  }, [selectedTransactionId, updateSelection])
 
-  const deferredExpandedTransactionId = useDeferredValue(expandedTransactionId)
+  const deferredSelection = useDeferredValue(selection)
   const selectedTransaction =
-    deferredExpandedTransactionId === expandedTransactionId && deferredExpandedTransactionId
-      ? transactionMap.get(deferredExpandedTransactionId)
+    deferredSelection === selection && deferredSelection
+      ? transactionMap.get(deferredSelection.transactionId)
       : undefined
+  const selectedMessage =
+    deferredSelection?.externalMessageIndex === undefined
+      ? undefined
+      : selectedTransaction?.transaction.outMessages.get(deferredSelection.externalMessageIndex)
 
   useLayoutEffect(() => {
     const wrapper = treeWrapperRef.current
@@ -1383,10 +1436,10 @@ function TransactionTreeComponent({
   useLayoutEffect(() => {
     const container = treeContainerRef.current
     const wrapper = treeWrapperRef.current
-    const selectedId = expandedTransactionId
+    const selectedId = selection?.transactionId
     selectedNodeRef.current?.classList.remove(styles.transactionNodeSelected)
     selectedNodeRef.current
-      ?.querySelector<SVGCircleElement>('circle[aria-label^="Transaction "]')
+      ?.querySelector<SVGCircleElement>('circle[role="button"]')
       ?.setAttribute("aria-pressed", "false")
     selectedNodeRef.current = null
 
@@ -1397,11 +1450,11 @@ function TransactionTreeComponent({
     // react-d3-tree invalidates every Node when its data changes. Selection is a visual overlay,
     // so update only the matching SVG group and keep the structural tree data immutable.
     const selectedNodeGroup = wrapper.querySelector<SVGGElement>(
-      `g[data-transaction-id="${CSS.escape(selectedId)}"]`,
+      selection.externalMessageIndex === undefined
+        ? `g[data-transaction-id="${CSS.escape(selectedId)}"]`
+        : `g[data-external-message-id="${CSS.escape(`${selectedId}:${selection.externalMessageIndex}`)}"]`,
     )
-    const selectedNode = selectedNodeGroup?.querySelector<SVGCircleElement>(
-      'circle[aria-label^="Transaction "]',
-    )
+    const selectedNode = selectedNodeGroup?.querySelector<SVGCircleElement>('circle[role="button"]')
     if (!selectedNodeGroup || !selectedNode) {
       return
     }
@@ -1430,7 +1483,7 @@ function TransactionTreeComponent({
     if (Math.abs(container.scrollLeft - nextScrollLeft) > 1) {
       container.scrollTo({left: nextScrollLeft})
     }
-  }, [expandedTransactionId, renderCustomNodeElement, treeData, treeLayout])
+  }, [selection, renderCustomNodeElement, treeData, treeLayout])
 
   useLayoutEffect(() => {
     const container = treeContainerRef.current
@@ -1518,26 +1571,42 @@ function TransactionTreeComponent({
         </div>
       </div>
 
+      <span className={styles.mobileScrollHint}>Swipe to explore the trace</span>
+
       {selectedTransaction && (
         <div className={styles.transactionDetails}>
           <div className={styles.transactionDetailsCard}>
-            <MemoizedTransactionDetails
-              tx={selectedTransaction}
-              contracts={contracts}
-              compilerAbisByCodeHash={compilerAbisByCodeHash}
-              verifiedSourcesByCodeHash={verifiedSourcesByCodeHash}
-              resolveVerifiedSourceByCodeHash={resolveVerifiedSourceByCodeHash}
-              allContracts={allContracts}
-              onCellInspect={onCellInspect}
-              onContractClick={onContractClick}
-              renderSourceLocation={renderSourceLocation}
-              loadActions={loadActions}
-              renderMessageRouteAction={renderSelectedTransactionMessageRouteAction}
-              getBlockPath={getBlockPath}
-              onBlockClick={onBlockClick}
-            />
+            {selectedMessage?.info.type === "external-out" ? (
+              <ExternalOutMessageDetails
+                key={`${selectedTransaction.id}:${deferredSelection?.externalMessageIndex}`}
+                message={{...selectedMessage, info: selectedMessage.info}}
+                contracts={contracts}
+                additionalAbis={additionalAbis}
+                onCellInspect={onCellInspect}
+                onContractClick={onContractClick}
+                onDomainClick={onDomainClick}
+                renderAddressChip={renderAddressChip}
+              />
+            ) : (
+              <MemoizedTransactionDetails
+                tx={selectedTransaction}
+                contracts={contracts}
+                compilerAbisByCodeHash={compilerAbisByCodeHash}
+                verifiedSourcesByCodeHash={verifiedSourcesByCodeHash}
+                resolveVerifiedSourceByCodeHash={resolveVerifiedSourceByCodeHash}
+                allContracts={allContracts}
+                onCellInspect={onCellInspect}
+                onContractClick={onContractClick}
+                onDomainClick={onDomainClick}
+                renderSourceLocation={renderSourceLocation}
+                loadActions={loadActions}
+                renderMessageRouteAction={renderSelectedTransactionMessageRouteAction}
+                getBlockPath={getBlockPath}
+                onBlockClick={onBlockClick}
+              />
+            )}
           </div>
-          {renderSelectedTransactionExtra?.(selectedTransaction)}
+          {!selectedMessage && renderSelectedTransactionExtra?.(selectedTransaction)}
         </div>
       )}
     </div>

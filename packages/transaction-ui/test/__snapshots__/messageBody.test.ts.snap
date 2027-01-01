@@ -1,5 +1,30 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
+exports[`decodeMessageBody decodes rich bounced bodies from the original payload reference 1`] = `
+{
+  "name": "OriginalOutgoing",
+  "opcode": 1,
+  "value": {
+    "entries": [
+      {
+        "key": "value",
+        "value": {
+          "kind": "scalar",
+          "typeName": "uint32",
+          "value": "42",
+        },
+      },
+    ],
+    "kind": "object",
+    "typeName": "OriginalOutgoing",
+  },
+}
+`;
+
+exports[`decodeMessageBody does not use rich bounce diagnostics as an opcode when the original ref is missing 1`] = `undefined`;
+
+exports[`decodeMessageBody does not use rich bounce diagnostics as an opcode when the original ref is missing 2`] = `undefined`;
+
 exports[`decodeMessageBody decodes a single prefixless Wallet V4 external message before a text comment 1`] = `
 {
   "decodedOpcode": undefined,
@@ -172,7 +197,7 @@ exports[`decodeMessageBody selects the matching opcode when the receiver ABI has
 
 exports[`decodeMessageBody does not guess between multiple prefixless messages without an opcode 1`] = `
 {
-  "name": "Text Comment",
+  "name": "Text comment",
   "opcode": 0,
   "value": {
     "entries": [
@@ -185,7 +210,7 @@ exports[`decodeMessageBody does not guess between multiple prefixless messages w
       },
     ],
     "kind": "object",
-    "typeName": "Text Comment",
+    "typeName": "Text comment",
   },
 }
 `;
@@ -252,7 +277,7 @@ exports[`decodeMessageBody tries fallback contract ABIs after both endpoint ABIs
 
 exports[`decodeMessageBody decodes a text comment only after receiver and sender ABIs fail 1`] = `
 {
-  "name": "Text Comment",
+  "name": "Text comment",
   "opcode": 0,
   "value": {
     "entries": [
@@ -265,12 +290,92 @@ exports[`decodeMessageBody decodes a text comment only after receiver and sender
       },
     ],
     "kind": "object",
-    "typeName": "Text Comment",
+    "typeName": "Text comment",
+  },
+}
+`;
+
+exports[`decodeMessageBody decodes the domain label in a TON DNS collection deployment 1`] = `
+{
+  "name": "DnsCollectionDeployDomain",
+  "opcode": 0,
+  "value": {
+    "entries": [
+      {
+        "key": "domain",
+        "value": {
+          "kind": "scalar",
+          "typeName": "TonDnsDomain",
+          "value": "petrmakhnev.ton",
+        },
+      },
+    ],
+    "kind": "object",
+    "typeName": "DnsCollectionDeployDomain",
   },
 }
 `;
 
 exports[`decodeMessageBody returns undefined when no ABI or built-in parser matches 1`] = `undefined`;
+
+exports[`decodeCellWithAbi decodes the TON DNS collection metadata URL from storage 1`] = `
+{
+  "category": "storage",
+  "consumption": {
+    "complete": true,
+    "initialBits": 0,
+    "initialRefs": 2,
+    "remainingBits": 0,
+    "remainingRefs": 0,
+  },
+  "name": "DnsCollectionStorage",
+  "provenance": {
+    "codeHashes": [],
+    "displayName": undefined,
+    "source": "compiler-abi",
+  },
+  "value": {
+    "entries": [
+      {
+        "key": "collectionContent",
+        "value": {
+          "entries": [
+            {
+              "key": "offchainTag",
+              "value": {
+                "kind": "scalar",
+                "typeName": "uint8",
+                "value": "1",
+              },
+            },
+            {
+              "key": "url",
+              "value": {
+                "kind": "scalar",
+                "typeName": "OffchainUrl",
+                "value": "https://example.com/dns.json",
+              },
+            },
+          ],
+          "kind": "object",
+          "typeName": "DnsCollectionOffchainContent",
+        },
+      },
+      {
+        "key": "nftItemCode",
+        "value": {
+          "kind": "scalar",
+          "rawValue": "b5ee9c72010101010002000000",
+          "typeName": "Cell",
+          "value": "<empty cell>",
+        },
+      },
+    ],
+    "kind": "object",
+    "typeName": "DnsCollectionStorage",
+  },
+}
+`;
 
 exports[`decodeCellWithAbi decodes storage maps with bits keys through the compatibility fallback 1`] = `
 {

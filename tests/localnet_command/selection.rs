@@ -3,8 +3,7 @@
 use super::{Service, acton, cli};
 use acton_localnet::{CreateNetwork, catalog};
 use expect_test::expect;
-use expectrl::{Eof, Expect, Session};
-use std::time::Duration;
+use rexpect::session::spawn_command;
 use tokio::process::Command;
 
 #[tokio::test]
@@ -50,21 +49,20 @@ async fn selection_and_deletion_require_an_explicit_target_and_confirmation() {
     "]].assert_eq(&format!("{}\n", failures.join("\n")));
 
     // Filtering chooses beta rather than relying on filesystem enumeration order.
-    let mut terminal =
-        Session::spawn(acton(service.root.path(), &["delete"])).expect("delete terminal");
-    terminal.set_expect_timeout(Some(Duration::from_secs(15)));
+    let mut terminal = spawn_command(acton(service.root.path(), &["delete"]), Some(15_000))
+        .expect("delete terminal");
     terminal
-        .expect("Select a network")
+        .exp_string("Select a network")
         .expect("selection prompt");
     terminal.send_line("beta").expect("select beta");
     terminal
-        .expect("Delete network \"beta\"")
+        .exp_string("Delete network \"beta\"")
         .expect("named confirmation");
     terminal.send_line("").expect("default cancellation");
     terminal
-        .expect("Network deletion cancelled")
+        .exp_string("Network deletion cancelled")
         .expect("cancellation message");
-    terminal.expect(Eof).expect("cancelled exit");
+    terminal.exp_eof().expect("cancelled exit");
     expect![["3"]].assert_eq(
         &catalog::list(&service.state())
             .await
@@ -73,18 +71,17 @@ async fn selection_and_deletion_require_an_explicit_target_and_confirmation() {
             .to_string(),
     );
 
-    let mut terminal =
-        Session::spawn(acton(service.root.path(), &["delete"])).expect("delete terminal");
-    terminal.set_expect_timeout(Some(Duration::from_secs(15)));
+    let mut terminal = spawn_command(acton(service.root.path(), &["delete"]), Some(15_000))
+        .expect("delete terminal");
     terminal
-        .expect("Select a network")
+        .exp_string("Select a network")
         .expect("selection prompt");
     terminal.send_line("beta").expect("select beta");
     terminal
-        .expect("Delete network \"beta\"")
+        .exp_string("Delete network \"beta\"")
         .expect("named confirmation");
     terminal.send_line("y").expect("confirm beta deletion");
-    terminal.expect(Eof).expect("deleted exit");
+    terminal.exp_eof().expect("deleted exit");
     let remaining = catalog::list(&service.state())
         .await
         .expect("catalog")

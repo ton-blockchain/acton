@@ -1,18 +1,34 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1.97.1-slim-bookworm AS rust-builder
+FROM oven/bun:1.4.4-slim AS frontend-builder
+
+WORKDIR /workspace
+
+COPY package.json bun.lock ./
+COPY packages ./packages
+RUN bun install --frozen-lockfile --filter @acton/faucet-ui \
+    && bun --filter @acton/faucet-ui build
+
+FROM rust:1.100.0-slim-bookworm AS rust-builder
 
 WORKDIR /build/apps/faucet
+ARG VCS_REF=unknown
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential pkg-config ca-certificates git libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
+COPY Cargo.toml /build/Cargo.toml
+COPY src/lib.rs /build/src/lib.rs
+COPY crates/toncenter /build/crates/toncenter
+COPY libs/rston /build/libs/rston
 COPY apps/faucet/Cargo.toml apps/faucet/Cargo.lock apps/faucet/rust-toolchain.toml apps/faucet/build.rs ./
 COPY apps/faucet/crates ./crates
 COPY apps/faucet/src ./src
+COPY apps/faucet/faucet-cli ./faucet-cli
+COPY --from=frontend-builder /workspace/packages/faucet-ui/dist /build/packages/faucet-ui/dist
 
-RUN cargo build --release --locked --bin faucet
+RUN FAUCET_GIT_HASH="${VCS_REF}" cargo build --release --locked --bins
 
 FROM debian:bookworm-slim AS runtime
 ARG BUILD_VERSION=dev
@@ -33,16 +49,16 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 libsqlite3-0 sqlite3 tini wget \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir /data && chown faucet:faucet /data
+RUN mkdir -p /data/faucet /data/antifraud && chown -R faucet:faucet /data
 
 WORKDIR /var/lib/faucet
 
 COPY --from=rust-builder /build/apps/faucet/target/release/faucet /usr/local/bin/faucet
-COPY --chown=faucet:faucet apps/faucet/build/.env.production ./.env
+COPY --from=rust-builder /build/apps/faucet/target/release/faucet-cli /usr/local/bin/faucet-cli
 
 USER faucet
 
-ENV DATABASE_URL=sqlite:///data/db.sqlite \
+ENV DATABASE_URL=sqlite:///data/faucet/db.sqlite \
     HOST=0.0.0.0 \
     PORT=3000 \
     LOG_LEVEL=info \
