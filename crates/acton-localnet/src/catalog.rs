@@ -178,12 +178,14 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
         request.ports.observability,
         request.ports.liteserver,
     ];
+    let reserved: std::collections::HashSet<_> = existing
+        .iter()
+        .flat_map(|entry| entry.network.config.ports().all())
+        .chain(request.reserved_ports)
+        .collect();
     let available_port = |port: u16| {
         port > 0
-            && !request.reserved_ports.contains(&port)
-            && existing
-                .iter()
-                .all(|n| !n.network.config.ports().all().contains(&port))
+            && !reserved.contains(&port)
             && std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok()
     };
     let mut explicit = Vec::new();
@@ -240,7 +242,7 @@ pub async fn create(root: &Path, request: CreateNetwork) -> Result<NetworkDirect
         api_v2: selected[2],
         api_v3: selected[3],
         observability: selected[4],
-        liteserver: selected[5],
+        liteserver: Some(selected[5]),
     };
 
     let config = NetworkConfig {
