@@ -511,6 +511,8 @@ pub struct FailedSendMessageResult {
     pub diagnostic_id: u64,
     pub error: String,
     pub external_not_accepted: bool,
+    /// The code that produced the log, even if a later send changes the account.
+    pub code: Option<Cell>,
     pub vm_log: Option<String>,
     pub vm_exit_code: Option<i64>,
     pub executor_logs: Option<Arc<str>>,
@@ -567,6 +569,13 @@ impl EmulationsState {
             .values()
             .flat_map(|res| &res.messages)
             .flatten()
+    }
+
+    /// Includes failed sends from every trace, including traces without transactions.
+    pub(crate) fn failed_messages(&self) -> impl Iterator<Item = &FailedSendMessageResult> {
+        self.results
+            .values()
+            .flat_map(|result| result.failed_messages.iter().flatten())
     }
 
     pub fn get_methods(&self) -> impl Iterator<Item = &GetMethodResultSuccess> {
@@ -725,9 +734,7 @@ impl EmulationsState {
 
     #[must_use]
     pub fn find_failed_message(&self, diagnostic_id: u64) -> Option<&FailedSendMessageResult> {
-        self.results
-            .values()
-            .flat_map(|result| result.failed_messages.iter().flatten())
+        self.failed_messages()
             .find(|message| message.diagnostic_id == diagnostic_id)
     }
 
@@ -778,6 +785,7 @@ fn split_send_message_results(
                     diagnostic_id,
                     error: error.error.clone(),
                     external_not_accepted: error.external_not_accepted,
+                    code: error.code.clone(),
                     vm_log: error.vm_log.clone(),
                     vm_exit_code: error.vm_exit_code,
                     executor_logs: error.executor_logs.clone(),
