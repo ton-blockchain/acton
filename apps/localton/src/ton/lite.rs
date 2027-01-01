@@ -290,11 +290,12 @@ impl LocalLiteClient {
                 !info.after_merge && !info.after_split,
                 "Split and merged shard histories are not supported"
             );
-            cell = block
-                .state_update
-                .load()?
-                .apply(&cell)
-                .context("State update does not extend the previous state")?;
+            cell = block.state_update.apply(&cell).with_context(|| {
+                format!(
+                    "Failed to apply state update at ({}, {shard}, {seqno})",
+                    id.workchain
+                )
+            })?;
             if seqno % 128 == 0 {
                 save_state_cache(&path, &cell)?;
                 info!(operation = "reconstruct_state", workchain = id.workchain, %shard,

@@ -55,8 +55,8 @@ impl Block {
         self.value_flow.load()
     }
 
-    /// Tries to load state update. Blocks since global version 19 carry a compact one, which
-    /// does not load as a Merkle update: read its [`header`](StateUpdate::header).
+    /// Loads the legacy update. For blocks of either format use
+    /// [`StateUpdate::header`] or [`StateUpdate::apply`] on [`Self::state_update`].
     pub fn load_state_update(&self) -> Result<MerkleUpdate, Error> {
         self.state_update.load()
     }

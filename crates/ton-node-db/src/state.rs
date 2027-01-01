@@ -477,8 +477,9 @@ impl StateUpdate {
                 // state; each block's Merkle update produces its own subtree.
                 previous[0].root.clone()
             };
-            let update = self.block.load_state_update()?;
-            let root = if let Some(workers) = workers {
+            let update = &self.block.state_update;
+            let root = if let Some(workers) = workers.filter(|_| !update.is_compact()) {
+                let update = update.load()?;
                 // Partition the proof near its root, without reading the old
                 // database tree. Independent branches can then load cells in
                 // parallel while rston checks the full Merkle update.

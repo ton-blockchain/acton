@@ -83,7 +83,7 @@
     "gas_price_masterchain": 655360000,
     "global_capabilities": 1006,
     "global_id": -3,
-    "global_version": 15,
+    "global_version": 19,
     "initial_balance": 4999990000,
     "masterchain_block_limits": {
       "bytes": {
@@ -773,7 +773,7 @@
     },
     "global_version": {
       "description": "VM protocol version in config parameter 8",
-      "default": 15,
+      "default": 19,
       "type": "integer",
       "format": "uint32",
       "minimum": 1.0,

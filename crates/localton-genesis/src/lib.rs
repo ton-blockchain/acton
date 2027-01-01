@@ -129,7 +129,7 @@ impl Default for GenesisConfig {
     fn default() -> Self {
         Self {
             global_id: -3,
-            global_version: 15,
+            global_version: 19,
             global_capabilities: 0x3ee,
             workchain: Workchain::default(),
             storage: StoragePrices::default(),

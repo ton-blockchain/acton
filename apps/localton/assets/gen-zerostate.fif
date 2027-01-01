@@ -295,7 +295,7 @@ Masterchain over
  *
  */
 // version capabilities
-// Keep these aligned with the validator release and TON mainnet ConfigParam(8).
+// The network's genesis settings select the protocol version and capabilities in ConfigParam 8.
 GLOBAL_VERSION GLOBAL_CAPABILITIES config.version!
 // max-validators max-main-validators min-validators
 MAX_VALIDATORS MAX_MAIN_VALIDATORS MIN_VALIDATORS config.validator_num!

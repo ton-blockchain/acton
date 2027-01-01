@@ -70,6 +70,49 @@ fn account_snapshots_report_their_shard_time() -> Result<()> {
 }
 
 #[test]
+fn compact_shard_update_survives_restart() -> Result<()> {
+    // Pair a real v19 shard block with a synthetic masterchain frontier so
+    // the store must select the update format independently for each block.
+    let before = Boc::decode(include_bytes!(
+        "../../../libs/rston/src/models/block/tests/basechain_state_5.boc"
+    ))?;
+    let bytes = include_bytes!("../../../libs/rston/src/models/block/tests/basechain_block_6.boc");
+    let root = Boc::decode(bytes)?;
+    let info = root.parse::<Block>()?.load_info()?;
+    let PrevBlockRef::Single(previous) = info.load_prev_ref()? else {
+        anyhow::bail!("expected a single predecessor");
+    };
+    let previous = previous.as_block_id(info.shard);
+    let next = BlockId {
+        shard: info.shard,
+        seqno: info.seqno,
+        root_hash: *root.repr_hash(),
+        file_hash: Boc::file_hash(bytes),
+    };
+
+    let directory = tempfile::tempdir()?;
+    let snapshot = directory.path().join("snapshot");
+    let updates = directory.path().join("updates");
+    let master = master_state(0, &[previous])?;
+    let id = state_id(&master)?;
+    write_snapshot(&snapshot, &[(id, master.clone()), (previous, before)])?;
+    let (head, block_boc) = block(&id, &master, &master_state(1, &[next])?)?;
+    let mut store = StateStore::open(&snapshot, &updates, 1000)?;
+    store.apply_batch((head, &block_boc), [(next, bytes.as_slice())])?;
+    drop(store);
+
+    let store = StateStore::open(&snapshot, &updates, 1000)?;
+    let view = store.get_account(&StdAddr::new(0, HashBytes::ZERO))?;
+    expect![["masterchain: 1, shard: 6, timestamp matches: true"]].assert_eq(&format!(
+        "masterchain: {}, shard: {}, timestamp matches: {}",
+        view.masterchain_block.seqno,
+        view.shard_block.seqno,
+        view.gen_utime == info.gen_utime,
+    ));
+    Ok(())
+}
+
+#[test]
 fn commits_complete_batches_and_resumes_account_state() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let snapshot = directory.path().join("snapshot");
