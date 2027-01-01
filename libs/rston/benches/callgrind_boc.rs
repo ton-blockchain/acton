@@ -1,6 +1,6 @@
 use std::hint::black_box;
 
-use iai_callgrind::{library_benchmark, library_benchmark_group, main};
+use gungraun::{library_benchmark, library_benchmark_group, main};
 use rston::boc::Boc;
 use rston::cell::Cell;
 
@@ -11,7 +11,7 @@ macro_rules! decl_boc_benches {
     ),* $(,)?) => {
         // generate setup functions for raw bytes
         $(
-            paste::paste! {
+            pastey::paste! {
                 fn [<$name _setup>]() -> &'static [u8] {
                      include_bytes!(concat!("data/", $name))
                 }
@@ -20,7 +20,7 @@ macro_rules! decl_boc_benches {
 
         // generate setup functions for cells
         $(
-            paste::paste! {
+            pastey::paste! {
                 fn [<$name _setup_de>]() -> Cell {
                     let bytes = include_bytes!(concat!("data/", $name));
                     Boc::decode(&bytes).unwrap()
@@ -29,7 +29,7 @@ macro_rules! decl_boc_benches {
         )*
 
         // generate benchmark functions attributes for decode / encode
-        paste::paste! {
+        pastey::paste! {
             #[library_benchmark]
             $(
                 #[bench::[<$name>](setup = [<$name _setup>])]

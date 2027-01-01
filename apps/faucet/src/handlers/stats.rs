@@ -39,7 +39,7 @@ type StatsResult = Result<Json<StatsResponse>, (StatusCode, Json<ErrorResponse>)
 )]
 pub(super) async fn get_stats(State(state): State<AppState>) -> StatsResult {
     let stats = state.valkey.get_stats().await.map_err(|err| {
-        error!(error = %err, "Failed to get faucet stats");
+        error!(error = ?err, "Failed to get faucet stats");
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(ErrorResponse {

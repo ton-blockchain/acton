@@ -19,7 +19,7 @@ localton-genesis = { workspace = true, features = ["schema"] }
 clap = { workspace = true }
 anyhow = { workspace = true }
 schemars = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml_edit = { workspace = true }

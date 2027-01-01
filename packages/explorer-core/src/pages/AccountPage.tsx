@@ -66,7 +66,11 @@ import {getTelegramGiftFragmentUrl} from "../nfts/telegramGiftFragmentUrl"
 import {SuspendedAccountOverview} from "../components/SuspendedAccountOverview"
 import {VestingOverview} from "../components/VestingOverview"
 import {WalletV5PluginsTab} from "../components/WalletV5PluginsTab"
+import {LiquidStakingPoolStakersTab} from "../components/LiquidStakingPoolStakersTab"
+import {useLiquidStakingPool} from "../hooks/useLiquidStakingPool"
+import {useJettonStakingPool} from "../hooks/useJettonStakingPool"
 import {
+  LiquidStakingPoolOverview,
   NominatorPoolNominatorsTab,
   NominatorPoolOverview,
   SingleNominatorOverview,
@@ -136,6 +140,7 @@ type AccountTab =
   | "nfts"
   | "items"
   | "holders"
+  | "stakers"
   | "signers"
   | "orders"
   | "actions"
@@ -402,6 +407,16 @@ export const AccountPage: FC<AccountPageProps> = ({
   }, [accountState?.code, accountStateV3?.code_hash])
   const compilerAbi = extendedContractAbi?.compiler_abi
   const isNominatorPoolAccount = compilerAbi?.contract_name === "NominatorPool"
+  const isLiquidStakingPoolAccount =
+    hasAccountInterface(accountInterfaces, "tonstake_pool") ||
+    compilerAbi?.contract_name === "TonstakersPool" ||
+    compilerAbi?.contract_name === "StakeePool"
+  const isLiquidStakingMinterAccount =
+    compilerAbi?.contract_name === "TsTonMinter" || compilerAbi?.contract_name === "StakeedMinter"
+  const {state: liquidStakingPoolDetails, onRetry: retryLiquidStakingPool} = useLiquidStakingPool(
+    client,
+    isLiquidStakingPoolAccount ? formattedAddress : undefined,
+  )
   const singleNominatorVersion =
     compilerAbi?.contract_name === "SingleNominatorV10"
       ? "1.0"
@@ -412,6 +427,15 @@ export const AccountPage: FC<AccountPageProps> = ({
     accountInterfaces,
     accountTokenInfo,
     "jetton_master",
+  )
+  const jettonStakingPoolAddress = useJettonStakingPool(
+    client,
+    isJettonMasterAccount &&
+      isLiquidStakingMinterAccount &&
+      jettonMaster !== undefined &&
+      toRawAddress(jettonMaster.address) === accountAddressKey
+      ? jettonMaster
+      : undefined,
   )
   const isJettonWalletAccount = hasAccountContractHint(
     accountInterfaces,
@@ -1817,8 +1841,11 @@ export const AccountPage: FC<AccountPageProps> = ({
     }
 
     const hash = tab === "contract" ? "contract-storage" : tab
-    if (location.hash === `#${hash}`) return
-    void navigate(`${location.pathname}${location.search}#${hash}`)
+    // A previous hash change may have reached the URL before React committed its location.
+    // Always navigate so a quick return to the previous tab cannot be discarded.
+    void navigate(`${location.pathname}${location.search}#${hash}`, {
+      replace: location.hash === `#${hash}`,
+    })
   }
 
   useEffect(() => {
@@ -2043,6 +2070,7 @@ export const AccountPage: FC<AccountPageProps> = ({
       isScheduleAccount ||
       isMultisigAccount ||
       isNominatorPoolAccount ||
+      isLiquidStakingPoolAccount ||
       singleNominatorVersion !== undefined ||
       isTelegramWalletAccount ||
       accountSuspended)
@@ -2053,6 +2081,7 @@ export const AccountPage: FC<AccountPageProps> = ({
       : isScheduleAccount ||
           isMultisigAccount ||
           isNominatorPoolAccount ||
+          isLiquidStakingPoolAccount ||
           singleNominatorVersion !== undefined ||
           accountSuspended
         ? `${styles.topSection} ${styles.topSectionEqual}`
@@ -2332,6 +2361,24 @@ export const AccountPage: FC<AccountPageProps> = ({
             },
           ]
         : []),
+      ...(isLiquidStakingPoolAccount
+        ? [
+            {
+              id: "stakers",
+              label: "Stakers",
+              icon: <UsersRound size={18} />,
+              content: (
+                <LiquidStakingPoolStakersTab
+                  key={accountRequestKey}
+                  state={liquidStakingPoolDetails}
+                  client={client}
+                  onRetry={retryLiquidStakingPool}
+                  onAddressClick={handleSearch}
+                />
+              ),
+            },
+          ]
+        : []),
     ],
     [
       accountState?.data,
@@ -2339,6 +2386,10 @@ export const AccountPage: FC<AccountPageProps> = ({
       formattedAddress,
       handleSearch,
       isNominatorPoolAccount,
+      isLiquidStakingPoolAccount,
+      accountRequestKey,
+      liquidStakingPoolDetails,
+      retryLiquidStakingPool,
       isWalletV5Account,
       multisigTabs,
       nominatorPoolDetails,
@@ -2363,7 +2414,7 @@ export const AccountPage: FC<AccountPageProps> = ({
             ]}
           />
           {showAccountHeader && (
-            <div className={topSectionClassName}>
+            <div className={topSectionClassName} data-snow-row="" data-snow-next="">
               {accountUnavailable && accountLoadIssue ? (
                 <AccountIssueCard issue={accountLoadIssue} />
               ) : (
@@ -2439,6 +2490,13 @@ export const AccountPage: FC<AccountPageProps> = ({
                       onStateChange={setNominatorPoolDetails}
                     />
                   )}
+                  {isLiquidStakingPoolAccount && (
+                    <LiquidStakingPoolOverview
+                      state={liquidStakingPoolDetails}
+                      onRetry={retryLiquidStakingPool}
+                      onAddressClick={handleSearch}
+                    />
+                  )}
                   {singleNominatorVersion !== undefined && (
                     <SingleNominatorOverview
                       address={formattedAddress}
@@ -2456,6 +2514,7 @@ export const AccountPage: FC<AccountPageProps> = ({
                       imageSources={tokenImageSources}
                       decimals={tokenDecimals}
                       totalSupply={jettonMaster?.total_supply}
+                      stakingPoolAddress={jettonStakingPoolAddress}
                       masterAddress={
                         jettonMaster === undefined && jettonWalletMaster !== undefined
                           ? jettonWalletAccount?.jetton
@@ -2899,6 +2958,7 @@ function isAccountTab(value: string): value is AccountTab {
     value === "nfts" ||
     value === "items" ||
     value === "holders" ||
+    value === "stakers" ||
     value === "signers" ||
     value === "orders" ||
     value === "actions"

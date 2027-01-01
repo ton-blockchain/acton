@@ -58,7 +58,7 @@ export const NetworkTpsPanel: FC<NetworkTpsPanelProps> = ({loadNetworkTps}) => {
   }
 
   return (
-    <section className={styles.frame} aria-label="Network TPS">
+    <section className={styles.frame} aria-label="Network TPS" data-snow-ledge="">
       <header className={styles.header}>
         <span>Network TPS</span>
         {failed && snapshot ? (

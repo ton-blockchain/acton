@@ -1,7 +1,8 @@
-import {expect, test} from "@playwright/test"
+import {expect, test, type Page} from "@playwright/test"
 
 const ADDRESS = `0:${"11".repeat(32)}`
 const DEVICE_UID = "12345678-1234-1234-1234-123456789abc"
+const DEVICE_UID_KEY = "actonscanFaucetDeviceUid"
 const SESSION_TOKEN = "opaque-session-token-with-enough-entropy"
 const AUTH_STATUS = {
   enabled: true,
@@ -23,16 +24,85 @@ const SESSION = {
 }
 
 test.beforeEach(async ({page}) => {
-  await page.addInitScript(deviceUid => {
-    localStorage.setItem("actonscanFaucetDeviceUid", deviceUid)
-  }, DEVICE_UID)
   await page.route("**/auth/status", async route => {
     expect(new URL(route.request().url()).origin).toBe(new URL(page.url()).origin)
     await route.fulfill({json: AUTH_STATUS})
   })
 })
 
+async function seedDeviceUid(page: Page) {
+  await page.addInitScript(({key, uid}) => localStorage.setItem(key, uid), {
+    key: DEVICE_UID_KEY,
+    uid: DEVICE_UID,
+  })
+}
+
+async function openFaucet(page: Page) {
+  const status = page.waitForRequest("**/auth/status")
+  await page.goto("/")
+  return (await status).headers()["x-device-uid"]
+}
+
+test("resolves conflicting device UIDs in storage priority order and fills missing copies", async ({
+  page,
+  context,
+}) => {
+  const generated = await openFaucet(page)
+  expect(generated).toMatch(/^[a-f0-9-]{36}$/)
+  await page.evaluate(({key, value}) => localStorage.setItem(key, value), {
+    key: DEVICE_UID_KEY,
+    value: DEVICE_UID,
+  })
+  expect(await openFaucet(page)).toBe(DEVICE_UID)
+
+  const uid = "stored-device-uid"
+  await context.addCookies([{name: DEVICE_UID_KEY, value: uid, url: page.url()}])
+  await page.evaluate(key => localStorage.removeItem(key), DEVICE_UID_KEY)
+  expect(await openFaucet(page)).toBe(uid)
+
+  await page.evaluate(key => {
+    localStorage.removeItem(key)
+    sessionStorage.setItem(key, "b".repeat(32))
+  }, DEVICE_UID_KEY)
+  await context.clearCookies()
+
+  expect(await openFaucet(page)).toBe(uid)
+  expect(
+    await page.evaluate(
+      key => [localStorage.getItem(key), sessionStorage.getItem(key)],
+      DEVICE_UID_KEY,
+    ),
+  ).toEqual([uid, uid])
+  const cookie = (await context.cookies()).find(item => item.name === DEVICE_UID_KEY)
+  expect(cookie).toMatchObject({value: uid, path: "/", sameSite: "Lax"})
+  expect(cookie?.expires).toBeGreaterThan(Date.now() / 1000)
+})
+
+test("uses the cookie and session storage when persistent browser storage is blocked", async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  await context.addCookies([
+    {name: DEVICE_UID_KEY, value: DEVICE_UID, url: new URL("/", baseURL).href},
+  ])
+  await page.addInitScript(() => {
+    for (const key of ["localStorage", "indexedDB"]) {
+      Object.defineProperty(globalThis, key, {
+        get() {
+          throw new DOMException("Storage blocked", "SecurityError")
+        },
+      })
+    }
+  })
+
+  expect(await openFaucet(page)).toBe(DEVICE_UID)
+  await context.clearCookies()
+  expect(await openFaucet(page)).toBe(DEVICE_UID)
+})
+
 test("requests GRAM using the same-origin API and the production WASM worker", async ({page}) => {
+  await seedDeviceUid(page)
   let balanceRequests = 0
   let challengeAddress: string | undefined
   await page.route("https://testnet.toncenter.com/api/v2/getAddressInformation*", async route => {
@@ -57,6 +127,7 @@ test("requests GRAM using the same-origin API and the production WASM worker", a
   })
   await page.route("**/claim", async route => {
     expect(new URL(route.request().url()).origin).toBe(new URL(page.url()).origin)
+    expect(route.request().headers()["x-device-uid"]).toBe(DEVICE_UID)
     expect(route.request().postDataJSON()).toMatchObject({
       address: challengeAddress,
       version: 1,
@@ -87,10 +158,12 @@ test("requests GRAM using the same-origin API and the production WASM worker", a
 })
 
 test("exchanges and disconnects GitHub sessions on the same origin", async ({page}) => {
+  await seedDeviceUid(page)
   let exchanged = false
   let disconnected = false
   await page.route("**/auth/exchange", async route => {
     expect(new URL(route.request().url()).origin).toBe(new URL(page.url()).origin)
+    expect(route.request().headers()["x-device-uid"]).toBe(DEVICE_UID)
     expect(route.request().postDataJSON()).toEqual({grant: "standalone-grant"})
     exchanged = true
     await route.fulfill({json: {...SESSION, token: SESSION_TOKEN}})
@@ -122,5 +195,7 @@ test("exchanges and disconnects GitHub sessions on the same origin", async ({pag
   })
   const {origin} = new URL(page.url())
   await page.getByRole("button", {name: "Connect GitHub"}).click()
-  await expect(page).toHaveURL(`${origin}/auth/github/start?device_uid=${DEVICE_UID}`)
+  await expect(page).toHaveURL(
+    `${origin}/auth/github/start?device_uid=${DEVICE_UID.replaceAll("-", "")}`,
+  )
 })

@@ -1010,11 +1010,12 @@ test("jetton wallet requests forward pagination options", async () => {
       limit: 100,
       offset: 300,
       sort: "desc",
+      excludeZeroBalance: true,
     })
 
     expect(requests.map(request => request.toString())).toEqual([
       "https://toncenter.example/api/v3/jetton/wallets?owner_address=EQOwner&limit=100&offset=200",
-      "https://toncenter.example/api/v3/jetton/wallets?jetton_address=EQJetton&limit=100&offset=300&sort=desc",
+      "https://toncenter.example/api/v3/jetton/wallets?jetton_address=EQJetton&limit=100&offset=300&sort=desc&exclude_zero_balance=true",
     ])
   } finally {
     globalThis.fetch = originalFetch

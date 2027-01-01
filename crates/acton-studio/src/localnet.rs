@@ -7,7 +7,7 @@ use acton_localnet::{
     client::Client,
     process::Launcher,
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::path::{Path, PathBuf};
 use tokio::{process::Child, sync::Mutex};
 
@@ -213,9 +213,9 @@ pub(crate) fn snapshot_operation(operation: &Operation) -> EnvironmentSnapshotOp
     };
     let started_ms = operation.started_at.saturating_mul(1000);
     let timestamp = |ms: u64| {
-        DateTime::<Utc>::from_timestamp_millis(ms as i64)
+        Timestamp::from_millisecond(ms as i64)
             .unwrap_or_default()
-            .to_rfc3339()
+            .to_string()
     };
     EnvironmentSnapshotOperation {
         kind: if operation.kind == "createSnapshot" {

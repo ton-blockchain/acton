@@ -3,8 +3,8 @@ use std::fs::OpenOptions;
 use std::io::Write;
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use clap::Args;
+use jiff::{SignedDuration, Timestamp};
 
 const CI_ENV: &str = "CI";
 
@@ -66,8 +66,8 @@ pub(crate) struct ActionsCacheEntry {
     pub(crate) branch: String,
     pub(crate) key: String,
     pub(crate) size: u64,
-    pub(crate) created_at: DateTime<Utc>,
-    pub(crate) last_accessed_at: Option<DateTime<Utc>>,
+    pub(crate) created_at: Timestamp,
+    pub(crate) last_accessed_at: Option<Timestamp>,
 }
 
 pub(crate) fn run_cache_cleanup<F>(
@@ -80,7 +80,7 @@ where
     F: FnMut(&ActionsCacheEntry) -> Result<()>,
 {
     let policy = options.policy();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (to_delete, to_keep) = plan_cache_cleanup(entries, &now, &policy);
 
     let is_ci = env::var(CI_ENV) == Ok("true".to_string());
@@ -313,27 +313,26 @@ fn print_entries_table(title: &str, entries: &[ActionsCacheEntry]) {
     }
 }
 
-fn format_timestamp(timestamp: &DateTime<Utc>) -> String {
-    timestamp.to_rfc3339_opts(SecondsFormat::Secs, true)
+fn format_timestamp(timestamp: &Timestamp) -> String {
+    format!("{timestamp:.0}")
 }
 
-fn format_optional_timestamp(timestamp: Option<&DateTime<Utc>>) -> String {
+fn format_optional_timestamp(timestamp: Option<&Timestamp>) -> String {
     timestamp.map_or_else(|| "never".to_owned(), format_timestamp)
 }
 
-fn should_delete(entry: &ActionsCacheEntry, now: &DateTime<Utc>, policy: &CleanupPolicy) -> bool {
-    let last_accessed_cutoff = now.to_owned() - Duration::days(policy.last_accessed_days);
-    let created_cutoff = now.to_owned() - Duration::days(policy.created_days);
+fn should_delete(entry: &ActionsCacheEntry, now: &Timestamp, policy: &CleanupPolicy) -> bool {
+    let (timestamp, days) = match entry.last_accessed_at {
+        Some(last_accessed) => (last_accessed, policy.last_accessed_days),
+        None => (entry.created_at, policy.created_days),
+    };
 
-    match entry.last_accessed_at.as_ref() {
-        Some(last_accessed_at) => last_accessed_at < &last_accessed_cutoff,
-        None => entry.created_at < created_cutoff,
-    }
+    now.duration_since(timestamp) > SignedDuration::from_secs(days.saturating_mul(86_400))
 }
 
 fn plan_cache_cleanup(
     entries: Vec<ActionsCacheEntry>,
-    now: &DateTime<Utc>,
+    now: &Timestamp,
     policy: &CleanupPolicy,
 ) -> (Vec<ActionsCacheEntry>, Vec<ActionsCacheEntry>) {
     let (to_delete, to_keep): (Vec<ActionsCacheEntry>, Vec<ActionsCacheEntry>) = entries

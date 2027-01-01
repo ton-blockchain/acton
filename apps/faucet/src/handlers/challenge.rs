@@ -139,7 +139,12 @@ pub(super) async fn create_challenge(
         .map_err(|(status, _)| response_error(status, "Invalid or expired GitHub session"))?;
     let max_requests = auth::effective_max_requests(&state, identity.as_ref());
 
-    if let Some(rejection) = state.check_account(&address).await.map_err(|_| {
+    if let Some(rejection) = state.check_account(&address).await.map_err(|err| {
+        error!(
+            address = %address,
+            error = ?err,
+            "Failed to check wallet balance"
+        );
         response_error(
             StatusCode::SERVICE_UNAVAILABLE,
             "Failed to check wallet balance",
@@ -161,7 +166,12 @@ pub(super) async fn create_challenge(
             .unwrap_or(FaucetTier::Guest),
         max_requests,
     };
-    let encoded_context = serde_json::to_string(&context).map_err(|_| {
+    let encoded_context = serde_json::to_string(&context).map_err(|err| {
+        error!(
+            address = %context.address,
+            error = ?err,
+            "Failed to encode challenge context"
+        );
         response_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to create challenge",
@@ -177,7 +187,12 @@ pub(super) async fn create_challenge(
             state.config.pow.max_challenges,
         )
         .await
-        .map_err(|_| {
+        .map_err(|err| {
+            error!(
+                address = %context.address,
+                error = ?err,
+                "Failed to store challenge in Valkey"
+            );
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to create challenge",
@@ -226,7 +241,7 @@ async fn check_blacklist(
         }
         Ok(None) => Ok(()),
         Err(err) => {
-            error!(error = %err, "Failed to check antifraud blacklist");
+            error!(address, error = ?err, "Failed to check antifraud blacklist");
             Err(response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to check antifraud policy",

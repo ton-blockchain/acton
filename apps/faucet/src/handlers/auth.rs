@@ -156,7 +156,7 @@ pub(super) async fn github_callback(
             Ok(Redirect::temporary(&url))
         }
         Err(auth_failure) => {
-            error!(error = %auth_failure, "Failed to complete GitHub authorization");
+            error!(error = ?auth_failure, "Failed to complete GitHub authorization");
             frontend_error_redirect(&state, "authentication_failed")
         }
     }
@@ -356,7 +356,7 @@ fn auth_error(error: AuthError) -> AuthHttpError {
             "Invalid or expired GitHub session",
         ),
         AuthError::Internal(error) => {
-            tracing::error!(error = %error, "GitHub authentication failed");
+            error!(error = ?error, "GitHub authentication failed");
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "GitHub authentication failed",

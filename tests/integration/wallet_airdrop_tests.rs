@@ -1281,8 +1281,6 @@ fn test_wallet_airdrop_wallet_not_found() {
 #[cfg(unix)]
 #[test]
 fn test_wallet_airdrop_without_name_fails_when_no_wallets_config_interactive() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-airdrop-no-wallets-config").build();
     let isolated_home = project
         .path()
@@ -1294,21 +1292,18 @@ fn test_wallet_airdrop_without_name_fails_when_no_wallets_config_interactive() {
         .acton()
         .wallet_airdrop()
         .env("HOME", &isolated_home)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("No wallets configured in wallets.toml or global.wallets.toml.");
     session.expect("To add a wallet use acton wallet new");
     session.expect("See https://ton-blockchain.github.io/acton/docs/wallets for more information");
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[cfg(unix)]
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_airdrop_without_name_selects_wallet_via_prompt() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-airdrop-select-wallet").build();
     let isolated_home = project
         .path()
@@ -1362,14 +1357,13 @@ fn test_wallet_airdrop_without_name_selects_wallet_via_prompt() {
         .arg(&faucet_url)
         .arg("--no-wait-airdrop")
         .env("HOME", &isolated_home)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Multiple wallets configured. Please select which wallet to use:");
     session.send_line("", "failed to select default wallet for airdrop");
     session.expect("Requesting airdrop for wallet aaa-wallet");
     session.expect("selected wallet airdrop ok");
-    session.expect(Eof);
+    session.expect_eof();
 
     faucet_handle
         .join()
@@ -1385,8 +1379,6 @@ fn test_wallet_airdrop_without_name_selects_wallet_via_prompt() {
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_airdrop_interactive_waits_for_balance_confirmation() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-airdrop-interactive-wait").build();
 
     project
@@ -1452,13 +1444,12 @@ fn test_wallet_airdrop_interactive_waits_for_balance_confirmation() {
         .arg("--faucet-url")
         .arg(&faucet_url)
         .env(TEST_TONCENTER_V3_URL_ENV, &toncenter_url)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("interactive airdrop wait success");
     session.expect("Waiting for testnet funds to appear... Press Enter to skip waiting.");
     session.expect("Testnet funds are available: 2.2000 GRAM");
-    session.expect(Eof);
+    session.expect_eof();
 
     faucet_handle
         .join()
@@ -1493,8 +1484,6 @@ fn test_wallet_airdrop_interactive_waits_for_balance_confirmation() {
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_airdrop_waits_for_balance_increase_when_wallet_already_has_funds() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-airdrop-wait-existing-balance").build();
 
     project
@@ -1573,13 +1562,12 @@ fn test_wallet_airdrop_waits_for_balance_increase_when_wallet_already_has_funds(
         .arg("--faucet-url")
         .arg(&faucet_url)
         .env(TEST_TONCENTER_V3_URL_ENV, &toncenter_url)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("existing balance airdrop wait success");
     session.expect("Waiting for testnet balance to increase... Press Enter to skip waiting.");
     session.expect("Testnet balance increased: 3.4000 GRAM (+1.2000 GRAM)");
-    session.expect(Eof);
+    session.expect_eof();
 
     faucet_handle
         .join()
@@ -1609,8 +1597,6 @@ fn test_wallet_airdrop_waits_for_balance_increase_when_wallet_already_has_funds(
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_airdrop_interactive_no_wait_flag_skips_balance_confirmation() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-airdrop-interactive-no-wait-flag").build();
 
     project
@@ -1650,14 +1636,11 @@ fn test_wallet_airdrop_interactive_no_wait_flag_skips_balance_confirmation() {
         .arg(&faucet_url)
         .arg("--no-wait-airdrop")
         .env(TEST_TONCENTER_V3_URL_ENV, &toncenter_url)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("interactive airdrop no-wait success");
-    session = session.set_expect_timeout(Some(Duration::from_millis(300)));
-    session.expect_no_match("Waiting for testnet funds to appear...");
-    session = session.set_expect_timeout(Some(Duration::from_secs(20)));
-    session.expect(Eof);
+    let remaining = session.expect_eof();
+    assert!(!remaining.contains("Waiting for testnet funds to appear..."));
 
     faucet_handle
         .join()
@@ -2684,8 +2667,6 @@ fn test_wallet_new_airdrop_json_failure_has_airdrop_error_block() {
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_new_prompted_airdrop_yes_uses_cli_faucet_url() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-new-prompted-airdrop-cli-faucet").build();
 
     let (faucet_url, faucet_handle, captured_requests) = spawn_faucet_mock(vec![
@@ -2714,14 +2695,13 @@ fn test_wallet_new_prompted_airdrop_yes_uses_cli_faucet_url() {
         .arg("--faucet-url")
         .arg(&faucet_url)
         .arg("--no-wait-airdrop")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Request testnet GRAM from faucet now?");
     session.send_line("y", "failed to confirm prompted airdrop");
     session.expect("Requesting airdrop for wallet prompted-cli-wallet");
     session.expect("prompted cli faucet success");
-    session.expect(Eof);
+    session.expect_eof();
 
     faucet_handle
         .join()
@@ -2746,8 +2726,6 @@ fn test_wallet_new_prompted_airdrop_yes_uses_cli_faucet_url() {
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_new_prompted_airdrop_yes_waits_for_balance_confirmation() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-new-prompted-airdrop-wait").build();
 
     let (faucet_url, faucet_handle, captured_faucet_requests) = spawn_faucet_mock(vec![
@@ -2791,15 +2769,14 @@ fn test_wallet_new_prompted_airdrop_yes_waits_for_balance_confirmation() {
         .arg("--faucet-url")
         .arg(&faucet_url)
         .env(TEST_TONCENTER_V3_URL_ENV, &toncenter_url)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Request testnet GRAM from faucet now?");
     session.send_line("y", "failed to confirm prompted airdrop wait");
     session.expect("prompted wait success");
     session.expect("Waiting for testnet funds to appear... Press Enter to skip waiting.");
     session.expect("Testnet funds are available: 2.5000 GRAM");
-    session.expect(Eof);
+    session.expect_eof();
 
     faucet_handle
         .join()
@@ -2844,8 +2821,6 @@ fn test_wallet_new_prompted_airdrop_yes_waits_for_balance_confirmation() {
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_new_airdrop_interactive_waits_for_balance_confirmation() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-new-airdrop-interactive-wait").build();
 
     let (faucet_url, faucet_handle, _) = spawn_faucet_mock(vec![
@@ -2890,13 +2865,12 @@ fn test_wallet_new_airdrop_interactive_waits_for_balance_confirmation() {
         .arg("--faucet-url")
         .arg(&faucet_url)
         .env(TEST_TONCENTER_V3_URL_ENV, &toncenter_url)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("interactive airdrop success");
     session.expect("Waiting for testnet funds to appear... Press Enter to skip waiting.");
     session.expect("Testnet funds are available: 1.5000 GRAM");
-    session.expect(Eof);
+    session.expect_eof();
 
     faucet_handle
         .join()
@@ -2925,8 +2899,6 @@ fn test_wallet_new_airdrop_interactive_waits_for_balance_confirmation() {
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_new_airdrop_interactive_wait_can_be_skipped_with_enter() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-new-airdrop-interactive-skip").build();
 
     let (faucet_url, faucet_handle, _) = spawn_faucet_mock(vec![
@@ -2958,14 +2930,13 @@ fn test_wallet_new_airdrop_interactive_wait_can_be_skipped_with_enter() {
         .arg("--faucet-url")
         .arg(&faucet_url)
         .env(TEST_TONCENTER_V3_URL_ENV, &toncenter_url)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("interactive skip success");
     session.expect("Waiting for testnet funds to appear... Press Enter to skip waiting.");
     session.send_line("", "failed to skip airdrop wait");
     session.expect("Skipping wait. You can check later with acton wallet list --balance.");
-    session.expect(Eof);
+    session.expect_eof();
 
     faucet_handle
         .join()
@@ -2976,8 +2947,6 @@ fn test_wallet_new_airdrop_interactive_wait_can_be_skipped_with_enter() {
 #[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_wallet_new_airdrop_interactive_no_wait_flag_skips_balance_confirmation() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-new-airdrop-interactive-no-wait-flag").build();
 
     let (faucet_url, faucet_handle, _) = spawn_faucet_mock(vec![
@@ -3010,14 +2979,11 @@ fn test_wallet_new_airdrop_interactive_no_wait_flag_skips_balance_confirmation()
         .arg("--faucet-url")
         .arg(&faucet_url)
         .env(TEST_TONCENTER_V3_URL_ENV, &toncenter_url)
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("interactive no-wait success");
-    session = session.set_expect_timeout(Some(Duration::from_millis(300)));
-    session.expect_no_match("Waiting for testnet funds to appear...");
-    session = session.set_expect_timeout(Some(Duration::from_secs(20)));
-    session.expect(Eof);
+    let remaining = session.expect_eof();
+    assert!(!remaining.contains("Waiting for testnet funds to appear..."));
 
     faucet_handle
         .join()

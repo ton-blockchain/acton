@@ -532,6 +532,8 @@ pub struct TransactionInfo {
 pub struct TraceNode {
     pub transaction: TransactionInfo,
     pub children: Vec<TraceNode>,
+    /// Outgoing messages of this transaction still queued for a later block.
+    pub pending_messages: usize,
     pub external_hash: Option<Hash256>,
     pub external_hash_norm: Option<Hash256>,
 }
@@ -584,6 +586,25 @@ impl TraceNode {
             max = max.max(child.max_lt());
         }
         max
+    }
+
+    #[must_use]
+    pub fn max_block_seqno(&self) -> Seqno {
+        self.children
+            .iter()
+            .map(Self::max_block_seqno)
+            .fold(self.transaction.meta.block_seqno, Seqno::max)
+    }
+
+    /// Number of messages in the whole trace still queued for a later block.
+    #[must_use]
+    pub fn total_pending_messages(&self) -> usize {
+        self.pending_messages
+            + self
+                .children
+                .iter()
+                .map(Self::total_pending_messages)
+                .sum::<usize>()
     }
 
     #[must_use]
@@ -778,6 +799,7 @@ pub struct PendingCommit {
     pub out_msg_hashes: Vec<Hash256>,
     pub msg_to_tx: Vec<(Hash256, Hash256)>,
     pub deferred_msg_hashes: Vec<Hash256>,
+    pub delayed_cross_shard: Vec<(Seqno, Hash256)>,
 }
 
 #[cfg(test)]

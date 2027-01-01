@@ -1,38 +1,84 @@
-use teloxide::{
-    Bot,
-    repls::CommandReplExt,
-    requests::{Requester, ResponseResult},
-    types::Message,
-    utils::command::BotCommands,
+use tgbot::{
+    api::Client,
+    handler::{LongPoll, UpdateHandler},
+    types::{GetBot, MessageData, SendMessage, Update, UpdateType},
 };
 
-#[derive(BotCommands, Clone)]
-#[command(rename_rule = "lowercase", description = "Available commands:")]
-enum Command {
-    #[command(description = "say hello")]
-    Start,
-    #[command(description = "show help")]
-    Help,
+struct Handler {
+    client: Client,
+    username: String,
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let token = std::env::var("TELOXIDE_TOKEN")
         .map_err(|_| "Set TELOXIDE_TOKEN to the Telegram bot token")?;
-    let bot = Bot::new(token);
+    let client = Client::new(token)?;
+    let username = client
+        .execute(GetBot)
+        .await
+        .map_err(|_| "Failed to get the Telegram bot identity")?
+        .username
+        .ok_or("The Telegram bot has no username")?;
+    let poll = LongPoll::new(client.clone(), Handler { client, username });
 
-    Command::repl(bot, answer).await;
+    tokio::select! {
+        () = poll.run() => {}
+        result = tokio::signal::ctrl_c() => result?,
+    }
 
     Ok(())
 }
 
-async fn answer(bot: Bot, message: Message, command: Command) -> ResponseResult<()> {
-    let text = match command {
-        Command::Start => "Hello, world!".to_owned(),
-        Command::Help => Command::descriptions().to_string(),
+impl UpdateHandler for Handler {
+    async fn handle(&self, update: Update) {
+        let UpdateType::Message(message) = update.update_type else {
+            return;
+        };
+        let MessageData::Text(text) = &message.data else {
+            return;
+        };
+        let Some(reply) = command_reply(&text.data, &self.username) else {
+            return;
+        };
+
+        let request = SendMessage::new(message.chat.get_id(), reply);
+        if self.client.execute(request).await.is_err() {
+            eprintln!("Failed to send Telegram command reply");
+        }
+    }
+}
+
+/// In group chats a command may be addressed to another bot.
+fn command_reply(text: &str, username: &str) -> Option<&'static str> {
+    let command = text.split(char::is_whitespace).next()?.strip_prefix('/')?;
+    let name = match command.split_once('@') {
+        Some((name, target)) if username.eq_ignore_ascii_case(target) => name,
+        Some(_) => return None,
+        None => command,
     };
 
-    bot.send_message(message.chat.id, text).await?;
+    match name {
+        "start" => Some("Hello, world!"),
+        "help" => Some("Available commands:\n\n/start — say hello\n/help — show help"),
+        _ => None,
+    }
+}
 
-    Ok(())
+#[cfg(test)]
+mod tests {
+    use super::command_reply;
+
+    #[test]
+    fn replies_to_direct_and_addressed_commands() {
+        assert_eq!(command_reply("/start ref", "MyBot"), Some("Hello, world!"));
+        assert_eq!(
+            command_reply("/help@mybot", "MyBot"),
+            Some("Available commands:\n\n/start — say hello\n/help — show help"),
+        );
+        assert_eq!(command_reply("/start@OtherBot", "MyBot"), None);
+        assert_eq!(command_reply(" /start", "MyBot"), None);
+        assert_eq!(command_reply("/ start", "MyBot"), None);
+        assert_eq!(command_reply("hello", "MyBot"), None);
+    }
 }

@@ -120,7 +120,8 @@ pub(super) async fn create_claim(
         .valkey
         .get_ephemeral(&challenge_key)
         .await
-        .map_err(|_| {
+        .map_err(|err| {
+            error!(address = %address, error = ?err, "Failed to load challenge");
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to load challenge",
@@ -128,7 +129,8 @@ pub(super) async fn create_claim(
         })?
         .ok_or_else(|| bad_request("Invalid or expired challenge"))?;
     let challenge_context: challenge::ChallengeContext = serde_json::from_str(&encoded_context)
-        .map_err(|_| {
+        .map_err(|err| {
+            error!(address = %address, error = ?err, "Failed to decode challenge");
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to decode challenge",
@@ -191,7 +193,8 @@ pub(super) async fn create_claim(
         .valkey
         .take_capped_ephemeral(challenge::POW_CHALLENGE_INDEX_KEY, &challenge_key)
         .await
-        .map_err(|_| {
+        .map_err(|err| {
+            error!(address = %address, error = ?err, "Failed to consume challenge");
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to consume challenge",
@@ -205,7 +208,7 @@ pub(super) async fn create_claim(
         .storage
         .push(CreateClaim {
             request_id: request_id.to_string(),
-            address,
+            address: address.clone(),
             challenge: payload.challenge,
             nonce: payload.nonce,
             client_ip: client_ip.ip(),
@@ -219,7 +222,10 @@ pub(super) async fn create_claim(
             subnet_amount_window_subject,
         })
         .await
-        .map_err(|_| response_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to queue claim"))?;
+        .map_err(|err| {
+            error!(address = %address, error = ?err, "Failed to queue claim");
+            response_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to queue claim")
+        })?;
 
     Ok((
         StatusCode::OK,
@@ -311,7 +317,7 @@ async fn check_subnet_amount_window(
         Err(err) => {
             error!(
                 subject,
-                error = %err,
+                error = ?err,
                 "Failed to check subnet amount window"
             );
             Err(response_error(
@@ -380,7 +386,7 @@ async fn check_successful_claim_window(
         Err(err) => {
             error!(
                 subject,
-                error = %err,
+                error = ?err,
                 "Failed to check successful claim window"
             );
             Err(response_error(

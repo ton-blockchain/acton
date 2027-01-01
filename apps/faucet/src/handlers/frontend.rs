@@ -87,7 +87,19 @@ fn is_safe_asset_path(path: &str) -> bool {
 #[cfg(debug_assertions)]
 async fn serve_asset(asset_path: &str) -> Option<Response> {
     let path = frontend_dist_path(asset_path)?;
-    let bytes = tokio::fs::read(&path).await.ok()?;
+    let bytes = match tokio::fs::read(&path).await {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                tracing::error!(
+                    path = %path.display(),
+                    error = ?err,
+                    "Failed to read frontend asset"
+                );
+            }
+            return None;
+        }
+    };
     Some(asset_response(asset_path, Bytes::from(bytes)))
 }
 

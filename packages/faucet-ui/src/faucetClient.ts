@@ -1,11 +1,12 @@
 // biome-ignore lint/performance/noNamespaceImport: Valibot supports tree shaking through its namespace API
 import * as v from "valibot"
 
+import {faucetDeviceUid} from "./faucetDeviceUid"
+
 const DEFAULT_FAUCET_URL = "https://faucet.ton.org"
 const DEFAULT_MAX_SOLVE_TTL_SECONDS = 60
 const DEFAULT_MAX_NONCE_ATTEMPTS = 1_000_000_000
 const FAUCET_CLIENT_HEADER = "actonscan/1.0.0"
-const FAUCET_DEVICE_UID_STORAGE_KEY = "actonscanFaucetDeviceUid"
 const FAUCET_SESSION_STORAGE_KEY = "actonscanFaucetSession"
 
 export type FaucetTier = "guest" | "verified" | "established"
@@ -155,9 +156,10 @@ export async function requestFaucetAuthStatus(
  * OAuth stores the query UID verbatim, so it must match the normalized UID
  * that the faucet's request middleware supplies when exchanging the grant
  */
-export function githubAuthorizationUrl(baseUrl?: string): string {
+export async function githubAuthorizationUrl(baseUrl?: string): Promise<string> {
   const url = new URL("auth/github/start", faucetBaseUrl(baseUrl))
-  url.searchParams.set("device_uid", faucetDeviceUid().replaceAll("-", "").toLowerCase())
+  const uid = await faucetDeviceUid()
+  url.searchParams.set("device_uid", uid.replaceAll("-", "").toLowerCase())
   return url.toString()
 }
 
@@ -290,7 +292,7 @@ interface FaucetFetchOptions {
 async function faucetFetch(path: string, options: FaucetFetchOptions): Promise<unknown> {
   const headers: Record<string, string> = {
     "x-acton-client": FAUCET_CLIENT_HEADER,
-    "x-device-uid": faucetDeviceUid(),
+    "x-device-uid": await faucetDeviceUid(),
   }
   if (options.contentType) headers["content-type"] = "application/json"
   if (options.authorized !== false) {
@@ -326,21 +328,6 @@ function faucetBaseUrl(override?: string): string {
   return resolved.endsWith("/") ? resolved : `${resolved}/`
 }
 
-function faucetDeviceUid(): string {
-  try {
-    const stored = localStorage.getItem(FAUCET_DEVICE_UID_STORAGE_KEY)
-    if (stored && isValidDeviceUid(stored)) {
-      return stored
-    }
-
-    const generated = generateDeviceUid()
-    localStorage.setItem(FAUCET_DEVICE_UID_STORAGE_KEY, generated)
-    return generated
-  } catch {
-    return "default"
-  }
-}
-
 function readFaucetSessionToken(): string | undefined {
   try {
     const token = sessionStorage.getItem(FAUCET_SESSION_STORAGE_KEY)?.trim()
@@ -356,19 +343,6 @@ function writeFaucetSessionToken(token: string): void {
   } catch {
     // Requests continue as guest when browser storage is unavailable
   }
-}
-
-function generateDeviceUid(): string {
-  if (typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID()
-  }
-
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
-}
-
-function isValidDeviceUid(value: string): boolean {
-  return value === "default" || value.length === 32 || value.length === 36
 }
 
 function integerSchema(label: string, minimum: number) {

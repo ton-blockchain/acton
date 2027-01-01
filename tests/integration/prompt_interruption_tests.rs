@@ -1,7 +1,6 @@
 use crate::common::{acton_exe, assertion};
 use crate::support::project::ProjectBuilder;
-use expectrl::process::unix::WaitStatus;
-use expectrl::{Eof, Expect};
+use rexpect::process::WaitStatus;
 use std::fmt::Write;
 use std::process::Command;
 use std::time::Duration;
@@ -63,17 +62,15 @@ fn cancelling_interactive_prompts_stops_the_script() {
                 std::fs::write(project.path().join("wallets.toml"), WALLETS).unwrap();
                 command = command.verify_network("testnet");
             }
-            let mut session = command
-                .spawn_pty()
-                .set_expect_timeout(Some(Duration::from_secs(10)));
+            let mut session = command.spawn_pty(Duration::from_secs(10));
 
             session.expect("First prompt");
             session.send(input).expect("failed to cancel prompt");
             if key == "escape" {
                 session.expect("Prompt \"First prompt\": Operation was canceled by the user");
             }
-            session.expect(Eof);
-            let WaitStatus::Exited(_, code) = session.get_process().wait().unwrap() else {
+            session.expect_eof();
+            let WaitStatus::Exited(_, code) = session.wait() else {
                 panic!("prompt process did not exit normally");
             };
             writeln!(
@@ -125,12 +122,11 @@ exec "$@"
             std::fs::write(project.path().join("wallets.toml"), WALLETS).unwrap();
             command.args(["--net", "testnet"]);
         }
-        let mut session = expectrl::Session::spawn(command).unwrap();
-        session.set_expect_timeout(Some(Duration::from_secs(10)));
+        let mut session = rexpect::session::spawn_command(command, Some(10_000)).unwrap();
         session
-            .expect(Eof)
+            .exp_eof()
             .expect("script did not stop after I/O failure");
-        let status = session.get_process().wait().unwrap();
+        let status = session.process().wait().unwrap();
         let WaitStatus::Exited(_, code) = status else {
             panic!("{name}: prompt process did not exit normally: {status:?}");
         };
@@ -182,8 +178,7 @@ fun main() {
     let mut session = project
         .acton()
         .script("scripts/defaults.tolk")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(10)));
+        .spawn_pty(Duration::from_secs(10));
     for label in [
         "Text default",
         "Integer default",
@@ -194,7 +189,7 @@ fun main() {
         session.expect(label);
         session.send_line("", "failed to accept default");
     }
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "defaults.txt",
         "integration/snapshots/prompts/interactive_defaults.txt",

@@ -88,6 +88,7 @@ export default defineConfig({
     {
       command: `bun run build && XDG_CONFIG_HOME=../../target/wrangler-config WRANGLER_LOG_PATH=../../target/wrangler-logs bunx wrangler pages dev dist --ip 127.0.0.1 --port ${explorerUiPort} --compatibility-date 2026-06-18`,
       cwd: path.join(repositoryRoot, "packages/explorer-ui"),
+      env: process.env.CHECK_UI_SNAPSHOTS === "1" ? {VITE_EXPLORER_NEW_YEAR: "off"} : {},
       port: explorerUiPort,
       reuseExistingServer: false,
       timeout: 60_000,

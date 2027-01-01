@@ -86,6 +86,25 @@ Produce blocks even when no messages are pending, including during manual mining
 the project default is `[localnet].mine-empty-blocks`.
 {{/option}}
 
+{{#option "`--shard-prefix-bits` _bits_" }}
+Number of leading `account_id` bits that identify a virtual shard. Accounts whose
+`account_id` differ within those bits are treated as living in different shards, and
+internal messages between them are held back by `--cross-shard-delay`.
+
+Requires `--cross-shard-delay`.
+{{/option}}
+
+{{#option "`--cross-shard-delay` _blocks_" }}
+Blocks an internal message waits before it can be executed when its sender and
+destination sit in different virtual shards.
+
+Messages still waiting are saved in snapshots but not in the `--db-path` database,
+so restarting the simulator drops them.
+
+Requires `--shard-prefix-bits`. Cross-shard latency is off when neither option is
+given, which is the default.
+{{/option}}
+
 {{#option "`--snapshots-dir` _path_" }}
 Directory for persistent JSON snapshots. Defaults to a `.snapshots` directory
 next to the SQLite database, or `.acton/simulator/<port>/snapshots`
@@ -385,6 +404,10 @@ and prints a fresh token.
 - `--no-mining` or `[localnet].no-mining = true` disables automatic block
   production; use `acton simulator mine [N]` or `POST /acton_mine` to create
   blocks manually
+- `--shard-prefix-bits` adds virtual cross-shard latency: internal messages whose
+  sender and destination differ in the leading `account_id` bits wait
+  `--cross-shard-delay` blocks instead of running in the sender's block. Disabled by
+  default
 - Simulator has a virtual clock for block and transaction time; use
   `acton simulator increase-time`, `acton simulator set-time`, or
   `acton simulator set-next-block-timestamp` to move it without waiting for real

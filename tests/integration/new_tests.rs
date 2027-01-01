@@ -1471,7 +1471,6 @@ fn test_new_templates_returns_machine_readable_json() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_prompts_for_hooks() {
-    use expectrl::Eof;
     use std::fmt::Write as _;
 
     let mut report = String::new();
@@ -1492,8 +1491,7 @@ fn test_new_empty_project_prompts_for_hooks() {
             .arg("empty")
             .arg("--license")
             .arg("MIT")
-            .spawn_pty()
-            .set_expect_timeout(Some(Duration::from_secs(20)));
+            .spawn_pty(Duration::from_secs(20));
 
         session.expect("Include the TypeScript dApp?");
         session.send_line("", "failed to keep default no-app choice");
@@ -1519,7 +1517,7 @@ fn test_new_empty_project_prompts_for_hooks() {
         session.expect("Created Acton.toml with project configuration");
         session.expect("acton build");
         session.expect("acton test");
-        session.expect(Eof);
+        session.expect_eof();
         if hook != "none" {
             session.assert_file_snapshot_matches(
                 &format!("foobar/.githooks/{hook}"),
@@ -1548,8 +1546,6 @@ fn test_new_empty_project_prompts_for_hooks() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_full_interactive_flow_without_flags() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-empty-full-interactive")
         .without_acton_toml()
         .build();
@@ -1558,8 +1554,7 @@ fn test_new_empty_project_full_interactive_flow_without_flags() {
         .acton()
         .arg("new")
         .arg(&project.path().join("foobar").display().to_string())
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Project name:");
     session.send_line("interactive-empty", "failed to enter project name");
@@ -1590,7 +1585,7 @@ fn test_new_empty_project_full_interactive_flow_without_flags() {
     session.expect("License: MIT");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
 
     let project_dir = project.path().join("foobar");
     let acton_toml = fs::read_to_string(project_dir.join("Acton.toml")).unwrap();
@@ -1603,8 +1598,6 @@ fn test_new_empty_project_full_interactive_flow_without_flags() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_interactive_prompts_accept_default_name_and_description() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-empty-default-interactive")
         .without_acton_toml()
         .build();
@@ -1613,8 +1606,7 @@ fn test_new_empty_project_interactive_prompts_accept_default_name_and_descriptio
         .acton()
         .arg("new")
         .arg(&project.path().join("foobar").display().to_string())
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Project name:");
     session.send_line("", "failed to accept default project name");
@@ -1629,7 +1621,7 @@ fn test_new_empty_project_interactive_prompts_accept_default_name_and_descriptio
     session.expect("Description: A TON blockchain project");
     session.expect("Template: empty");
     session.expect("License: MIT");
-    session.expect(Eof);
+    session.expect_eof();
 
     let project_dir = project.path().join("foobar");
     let acton_toml = fs::read_to_string(project_dir.join("Acton.toml")).unwrap();
@@ -1641,8 +1633,6 @@ fn test_new_empty_project_interactive_prompts_accept_default_name_and_descriptio
 #[cfg(unix)]
 #[test]
 fn test_new_counter_project_can_be_selected_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-counter-template-interactive")
         .without_acton_toml()
         .build();
@@ -1657,8 +1647,7 @@ fn test_new_counter_project_can_be_selected_interactively() {
         .arg("interactive selected counter description")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Template:");
     session
@@ -1674,7 +1663,7 @@ fn test_new_counter_project_can_be_selected_interactively() {
     session.expect("Description: interactive selected counter description");
     session.expect("Template: counter");
     session.expect("License: MIT");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_counter_project_can_be_selected_interactively.acton.toml.gen",
@@ -1690,8 +1679,6 @@ fn test_new_counter_project_can_be_selected_interactively() {
 #[cfg(unix)]
 #[test]
 fn test_new_w5_extension_project_can_be_selected_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-w5-extension-template-interactive")
         .without_acton_toml()
         .build();
@@ -1706,8 +1693,7 @@ fn test_new_w5_extension_project_can_be_selected_interactively() {
         .arg("interactive selected w5 extension description")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Template:");
     for _ in 0..4 {
@@ -1725,7 +1711,7 @@ fn test_new_w5_extension_project_can_be_selected_interactively() {
     session.expect("Description: interactive selected w5 extension description");
     session.expect("Template: w5-extension");
     session.expect("License: MIT");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_w5_extension_project_can_be_selected_interactively.acton.toml.gen",
@@ -1746,8 +1732,6 @@ fn test_new_w5_extension_project_can_be_selected_interactively() {
 #[cfg(unix)]
 #[test]
 fn test_new_counter_project_prompts_for_app_when_supported() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-counter-app-interactive")
         .without_acton_toml()
         .build();
@@ -1764,8 +1748,7 @@ fn test_new_counter_project_prompts_for_app_when_supported() {
         .arg("counter")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("y", "failed to confirm TypeScript app scaffold");
@@ -1781,7 +1764,7 @@ fn test_new_counter_project_prompts_for_app_when_supported() {
     session.expect("acton build");
     session.expect("npm ci");
     session.expect("npm run dev");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_counter_project_prompts_for_app_when_supported.acton.toml.gen",
@@ -1799,8 +1782,6 @@ fn test_new_counter_project_prompts_for_app_when_supported() {
 #[cfg(unix)]
 #[test]
 fn test_new_w5_extension_project_prompts_for_app_when_supported() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-w5-extension-app-interactive")
         .without_acton_toml()
         .build();
@@ -1817,8 +1798,7 @@ fn test_new_w5_extension_project_prompts_for_app_when_supported() {
         .arg("w5-extension")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("y", "failed to confirm TypeScript app scaffold");
@@ -1834,7 +1814,7 @@ fn test_new_w5_extension_project_prompts_for_app_when_supported() {
     session.expect("acton build");
     session.expect("npm ci");
     session.expect("npm run dev");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_w5_extension_project_prompts_for_app_when_supported.acton.toml.gen",
@@ -1859,8 +1839,6 @@ fn test_new_w5_extension_project_prompts_for_app_when_supported() {
 #[cfg(unix)]
 #[test]
 fn test_new_counter_project_interactive_decline_keeps_standard_layout() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-counter-app-interactive-decline")
         .without_acton_toml()
         .build();
@@ -1877,8 +1855,7 @@ fn test_new_counter_project_interactive_decline_keeps_standard_layout() {
         .arg("counter")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -1892,7 +1869,7 @@ fn test_new_counter_project_interactive_decline_keeps_standard_layout() {
     session.expect("Created Acton.toml with project configuration");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_counter_project_interactive_decline_keeps_standard_layout.acton.toml.gen",
@@ -1908,8 +1885,6 @@ fn test_new_counter_project_interactive_decline_keeps_standard_layout() {
 #[cfg(unix)]
 #[test]
 fn test_new_w5_extension_project_interactive_decline_keeps_standard_layout() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-w5-extension-app-interactive-decline")
         .without_acton_toml()
         .build();
@@ -1926,8 +1901,7 @@ fn test_new_w5_extension_project_interactive_decline_keeps_standard_layout() {
         .arg("w5-extension")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -1941,7 +1915,7 @@ fn test_new_w5_extension_project_interactive_decline_keeps_standard_layout() {
     session.expect("Created Acton.toml with project configuration");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/Acton.toml",
         "integration/snapshots/new/test_new_w5_extension_project_interactive_decline_keeps_standard_layout.acton.toml.gen",
@@ -1962,8 +1936,6 @@ fn test_new_w5_extension_project_interactive_decline_keeps_standard_layout() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_prompts_for_agents() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-empty-agents-interactive")
         .without_acton_toml()
         .build();
@@ -1980,8 +1952,7 @@ fn test_new_empty_project_prompts_for_agents() {
         .arg("empty")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -2003,7 +1974,7 @@ fn test_new_empty_project_prompts_for_agents() {
     session.expect("Created Acton.toml with project configuration");
     session.expect("acton build");
     session.expect("acton test");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "foobar/AGENTS.md",
         "integration/snapshots/new/test_new_empty_project_with_agents_flag.agents.md.gen",
@@ -2013,8 +1984,6 @@ fn test_new_empty_project_prompts_for_agents() {
 #[cfg(unix)]
 #[test]
 fn test_new_empty_project_accepts_other_license_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-empty-other-license")
         .without_acton_toml()
         .build();
@@ -2030,8 +1999,7 @@ fn test_new_empty_project_accepts_other_license_interactively() {
         .arg("other license description")
         .arg("--template")
         .arg("empty")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -2053,7 +2021,7 @@ fn test_new_empty_project_accepts_other_license_interactively() {
     session.expect("Description: other license description");
     session.expect("Template: empty");
     session.expect("License: Custom-Proprietary");
-    session.expect(Eof);
+    session.expect_eof();
 
     let project_dir = project.path().join("foobar");
     let acton_toml = fs::read_to_string(project_dir.join("Acton.toml")).unwrap();
@@ -2806,8 +2774,6 @@ fn test_new_current_directory_overwrites_colliding_files_with_flag_non_interacti
 #[cfg(unix)]
 #[test]
 fn test_new_current_directory_warns_before_overwriting_colliding_files_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("new-current-directory-collision-interactive")
         .without_acton_toml()
         .raw_file("README.md", "# Existing README\n")
@@ -2826,8 +2792,7 @@ fn test_new_current_directory_warns_before_overwriting_colliding_files_interacti
         .arg("empty")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -2838,7 +2803,7 @@ fn test_new_current_directory_warns_before_overwriting_colliding_files_interacti
     session.expect("Overwrite existing files?");
     session.send_line("", "failed to reject overwrite prompt");
     session.expect("Aborted to avoid overwriting existing files.");
-    session.expect(Eof);
+    session.expect_eof();
 
     assert_eq!(
         fs::read_to_string(project.path().join("README.md")).unwrap(),
@@ -2868,8 +2833,7 @@ fn test_new_current_directory_overwrites_after_confirmation_interactively() {
         .arg("empty")
         .arg("--license")
         .arg("MIT")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Include the TypeScript dApp?");
     session.send_line("", "failed to keep default no-app choice");
@@ -3078,7 +3042,7 @@ fn test_new_project_uses_acton_user_when_git_user_name_is_missing() {
         .build();
     let fake_path = setup_fake_git_without_user_name_toolchain(project.path());
     let project_dir = project.path().join("foobar");
-    let current_year = chrono::Local::now().format("%Y").to_string();
+    let current_year = jiff::ZonedDateTime::now().year().to_string();
 
     let output = project
         .acton()

@@ -5,14 +5,13 @@ use super::{
 use crate::commands::test::TestDescriptor;
 use crate::formatter::FormatterContext;
 use acton_config::config::project_root as configured_project_root;
-use quick_junit::{NonSuccessKind, Report, TestCase, TestCaseStatus, TestSuite};
+use quick_junit::{NonSuccessKind, Report, Rfc3339Timestamp, TestCase, TestCaseStatus, TestSuite};
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
 
 #[derive(Debug, Clone)]
 pub(crate) struct JUnitConfig {
@@ -39,7 +38,7 @@ struct JUnitTestSuite {
     file_path: PathBuf,
     tests: Vec<TestReport>,
     stats: TestSuiteStats,
-    timestamp: SystemTime,
+    timestamp: Rfc3339Timestamp,
 }
 
 pub(crate) struct JUnitReporter {
@@ -122,16 +121,7 @@ impl JUnitReporter {
         let mut test_suite = TestSuite::new(&suite.name);
         test_suite.set_time(suite.stats.duration);
 
-        if let Some(timestamp) = chrono::DateTime::from_timestamp(
-            suite
-                .timestamp
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64,
-            0,
-        ) {
-            test_suite.set_timestamp(timestamp.fixed_offset());
-        }
+        test_suite.set_timestamp(suite.timestamp);
 
         test_suite.add_property(("file.path", suite.file_path.display().to_string().as_str()));
 
@@ -216,7 +206,7 @@ impl TestReporter for JUnitReporter {
             file_path: suite_id.clone(),
             tests: Vec::new(),
             stats: TestSuiteStats::default(),
-            timestamp: SystemTime::now(),
+            timestamp: Rfc3339Timestamp::now_utc(),
         };
 
         self.suites.insert(suite_id, suite);

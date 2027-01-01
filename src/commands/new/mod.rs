@@ -228,7 +228,7 @@ pub fn new_cmd(
 
     stdlib::ensure_latest(Path::new("."))?;
 
-    let year = chrono::Local::now().format("%Y").to_string();
+    let year = jiff::ZonedDateTime::now().year().to_string();
     if let Some(license_text) = licenses::get_license_text(&license, &year, &author) {
         fs::write("LICENSE", license_text)?;
     }

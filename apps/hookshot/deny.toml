@@ -16,7 +16,7 @@ unused-allowed-license = "deny"
 unused-license-exception = "deny"
 
 [advisories]
-ignore = []
+yanked = "deny"
 
 [bans]
 multiple-versions = "allow"

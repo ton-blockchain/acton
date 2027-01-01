@@ -15,7 +15,7 @@ toncenter = { workspace = true }
 acton-localnet = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 dunce = { workspace = true }
 futures = { workspace = true }
 fs2 = { workspace = true }

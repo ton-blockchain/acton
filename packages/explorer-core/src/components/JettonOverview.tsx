@@ -15,6 +15,7 @@ interface JettonOverviewProps {
   readonly imageSources: readonly string[]
   readonly decimals?: string
   readonly totalSupply?: string
+  readonly stakingPoolAddress?: string
   readonly masterAddress?: string
   readonly holderAddress?: string
   readonly onAddressClick: (address: string) => void
@@ -30,6 +31,7 @@ export const JettonOverview: FC<JettonOverviewProps> = ({
   imageSources,
   decimals,
   totalSupply,
+  stakingPoolAddress,
   masterAddress,
   holderAddress,
   onAddressClick,
@@ -74,6 +76,15 @@ export const JettonOverview: FC<JettonOverviewProps> = ({
       </div>
     </div>
     {isScam && <span className={styles.scamLabel}>SCAM</span>}
+    {stakingPoolAddress !== undefined && (
+      <AccountDetailRows>
+        <AccountAddressDetailRow
+          label="Staking pool"
+          address={stakingPoolAddress}
+          onAddressClick={onAddressClick}
+        />
+      </AccountDetailRows>
+    )}
     {totalSupply !== undefined && (
       <div className={styles.chartPlaceholder}>
         <svg viewBox="0 0 392 112" preserveAspectRatio="none" aria-hidden="true">

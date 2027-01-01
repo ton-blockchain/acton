@@ -16,7 +16,7 @@ export function AbiCatalogPage() {
   return (
     <section className={styles.container}>
       <ExplorerBreadcrumbs items={[{label: "ABI catalog"}]} />
-      <header className={styles.hero}>
+      <header className={styles.hero} data-snow-next="">
         <h1 className={styles.title}>ABI catalog</h1>
       </header>
       <AbiCatalog />
@@ -44,7 +44,7 @@ export function AbiDetailsPage() {
         rootPath={routes.contractsPath ?? routes.rootPath}
         items={[{label: "ABI catalog", path: routes.abiPath}, {label: title}]}
       />
-      <header className={styles.hero}>
+      <header className={styles.hero} data-snow-next="">
         <h1 className={styles.title}>{title}</h1>
       </header>
       <AbiDetails state={state} />
@@ -57,7 +57,7 @@ export function SourceCatalogPage({client}: {readonly client: TonClient}) {
   return (
     <section className={styles.container}>
       <ExplorerBreadcrumbs items={[{label: "Source artifacts"}]} />
-      <header className={styles.hero}>
+      <header className={styles.hero} data-snow-next="">
         <h1 className={styles.title}>Source artifacts</h1>
       </header>
       <SourceCatalog client={client} />

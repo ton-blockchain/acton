@@ -3,7 +3,7 @@ name = "rston"
 description = "TON cells, BoC encoding, dictionaries, Merkle proofs, and blockchain models."
 authors = ["Ivan Kalinin <i.kalinin@dexpa.io>"]
 repository = "https://github.com/ton-blockchain/acton"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.88"
 readme = "README.md"
@@ -84,6 +84,12 @@ harness = false
 [workspace]
 members = ["proc", "fuzz"]
 
+[workspace.dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = "1.53.3"
+
 [dependencies]
 ahash = "0.8.11"
 aes = { version = "0.8", optional = true }
@@ -91,13 +97,13 @@ ctr = { version = "0.9", optional = true }
 futures = { version = "0.3", optional = true }
 log = { version = "0.4", optional = true }
 pin-project = { version = "1.1", optional = true }
-serde_json = { version = "1", optional = true }
-tokio = { version = "1", features = ["net", "io-util", "time", "rt", "sync"], optional = true }
+serde_json = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["net", "io-util", "time", "rt", "sync"], optional = true }
 tokio-tower = { version = "0.6", optional = true }
 tokio-util = { version = "0.7", features = ["codec"], optional = true }
 tower = { version = "0.5", features = ["make", "util"], optional = true }
 arbitrary = { version = "1", features = ["derive"], optional = true }
-base64 = { version = "0.22", optional = true }
+base64 = { workspace = true, optional = true }
 bip39 = { version = "2.2", features = ["zeroize"] }
 bitflags = "2.3"
 crc32c = "0.6.8"
@@ -112,7 +118,7 @@ rand8 = { package = "rand", version = "0.8", optional = true }
 rand9 = { package = "rand", version = "0.9", optional = true }
 rayon = { version = "1.10", optional = true }
 scc = { version = "3.8.4", optional = true }
-serde = { version = "1", features = ["derive"], optional = true }
+serde = { workspace = true, optional = true }
 sha2 = "0.10"
 smallvec = { version = "1.9", features = ["union"] }
 thiserror = "2.0"
@@ -120,20 +126,20 @@ tl-proto = { version = "0.5.3", optional = true }
 tycho-crypto = { version = "0.4", features = ["tl-proto"], optional = true }
 zeroize = "1"
 
-rston-proc = { version = "=0.5.0", path = "proc" }
+rston-proc = { version = "=0.6.0", path = "proc" }
 
 [dev-dependencies]
 tl-scheme = "0.3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 anyhow = "1.0"
-base64 = "0.22"
+base64.workspace = true
 criterion = "0.7"
 expect-test = "1.5.0"
 rand_xorshift = "0.4"
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
-iai-callgrind = "0.16.1"
-paste = "1.0.15"
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+gungraun = "0.20.2"
+pastey = "0.2.4"
 
 rston = { path = "./", features = ["rand9"] }
 

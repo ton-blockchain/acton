@@ -174,7 +174,7 @@ impl ToncenterClient {
                             operation,
                             attempt = attempt + 1,
                             max_attempts = self.max_retries + 1,
-                            error = %err,
+                            error = ?err,
                             "Toncenter request failed, retrying"
                         );
                         sleep(self.retry_delay(attempt)).await;

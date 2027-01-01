@@ -36,6 +36,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useMatch,
   useNavigate,
   useParams,
 } from "react-router"
@@ -72,6 +73,8 @@ import actonScanCustomLogo from "./assets/acton-scan-custom-logo-dark.svg"
 import actonScanLogo from "./assets/acton-scan-logo-dark.svg"
 import actonScanTestnetLogo from "./assets/acton-scan-testnet-logo-dark.svg"
 import {DeveloperExplorerBanner} from "./components/DeveloperExplorerBanner"
+import {NewYearScene, useNewYear} from "./components/new-year/NewYear"
+import {Snowfall} from "./components/new-year/Snowfall"
 import {
   AbiCatalogPage,
   AbiDetailsPage,
@@ -605,6 +608,7 @@ function NetworkDropdown({
       <button
         type="button"
         className={styles.networkTrigger}
+        data-snow-ledge=""
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
@@ -834,6 +838,13 @@ const ExplorerHeaderFrame: FC<{readonly children: ReactNode}> = ({children}) => 
   const headerClassName = isHomePage ? `${styles.header} ${styles.headerHome}` : styles.header
 
   return <header className={headerClassName}>{children}</header>
+}
+
+function ExplorerPageSnow({area}: {readonly area: "header" | "details"}) {
+  const {pathname} = useLocation()
+  const isConfig = useMatch("/config/*")
+  if (isConfig || (area === "details" && pathname === "/")) return null
+  return <Snowfall key={area === "header" ? area : pathname} area={area} />
 }
 
 const ExplorerNetworkUrlSync: FC<{
@@ -1115,6 +1126,7 @@ const VerifiedContractRoute: FC = () => {
 
 export const ExplorerApp: FC = () => {
   const {theme, setTheme} = useTheme()
+  const decorated = useNewYear()
   const [networkState, setNetworkState] = useState<ExplorerNetworkState>(
     readInitialExplorerNetworkState,
   )
@@ -1349,9 +1361,11 @@ export const ExplorerApp: FC = () => {
           path="/"
           element={
             <ExplorerIndexPage
+              backdrop={decorated && <Snowfall area="home" />}
               client={client}
               faucetPath={networkId === "testnet" ? "/faucet" : undefined}
               fillAvailableHeight
+              illustration={decorated && <NewYearScene />}
             />
           }
         />
@@ -1362,7 +1376,15 @@ export const ExplorerApp: FC = () => {
         <Route path="/tokens" element={<TokenCatalogPage client={client} />} />
         <Route path="/config/:seqno" element={<ConfigPage client={client} />} />
         <Route path="/config" element={<ConfigPage client={client} />} />
-        <Route path="/elections" element={<ValidatorsPage client={client} />} />
+        <Route
+          path="/elections"
+          element={
+            <ValidatorsPage
+              client={client}
+              timelineOverlay={decorated && <Snowfall area="timeline" />}
+            />
+          }
+        />
         <Route path="/abi" element={<AbiCatalogPage />} />
         <Route path="/abi/:slug" element={<AbiDetailsPage />} />
         <Route path="/sources" element={<SourceCatalogPage client={client} />} />
@@ -1399,7 +1421,15 @@ export const ExplorerApp: FC = () => {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     ),
-    [client, handleNetworkChange, loadNetworkTps, networkConfig.label, networkId, testnetClient],
+    [
+      client,
+      decorated,
+      handleNetworkChange,
+      loadNetworkTps,
+      networkConfig.label,
+      networkId,
+      testnetClient,
+    ],
   )
 
   return (
@@ -1420,8 +1450,9 @@ export const ExplorerApp: FC = () => {
                   <DeveloperExplorerBanner />
                   <ExplorerHeaderFrame>
                     <div className={styles.headerInner}>
+                      {decorated && <ExplorerPageSnow area="header" />}
                       <div className={styles.headerPrimary}>
-                        <Link className={styles.brand} to="/">
+                        <Link className={styles.brand} to="/" data-decorated={decorated}>
                           <img
                             className={styles.brandIcon}
                             src={brandLogo}
@@ -1430,7 +1461,11 @@ export const ExplorerApp: FC = () => {
                           />
                           <span className={styles.brandText}>actonscan</span>
                         </Link>
-                        <nav className={styles.nav} aria-label="Explorer navigation">
+                        <nav
+                          className={styles.nav}
+                          aria-label="Explorer navigation"
+                          data-snow-ledge=""
+                        >
                           <Link className={styles.navLink} to="/blocks">
                             Blocks
                           </Link>
@@ -1711,7 +1746,10 @@ export const ExplorerApp: FC = () => {
                       </div>
                     </div>
                   </ExplorerHeaderFrame>
-                  <main className={styles.main}>{pageRoutes}</main>
+                  <main className={styles.main} data-decorated={decorated}>
+                    {decorated && <ExplorerPageSnow area="details" />}
+                    {pageRoutes}
+                  </main>
                 </div>
               </AddressBookProvider>
             </MetadataRegistryProvider>

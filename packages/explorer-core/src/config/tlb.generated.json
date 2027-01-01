@@ -1,48 +1,48 @@
 {
   "parameters": {
     "0": {
-      "line": 641,
-      "roots": [
-        219
-      ],
-      "dependencies": []
-    },
-    "1": {
-      "line": 642,
+      "line": 643,
       "roots": [
         220
       ],
       "dependencies": []
     },
-    "2": {
-      "line": 643,
+    "1": {
+      "line": 644,
       "roots": [
         221
       ],
       "dependencies": []
     },
-    "3": {
-      "line": 644,
+    "2": {
+      "line": 645,
       "roots": [
         222
       ],
       "dependencies": []
     },
-    "4": {
-      "line": 645,
+    "3": {
+      "line": 646,
       "roots": [
         223
       ],
       "dependencies": []
     },
-    "5": {
-      "line": 650,
+    "4": {
+      "line": 647,
       "roots": [
-        225
+        224
+      ],
+      "dependencies": []
+    },
+    "5": {
+      "line": 652,
+      "roots": [
+        226
       ],
       "dependencies": [
         {
-          "declaration": 224,
+          "declaration": 225,
           "depth": 1,
           "parameterized": false,
           "typeName": "BurningConfig"
@@ -62,9 +62,9 @@
       ]
     },
     "6": {
-      "line": 652,
+      "line": 654,
       "roots": [
-        226
+        227
       ],
       "dependencies": [
         {
@@ -82,9 +82,9 @@
       ]
     },
     "7": {
-      "line": 653,
+      "line": 655,
       "roots": [
-        227
+        228
       ],
       "dependencies": [
         {
@@ -168,13 +168,13 @@
       ]
     },
     "8": {
-      "line": 656,
+      "line": 658,
       "roots": [
-        229
+        230
       ],
       "dependencies": [
         {
-          "declaration": 228,
+          "declaration": 229,
           "depth": 1,
           "parameterized": false,
           "typeName": "GlobalVersion"
@@ -182,75 +182,7 @@
       ]
     },
     "9": {
-      "line": 657,
-      "roots": [
-        230
-      ],
-      "dependencies": [
-        {
-          "declaration": 12,
-          "depth": 1,
-          "parameterized": true,
-          "typeName": "Hashmap"
-        },
-        {
-          "declaration": 1,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "True"
-        },
-        {
-          "declaration": 13,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HashmapNode"
-        },
-        {
-          "declaration": 14,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HashmapNode"
-        },
-        {
-          "declaration": 15,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 16,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 17,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 11,
-          "depth": 3,
-          "parameterized": false,
-          "typeName": "Bit"
-        },
-        {
-          "declaration": 18,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "Unary"
-        },
-        {
-          "declaration": 19,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "Unary"
-        }
-      ]
-    },
-    "10": {
-      "line": 658,
+      "line": 659,
       "roots": [
         231
       ],
@@ -317,20 +249,88 @@
         }
       ]
     },
-    "11": {
-      "line": 664,
+    "10": {
+      "line": 660,
       "roots": [
-        234
+        232
       ],
       "dependencies": [
         {
-          "declaration": 233,
+          "declaration": 12,
+          "depth": 1,
+          "parameterized": true,
+          "typeName": "Hashmap"
+        },
+        {
+          "declaration": 1,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "True"
+        },
+        {
+          "declaration": 13,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HashmapNode"
+        },
+        {
+          "declaration": 14,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HashmapNode"
+        },
+        {
+          "declaration": 15,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 16,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 17,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 11,
+          "depth": 3,
+          "parameterized": false,
+          "typeName": "Bit"
+        },
+        {
+          "declaration": 18,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "Unary"
+        },
+        {
+          "declaration": 19,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "Unary"
+        }
+      ]
+    },
+    "11": {
+      "line": 666,
+      "roots": [
+        235
+      ],
+      "dependencies": [
+        {
+          "declaration": 234,
           "depth": 1,
           "parameterized": false,
           "typeName": "ConfigVotingSetup"
         },
         {
-          "declaration": 232,
+          "declaration": 233,
           "depth": 2,
           "parameterized": false,
           "typeName": "ConfigProposalSetup"
@@ -338,9 +338,9 @@
       ]
     },
     "12": {
-      "line": 705,
+      "line": 707,
       "roots": [
-        242
+        243
       ],
       "dependencies": [
         {
@@ -356,13 +356,13 @@
           "typeName": "HashmapE"
         },
         {
-          "declaration": 240,
+          "declaration": 241,
           "depth": 1,
           "parameterized": false,
           "typeName": "WorkchainDescr"
         },
         {
-          "declaration": 241,
+          "declaration": 242,
           "depth": 1,
           "parameterized": false,
           "typeName": "WorkchainDescr"
@@ -386,12 +386,6 @@
           "typeName": "Bool"
         },
         {
-          "declaration": 237,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "WorkchainFormat"
-        },
-        {
           "declaration": 238,
           "depth": 2,
           "parameterized": true,
@@ -399,6 +393,12 @@
         },
         {
           "declaration": 239,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "WorkchainFormat"
+        },
+        {
+          "declaration": 240,
           "depth": 2,
           "parameterized": false,
           "typeName": "WcSplitMergeTimings"
@@ -454,13 +454,13 @@
       ]
     },
     "13": {
-      "line": 708,
+      "line": 710,
       "roots": [
-        244
+        245
       ],
       "dependencies": [
         {
-          "declaration": 243,
+          "declaration": 244,
           "depth": 1,
           "parameterized": false,
           "typeName": "ComplaintPricing"
@@ -480,13 +480,13 @@
       ]
     },
     "14": {
-      "line": 712,
+      "line": 714,
       "roots": [
-        246
+        247
       ],
       "dependencies": [
         {
-          "declaration": 245,
+          "declaration": 246,
           "depth": 1,
           "parameterized": false,
           "typeName": "BlockCreateFees"
@@ -506,23 +506,23 @@
       ]
     },
     "15": {
-      "line": 714,
-      "roots": [
-        247
-      ],
-      "dependencies": []
-    },
-    "16": {
-      "line": 718,
+      "line": 716,
       "roots": [
         248
       ],
       "dependencies": []
     },
-    "17": {
-      "line": 724,
+    "16": {
+      "line": 720,
       "roots": [
         249
+      ],
+      "dependencies": []
+    },
+    "17": {
+      "line": 726,
+      "roots": [
+        250
       ],
       "dependencies": [
         {
@@ -540,9 +540,9 @@
       ]
     },
     "18": {
-      "line": 728,
+      "line": 730,
       "roots": [
-        251
+        252
       ],
       "dependencies": [
         {
@@ -552,7 +552,7 @@
           "typeName": "Hashmap"
         },
         {
-          "declaration": 250,
+          "declaration": 251,
           "depth": 1,
           "parameterized": false,
           "typeName": "StoragePrices"
@@ -608,24 +608,18 @@
       ]
     },
     "19": {
-      "line": 730,
+      "line": 732,
       "roots": [
-        252
+        253
       ],
       "dependencies": []
     },
     "20": {
-      "line": 743,
+      "line": 745,
       "roots": [
-        256
+        257
       ],
       "dependencies": [
-        {
-          "declaration": 253,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "GasLimitsPrices"
-        },
         {
           "declaration": 254,
           "depth": 1,
@@ -634,6 +628,12 @@
         },
         {
           "declaration": 255,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "GasLimitsPrices"
+        },
+        {
+          "declaration": 256,
           "depth": 1,
           "parameterized": false,
           "typeName": "GasLimitsPrices"
@@ -641,17 +641,11 @@
       ]
     },
     "21": {
-      "line": 744,
+      "line": 746,
       "roots": [
-        257
+        258
       ],
       "dependencies": [
-        {
-          "declaration": 253,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "GasLimitsPrices"
-        },
         {
           "declaration": 254,
           "depth": 1,
@@ -663,21 +657,21 @@
           "depth": 1,
           "parameterized": false,
           "typeName": "GasLimitsPrices"
+        },
+        {
+          "declaration": 256,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "GasLimitsPrices"
         }
       ]
     },
     "22": {
-      "line": 755,
+      "line": 757,
       "roots": [
-        262
+        263
       ],
       "dependencies": [
-        {
-          "declaration": 260,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "BlockLimits"
-        },
         {
           "declaration": 261,
           "depth": 1,
@@ -685,13 +679,19 @@
           "typeName": "BlockLimits"
         },
         {
-          "declaration": 258,
+          "declaration": 262,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "BlockLimits"
+        },
+        {
+          "declaration": 259,
           "depth": 2,
           "parameterized": false,
           "typeName": "ParamLimits"
         },
         {
-          "declaration": 259,
+          "declaration": 260,
           "depth": 2,
           "parameterized": false,
           "typeName": "ImportedMsgQueueLimits"
@@ -699,17 +699,11 @@
       ]
     },
     "23": {
-      "line": 756,
+      "line": 758,
       "roots": [
-        263
+        264
       ],
       "dependencies": [
-        {
-          "declaration": 260,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "BlockLimits"
-        },
         {
           "declaration": 261,
           "depth": 1,
@@ -717,13 +711,19 @@
           "typeName": "BlockLimits"
         },
         {
-          "declaration": 258,
+          "declaration": 262,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "BlockLimits"
+        },
+        {
+          "declaration": 259,
           "depth": 2,
           "parameterized": false,
           "typeName": "ParamLimits"
         },
         {
-          "declaration": 259,
+          "declaration": 260,
           "depth": 2,
           "parameterized": false,
           "typeName": "ImportedMsgQueueLimits"
@@ -731,13 +731,13 @@
       ]
     },
     "24": {
-      "line": 765,
+      "line": 767,
       "roots": [
-        265
+        266
       ],
       "dependencies": [
         {
-          "declaration": 264,
+          "declaration": 265,
           "depth": 1,
           "parameterized": false,
           "typeName": "MsgForwardPrices"
@@ -745,13 +745,13 @@
       ]
     },
     "25": {
-      "line": 767,
+      "line": 769,
       "roots": [
-        266
+        267
       ],
       "dependencies": [
         {
-          "declaration": 264,
+          "declaration": 265,
           "depth": 1,
           "parameterized": false,
           "typeName": "MsgForwardPrices"
@@ -759,19 +759,19 @@
       ]
     },
     "28": {
-      "line": 805,
+      "line": 807,
       "roots": [
-        273
+        274
       ],
       "dependencies": [
         {
-          "declaration": 267,
+          "declaration": 268,
           "depth": 1,
           "parameterized": false,
           "typeName": "CatchainConfig"
         },
         {
-          "declaration": 268,
+          "declaration": 269,
           "depth": 1,
           "parameterized": false,
           "typeName": "CatchainConfig"
@@ -791,17 +791,11 @@
       ]
     },
     "29": {
-      "line": 806,
+      "line": 808,
       "roots": [
-        274
+        275
       ],
       "dependencies": [
-        {
-          "declaration": 269,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "ConsensusConfig"
-        },
         {
           "declaration": 270,
           "depth": 1,
@@ -821,6 +815,12 @@
           "typeName": "ConsensusConfig"
         },
         {
+          "declaration": 273,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "ConsensusConfig"
+        },
+        {
           "declaration": 2,
           "depth": 2,
           "parameterized": false,
@@ -835,13 +835,13 @@
       ]
     },
     "30": {
-      "line": 818,
+      "line": 820,
       "roots": [
-        278
+        279
       ],
       "dependencies": [
         {
-          "declaration": 277,
+          "declaration": 278,
           "depth": 1,
           "parameterized": false,
           "typeName": "NewConsensusConfigAll"
@@ -859,13 +859,13 @@
           "typeName": "Maybe"
         },
         {
-          "declaration": 275,
+          "declaration": 276,
           "depth": 2,
           "parameterized": false,
           "typeName": "NewConsensusConfig"
         },
         {
-          "declaration": 276,
+          "declaration": 277,
           "depth": 2,
           "parameterized": false,
           "typeName": "NewConsensusConfig"
@@ -951,9 +951,9 @@
       ]
     },
     "31": {
-      "line": 820,
+      "line": 822,
       "roots": [
-        279
+        280
       ],
       "dependencies": [
         {
@@ -1031,123 +1031,19 @@
       ]
     },
     "32": {
-      "line": 821,
-      "roots": [
-        280
-      ],
-      "dependencies": [
-        {
-          "declaration": 217,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "ValidatorSet"
-        },
-        {
-          "declaration": 218,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "ValidatorSet"
-        },
-        {
-          "declaration": 12,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "Hashmap"
-        },
-        {
-          "declaration": 215,
-          "depth": 2,
-          "parameterized": false,
-          "typeName": "ValidatorDescr"
-        },
-        {
-          "declaration": 216,
-          "depth": 2,
-          "parameterized": false,
-          "typeName": "ValidatorDescr"
-        },
-        {
-          "declaration": 20,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HashmapE"
-        },
-        {
-          "declaration": 21,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HashmapE"
-        },
-        {
-          "declaration": 13,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HashmapNode"
-        },
-        {
-          "declaration": 14,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HashmapNode"
-        },
-        {
-          "declaration": 15,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 16,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 17,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 206,
-          "depth": 3,
-          "parameterized": false,
-          "typeName": "SigPubKey"
-        },
-        {
-          "declaration": 11,
-          "depth": 4,
-          "parameterized": false,
-          "typeName": "Bit"
-        },
-        {
-          "declaration": 18,
-          "depth": 4,
-          "parameterized": true,
-          "typeName": "Unary"
-        },
-        {
-          "declaration": 19,
-          "depth": 4,
-          "parameterized": true,
-          "typeName": "Unary"
-        }
-      ]
-    },
-    "34": {
-      "line": 822,
+      "line": 823,
       "roots": [
         281
       ],
       "dependencies": [
         {
-          "declaration": 217,
+          "declaration": 218,
           "depth": 1,
           "parameterized": false,
           "typeName": "ValidatorSet"
         },
         {
-          "declaration": 218,
+          "declaration": 219,
           "depth": 1,
           "parameterized": false,
           "typeName": "ValidatorSet"
@@ -1157,12 +1053,6 @@
           "depth": 2,
           "parameterized": true,
           "typeName": "Hashmap"
-        },
-        {
-          "declaration": 215,
-          "depth": 2,
-          "parameterized": false,
-          "typeName": "ValidatorDescr"
         },
         {
           "declaration": 216,
@@ -1171,105 +1061,7 @@
           "typeName": "ValidatorDescr"
         },
         {
-          "declaration": 20,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HashmapE"
-        },
-        {
-          "declaration": 21,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "HashmapE"
-        },
-        {
-          "declaration": 13,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HashmapNode"
-        },
-        {
-          "declaration": 14,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HashmapNode"
-        },
-        {
-          "declaration": 15,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 16,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 17,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 206,
-          "depth": 3,
-          "parameterized": false,
-          "typeName": "SigPubKey"
-        },
-        {
-          "declaration": 11,
-          "depth": 4,
-          "parameterized": false,
-          "typeName": "Bit"
-        },
-        {
-          "declaration": 18,
-          "depth": 4,
-          "parameterized": true,
-          "typeName": "Unary"
-        },
-        {
-          "declaration": 19,
-          "depth": 4,
-          "parameterized": true,
-          "typeName": "Unary"
-        }
-      ]
-    },
-    "36": {
-      "line": 823,
-      "roots": [
-        282
-      ],
-      "dependencies": [
-        {
           "declaration": 217,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "ValidatorSet"
-        },
-        {
-          "declaration": 218,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "ValidatorSet"
-        },
-        {
-          "declaration": 12,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "Hashmap"
-        },
-        {
-          "declaration": 215,
-          "depth": 2,
-          "parameterized": false,
-          "typeName": "ValidatorDescr"
-        },
-        {
-          "declaration": 216,
           "depth": 2,
           "parameterized": false,
           "typeName": "ValidatorDescr"
@@ -1285,110 +1077,6 @@
           "depth": 2,
           "parameterized": true,
           "typeName": "HashmapE"
-        },
-        {
-          "declaration": 13,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HashmapNode"
-        },
-        {
-          "declaration": 14,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HashmapNode"
-        },
-        {
-          "declaration": 15,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 16,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 17,
-          "depth": 3,
-          "parameterized": true,
-          "typeName": "HmLabel"
-        },
-        {
-          "declaration": 206,
-          "depth": 3,
-          "parameterized": false,
-          "typeName": "SigPubKey"
-        },
-        {
-          "declaration": 11,
-          "depth": 4,
-          "parameterized": false,
-          "typeName": "Bit"
-        },
-        {
-          "declaration": 18,
-          "depth": 4,
-          "parameterized": true,
-          "typeName": "Unary"
-        },
-        {
-          "declaration": 19,
-          "depth": 4,
-          "parameterized": true,
-          "typeName": "Unary"
-        }
-      ]
-    },
-    "39": {
-      "line": 827,
-      "roots": [
-        285
-      ],
-      "dependencies": [
-        {
-          "declaration": 20,
-          "depth": 1,
-          "parameterized": true,
-          "typeName": "HashmapE"
-        },
-        {
-          "declaration": 21,
-          "depth": 1,
-          "parameterized": true,
-          "typeName": "HashmapE"
-        },
-        {
-          "declaration": 284,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "ValidatorSignedTempKey"
-        },
-        {
-          "declaration": 12,
-          "depth": 2,
-          "parameterized": true,
-          "typeName": "Hashmap"
-        },
-        {
-          "declaration": 208,
-          "depth": 2,
-          "parameterized": false,
-          "typeName": "CryptoSignature"
-        },
-        {
-          "declaration": 213,
-          "depth": 2,
-          "parameterized": false,
-          "typeName": "CryptoSignature"
-        },
-        {
-          "declaration": 283,
-          "depth": 2,
-          "parameterized": false,
-          "typeName": "ValidatorTempKey"
         },
         {
           "declaration": 13,
@@ -1424,16 +1112,328 @@
           "declaration": 207,
           "depth": 3,
           "parameterized": false,
+          "typeName": "SigPubKey"
+        },
+        {
+          "declaration": 11,
+          "depth": 4,
+          "parameterized": false,
+          "typeName": "Bit"
+        },
+        {
+          "declaration": 18,
+          "depth": 4,
+          "parameterized": true,
+          "typeName": "Unary"
+        },
+        {
+          "declaration": 19,
+          "depth": 4,
+          "parameterized": true,
+          "typeName": "Unary"
+        }
+      ]
+    },
+    "34": {
+      "line": 824,
+      "roots": [
+        282
+      ],
+      "dependencies": [
+        {
+          "declaration": 218,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "ValidatorSet"
+        },
+        {
+          "declaration": 219,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "ValidatorSet"
+        },
+        {
+          "declaration": 12,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "Hashmap"
+        },
+        {
+          "declaration": 216,
+          "depth": 2,
+          "parameterized": false,
+          "typeName": "ValidatorDescr"
+        },
+        {
+          "declaration": 217,
+          "depth": 2,
+          "parameterized": false,
+          "typeName": "ValidatorDescr"
+        },
+        {
+          "declaration": 20,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HashmapE"
+        },
+        {
+          "declaration": 21,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HashmapE"
+        },
+        {
+          "declaration": 13,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HashmapNode"
+        },
+        {
+          "declaration": 14,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HashmapNode"
+        },
+        {
+          "declaration": 15,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 16,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 17,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 207,
+          "depth": 3,
+          "parameterized": false,
+          "typeName": "SigPubKey"
+        },
+        {
+          "declaration": 11,
+          "depth": 4,
+          "parameterized": false,
+          "typeName": "Bit"
+        },
+        {
+          "declaration": 18,
+          "depth": 4,
+          "parameterized": true,
+          "typeName": "Unary"
+        },
+        {
+          "declaration": 19,
+          "depth": 4,
+          "parameterized": true,
+          "typeName": "Unary"
+        }
+      ]
+    },
+    "36": {
+      "line": 825,
+      "roots": [
+        283
+      ],
+      "dependencies": [
+        {
+          "declaration": 218,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "ValidatorSet"
+        },
+        {
+          "declaration": 219,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "ValidatorSet"
+        },
+        {
+          "declaration": 12,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "Hashmap"
+        },
+        {
+          "declaration": 216,
+          "depth": 2,
+          "parameterized": false,
+          "typeName": "ValidatorDescr"
+        },
+        {
+          "declaration": 217,
+          "depth": 2,
+          "parameterized": false,
+          "typeName": "ValidatorDescr"
+        },
+        {
+          "declaration": 20,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HashmapE"
+        },
+        {
+          "declaration": 21,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "HashmapE"
+        },
+        {
+          "declaration": 13,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HashmapNode"
+        },
+        {
+          "declaration": 14,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HashmapNode"
+        },
+        {
+          "declaration": 15,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 16,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 17,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 207,
+          "depth": 3,
+          "parameterized": false,
+          "typeName": "SigPubKey"
+        },
+        {
+          "declaration": 11,
+          "depth": 4,
+          "parameterized": false,
+          "typeName": "Bit"
+        },
+        {
+          "declaration": 18,
+          "depth": 4,
+          "parameterized": true,
+          "typeName": "Unary"
+        },
+        {
+          "declaration": 19,
+          "depth": 4,
+          "parameterized": true,
+          "typeName": "Unary"
+        }
+      ]
+    },
+    "39": {
+      "line": 829,
+      "roots": [
+        286
+      ],
+      "dependencies": [
+        {
+          "declaration": 20,
+          "depth": 1,
+          "parameterized": true,
+          "typeName": "HashmapE"
+        },
+        {
+          "declaration": 21,
+          "depth": 1,
+          "parameterized": true,
+          "typeName": "HashmapE"
+        },
+        {
+          "declaration": 285,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "ValidatorSignedTempKey"
+        },
+        {
+          "declaration": 12,
+          "depth": 2,
+          "parameterized": true,
+          "typeName": "Hashmap"
+        },
+        {
+          "declaration": 209,
+          "depth": 2,
+          "parameterized": false,
+          "typeName": "CryptoSignature"
+        },
+        {
+          "declaration": 214,
+          "depth": 2,
+          "parameterized": false,
+          "typeName": "CryptoSignature"
+        },
+        {
+          "declaration": 284,
+          "depth": 2,
+          "parameterized": false,
+          "typeName": "ValidatorTempKey"
+        },
+        {
+          "declaration": 13,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HashmapNode"
+        },
+        {
+          "declaration": 14,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HashmapNode"
+        },
+        {
+          "declaration": 15,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 16,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 17,
+          "depth": 3,
+          "parameterized": true,
+          "typeName": "HmLabel"
+        },
+        {
+          "declaration": 208,
+          "depth": 3,
+          "parameterized": false,
           "typeName": "CryptoSignatureSimple"
         },
         {
-          "declaration": 212,
+          "declaration": 213,
           "depth": 3,
           "parameterized": false,
           "typeName": "SignedCertificate"
         },
         {
-          "declaration": 206,
+          "declaration": 207,
           "depth": 3,
           "parameterized": false,
           "typeName": "SigPubKey"
@@ -1457,7 +1457,7 @@
           "typeName": "Unary"
         },
         {
-          "declaration": 210,
+          "declaration": 211,
           "depth": 4,
           "parameterized": false,
           "typeName": "Certificate"
@@ -1465,13 +1465,13 @@
       ]
     },
     "40": {
-      "line": 836,
+      "line": 838,
       "roots": [
-        287
+        288
       ],
       "dependencies": [
         {
-          "declaration": 286,
+          "declaration": 287,
           "depth": 1,
           "parameterized": false,
           "typeName": "MisbehaviourPunishmentConfig"
@@ -1491,17 +1491,11 @@
       ]
     },
     "43": {
-      "line": 852,
+      "line": 854,
       "roots": [
-        291
+        292
       ],
       "dependencies": [
-        {
-          "declaration": 288,
-          "depth": 1,
-          "parameterized": false,
-          "typeName": "SizeLimitsConfig"
-        },
         {
           "declaration": 289,
           "depth": 1,
@@ -1510,6 +1504,12 @@
         },
         {
           "declaration": 290,
+          "depth": 1,
+          "parameterized": false,
+          "typeName": "SizeLimitsConfig"
+        },
+        {
+          "declaration": 291,
           "depth": 1,
           "parameterized": false,
           "typeName": "SizeLimitsConfig"
@@ -1529,13 +1529,13 @@
       ]
     },
     "44": {
-      "line": 856,
+      "line": 858,
       "roots": [
-        293
+        294
       ],
       "dependencies": [
         {
-          "declaration": 292,
+          "declaration": 293,
           "depth": 1,
           "parameterized": false,
           "typeName": "SuspendedAddressList"
@@ -1615,13 +1615,13 @@
       ]
     },
     "45": {
-      "line": 860,
+      "line": 862,
       "roots": [
-        296
+        297
       ],
       "dependencies": [
         {
-          "declaration": 295,
+          "declaration": 296,
           "depth": 1,
           "parameterized": false,
           "typeName": "PrecompiledContractsConfig"
@@ -1639,7 +1639,7 @@
           "typeName": "HashmapE"
         },
         {
-          "declaration": 294,
+          "declaration": 295,
           "depth": 2,
           "parameterized": false,
           "typeName": "PrecompiledSmc"
@@ -1701,19 +1701,19 @@
       ]
     },
     "46": {
-      "line": 862,
+      "line": 864,
       "roots": [
-        297
+        298
       ],
       "dependencies": [
         {
-          "declaration": 377,
+          "declaration": 378,
           "depth": 1,
           "parameterized": false,
           "typeName": "ValRegistryConfig"
         },
         {
-          "declaration": 388,
+          "declaration": 389,
           "depth": 1,
           "parameterized": false,
           "typeName": "ValRegistryConfig"
@@ -1749,7 +1749,7 @@
           "typeName": "HashmapE"
         },
         {
-          "declaration": 389,
+          "declaration": 390,
           "depth": 2,
           "parameterized": false,
           "typeName": "ValRegistryRoleConfig"
@@ -1817,13 +1817,13 @@
       ]
     },
     "71": {
-      "line": 865,
+      "line": 867,
       "roots": [
-        299
+        300
       ],
       "dependencies": [
         {
-          "declaration": 298,
+          "declaration": 299,
           "depth": 1,
           "parameterized": false,
           "typeName": "OracleBridgeParams"
@@ -1897,13 +1897,13 @@
       ]
     },
     "72": {
-      "line": 866,
+      "line": 868,
       "roots": [
-        300
+        301
       ],
       "dependencies": [
         {
-          "declaration": 298,
+          "declaration": 299,
           "depth": 1,
           "parameterized": false,
           "typeName": "OracleBridgeParams"
@@ -1977,13 +1977,13 @@
       ]
     },
     "73": {
-      "line": 867,
+      "line": 869,
       "roots": [
-        301
+        302
       ],
       "dependencies": [
         {
-          "declaration": 298,
+          "declaration": 299,
           "depth": 1,
           "parameterized": false,
           "typeName": "OracleBridgeParams"
@@ -2057,19 +2057,19 @@
       ]
     },
     "79": {
-      "line": 879,
+      "line": 881,
       "roots": [
-        305
+        306
       ],
       "dependencies": [
         {
-          "declaration": 303,
+          "declaration": 304,
           "depth": 1,
           "parameterized": false,
           "typeName": "JettonBridgeParams"
         },
         {
-          "declaration": 304,
+          "declaration": 305,
           "depth": 1,
           "parameterized": false,
           "typeName": "JettonBridgeParams"
@@ -2093,7 +2093,7 @@
           "typeName": "HashmapE"
         },
         {
-          "declaration": 302,
+          "declaration": 303,
           "depth": 2,
           "parameterized": false,
           "typeName": "JettonBridgePrices"
@@ -2167,19 +2167,19 @@
       ]
     },
     "81": {
-      "line": 880,
+      "line": 882,
       "roots": [
-        306
+        307
       ],
       "dependencies": [
         {
-          "declaration": 303,
+          "declaration": 304,
           "depth": 1,
           "parameterized": false,
           "typeName": "JettonBridgeParams"
         },
         {
-          "declaration": 304,
+          "declaration": 305,
           "depth": 1,
           "parameterized": false,
           "typeName": "JettonBridgeParams"
@@ -2203,7 +2203,7 @@
           "typeName": "HashmapE"
         },
         {
-          "declaration": 302,
+          "declaration": 303,
           "depth": 2,
           "parameterized": false,
           "typeName": "JettonBridgePrices"
@@ -2277,19 +2277,19 @@
       ]
     },
     "82": {
-      "line": 881,
+      "line": 883,
       "roots": [
-        307
+        308
       ],
       "dependencies": [
         {
-          "declaration": 303,
+          "declaration": 304,
           "depth": 1,
           "parameterized": false,
           "typeName": "JettonBridgeParams"
         },
         {
-          "declaration": 304,
+          "declaration": 305,
           "depth": 1,
           "parameterized": false,
           "typeName": "JettonBridgeParams"
@@ -2313,7 +2313,7 @@
           "typeName": "HashmapE"
         },
         {
-          "declaration": 302,
+          "declaration": 303,
           "depth": 2,
           "parameterized": false,
           "typeName": "JettonBridgePrices"
@@ -2409,110 +2409,110 @@
     "48": "nanograms$_ amount:(VarUInteger 16) = Grams;",
     "49": "_ grams:Grams = Coins;",
     "50": "extra_currencies$_ dict:(HashmapE 32 (VarUInteger 32))\n                 = ExtraCurrencyCollection;",
-    "206": "ed25519_pubkey#8e81278a pubkey:bits256 = SigPubKey;",
-    "207": "ed25519_signature#5\n  R:bits256\n  s:bits256 = CryptoSignatureSimple;",
-    "208": "_ CryptoSignatureSimple = CryptoSignature;",
-    "210": "certificate#4\n  temp_key:SigPubKey\n  valid_since:uint32\n  valid_until:uint32 = Certificate;",
-    "212": "signed_certificate$_\n  certificate:Certificate\n  certificate_signature:CryptoSignature = SignedCertificate;",
-    "213": "chained_signature#f\n  signed_cert:^SignedCertificate\n  temp_key_signature:CryptoSignatureSimple = CryptoSignature;",
-    "215": "validator#53\n  public_key:SigPubKey\n  weight:uint64 = ValidatorDescr;",
-    "216": "validator_addr#73\n  public_key:SigPubKey\n  weight:uint64\n  adnl_addr:bits256 = ValidatorDescr;",
-    "217": "validators#11\n  utime_since:uint32\n  utime_until:uint32\n  total:(## 16)\n  main:(## 16)\n  { main <= total }\n  { main >= 1 }\n  list:(Hashmap 16 ValidatorDescr) = ValidatorSet;",
-    "218": "validators_ext#12\n  utime_since:uint32\n  utime_until:uint32\n  total:(## 16)\n  main:(## 16)\n  { main <= total }\n  { main >= 1 }\n  total_weight:uint64\n  list:(HashmapE 16 ValidatorDescr) = ValidatorSet;",
-    "219": "_ config_addr:bits256 = ConfigParam 0;",
-    "220": "_ elector_addr:bits256 = ConfigParam 1;",
-    "221": "_ minter_addr:bits256 = ConfigParam 2;",
-    "222": "_ fee_collector_addr:bits256 = ConfigParam 3;",
-    "223": "_ dns_root_addr:bits256 = ConfigParam 4;",
-    "224": "burning_config#01\n  blackhole_addr:(Maybe bits256)\n  fee_burn_num:#\n  fee_burn_denom:#\n  { fee_burn_num <= fee_burn_denom }\n  { fee_burn_denom >= 1 } = BurningConfig;",
-    "225": "_ BurningConfig = ConfigParam 5;",
-    "226": "_\n  mint_new_price:Grams\n  mint_add_price:Grams = ConfigParam 6;",
-    "227": "_ to_mint:ExtraCurrencyCollection = ConfigParam 7;",
-    "228": "capabilities#c4\n  version:uint32\n  capabilities:uint64 = GlobalVersion;",
-    "229": "_ GlobalVersion = ConfigParam 8;",
-    "230": "_ mandatory_params:(Hashmap 32 True) = ConfigParam 9;",
-    "231": "_ critical_params:(Hashmap 32 True) = ConfigParam 10;",
-    "232": "cfg_vote_cfg#36\n  min_tot_rounds:(## 8)\n  max_tot_rounds:(## 8)\n  { min_tot_rounds <= max_tot_rounds }\n  min_wins:uint8\n  max_losses:uint8\n  min_store_sec:(## 32)\n  max_store_sec:(## 32)\n  { min_store_sec <= max_store_sec }\n  bit_price:uint32\n  cell_price:uint32 = ConfigProposalSetup;",
-    "233": "cfg_vote_setup#91\n  normal_params:^ConfigProposalSetup\n  critical_params:^ConfigProposalSetup = ConfigVotingSetup;",
-    "234": "_ ConfigVotingSetup = ConfigParam 11;",
-    "237": "wfmt_basic#1\n  vm_version:int32\n  vm_mode:uint64 = WorkchainFormat 1;",
-    "238": "wfmt_ext#0\n  min_addr_len:(## 12)\n  max_addr_len:(## 12)\n  addr_len_step:(## 12)\n  { min_addr_len >= 64 }\n  { min_addr_len <= max_addr_len }\n  { max_addr_len <= 1023 }\n  { addr_len_step <= 1023 }\n  workchain_type_id:(## 32)\n  { workchain_type_id >= 1 } = WorkchainFormat 0;",
-    "239": "wc_split_merge_timings#0\n  split_merge_delay:uint32\n  split_merge_interval:uint32\n  min_split_merge_interval:uint32\n  max_split_merge_delay:uint32 = WcSplitMergeTimings;",
-    "240": "workchain#a6\n  enabled_since:uint32\n  monitor_min_split:(## 8)\n  min_split:(## 8)\n  max_split:(## 8)\n  { monitor_min_split <= min_split }\n  { min_split <= max_split }\n  { max_split <= 60 }\n  basic:(## 1)\n  active:Bool\n  accept_msgs:Bool\n  flags:(## 13)\n  { flags = 0 }\n  zerostate_root_hash:bits256\n  zerostate_file_hash:bits256\n  version:uint32\n  format:(WorkchainFormat basic) = WorkchainDescr;",
-    "241": "workchain_v2#a7\n  enabled_since:uint32\n  monitor_min_split:(## 8)\n  min_split:(## 8)\n  max_split:(## 8)\n  { monitor_min_split <= min_split }\n  { min_split <= max_split }\n  { max_split <= 60 }\n  basic:(## 1)\n  active:Bool\n  accept_msgs:Bool\n  flags:(## 13)\n  { flags = 0 }\n  zerostate_root_hash:bits256\n  zerostate_file_hash:bits256\n  version:uint32\n  format:(WorkchainFormat basic)\n  split_merge_timings:WcSplitMergeTimings\n  persistent_state_split_depth:(## 8)\n  { persistent_state_split_depth <= 63 } = WorkchainDescr;",
-    "242": "_ workchains:(HashmapE 32 WorkchainDescr) = ConfigParam 12;",
-    "243": "complaint_prices#1a\n  deposit:Grams\n  bit_price:Grams\n  cell_price:Grams = ComplaintPricing;",
-    "244": "_ ComplaintPricing = ConfigParam 13;",
-    "245": "block_grams_created#6b\n  masterchain_block_fee:Grams\n  basechain_block_fee:Grams = BlockCreateFees;",
-    "246": "_ BlockCreateFees = ConfigParam 14;",
-    "247": "_\n  validators_elected_for:uint32\n  elections_start_before:uint32\n  elections_end_before:uint32\n  stake_held_for:uint32 = ConfigParam 15;",
-    "248": "_\n  max_validators:(## 16)\n  max_main_validators:(## 16)\n  min_validators:(## 16)\n  { max_validators >= max_main_validators }\n  { max_main_validators >= min_validators }\n  { min_validators >= 1 } = ConfigParam 16;",
-    "249": "_\n  min_stake:Grams\n  max_stake:Grams\n  min_total_stake:Grams\n  max_stake_factor:uint32 = ConfigParam 17;",
-    "250": "_#cc\n  utime_since:uint32\n  bit_price_ps:uint64\n  cell_price_ps:uint64\n  mc_bit_price_ps:uint64\n  mc_cell_price_ps:uint64 = StoragePrices;",
-    "251": "_ (Hashmap 32 StoragePrices) = ConfigParam 18;",
-    "252": "_ global_id:int32 = ConfigParam 19;",
-    "253": "gas_prices#dd\n  gas_price:uint64\n  gas_limit:uint64\n  gas_credit:uint64\n  block_gas_limit:uint64\n  freeze_due_limit:uint64\n  delete_due_limit:uint64 = GasLimitsPrices;",
-    "254": "gas_prices_ext#de\n  gas_price:uint64\n  gas_limit:uint64\n  special_gas_limit:uint64\n  gas_credit:uint64\n  block_gas_limit:uint64\n  freeze_due_limit:uint64\n  delete_due_limit:uint64 = GasLimitsPrices;",
-    "255": "gas_flat_pfx#d1\n  flat_gas_limit:uint64\n  flat_gas_price:uint64\n  other:GasLimitsPrices = GasLimitsPrices;",
-    "256": "config_mc_gas_prices#_ GasLimitsPrices = ConfigParam 20;",
-    "257": "config_gas_prices#_ GasLimitsPrices = ConfigParam 21;",
-    "258": "param_limits#c3\n  underload:#\n  soft_limit:#\n  { underload <= soft_limit }\n  hard_limit:#\n  { soft_limit <= hard_limit } = ParamLimits;",
-    "259": "imported_msg_queue_limits#d3\n  max_bytes:#\n  max_msgs:# = ImportedMsgQueueLimits;",
-    "260": "block_limits#5d\n  bytes:ParamLimits\n  gas:ParamLimits\n  lt_delta:ParamLimits = BlockLimits;",
-    "261": "block_limits_v2#5e\n  bytes:ParamLimits\n  gas:ParamLimits\n  lt_delta:ParamLimits\n  collated_data:ParamLimits\n  imported_msg_queue:ImportedMsgQueueLimits = BlockLimits;",
-    "262": "config_mc_block_limits#_ BlockLimits = ConfigParam 22;",
-    "263": "config_block_limits#_ BlockLimits = ConfigParam 23;",
-    "264": "msg_forward_prices#ea\n  lump_price:uint64\n  bit_price:uint64\n  cell_price:uint64\n  ihr_price_factor:uint32\n  first_frac:uint16\n  next_frac:uint16 = MsgForwardPrices;",
-    "265": "config_mc_fwd_prices#_ MsgForwardPrices = ConfigParam 24;",
-    "266": "config_fwd_prices#_ MsgForwardPrices = ConfigParam 25;",
-    "267": "catchain_config#c1\n  mc_catchain_lifetime:(## 32)\n  { mc_catchain_lifetime >= 1 }\n  shard_catchain_lifetime:(## 32)\n  { shard_catchain_lifetime >= 1 }\n  shard_validators_lifetime:(## 32)\n  { shard_validators_lifetime >= 1 }\n  shard_validators_num:(## 32)\n  { shard_validators_num >= 1 } = CatchainConfig;",
-    "268": "catchain_config_new#c2\n  flags:(## 7)\n  { flags = 0 }\n  shuffle_mc_validators:Bool\n  mc_catchain_lifetime:(## 32)\n  { mc_catchain_lifetime >= 1 }\n  shard_catchain_lifetime:(## 32)\n  { shard_catchain_lifetime >= 1 }\n  shard_validators_lifetime:(## 32)\n  { shard_validators_lifetime >= 1 }\n  shard_validators_num:(## 32)\n  { shard_validators_num >= 1 } = CatchainConfig;",
-    "269": "consensus_config#d6\n  round_candidates:#\n  { round_candidates >= 1 }\n  next_candidate_delay_ms:uint32\n  consensus_timeout_ms:uint32\n  fast_attempts:uint32\n  attempt_duration:uint32\n  catchain_max_deps:uint32\n  max_block_bytes:uint32\n  max_collated_bytes:uint32 = ConsensusConfig;",
-    "270": "consensus_config_new#d7\n  flags:(## 7)\n  { flags = 0 }\n  new_catchain_ids:Bool\n  round_candidates:(## 8)\n  { round_candidates >= 1 }\n  next_candidate_delay_ms:uint32\n  consensus_timeout_ms:uint32\n  fast_attempts:uint32\n  attempt_duration:uint32\n  catchain_max_deps:uint32\n  max_block_bytes:uint32\n  max_collated_bytes:uint32 = ConsensusConfig;",
-    "271": "consensus_config_v3#d8\n  flags:(## 7)\n  { flags = 0 }\n  new_catchain_ids:Bool\n  round_candidates:(## 8)\n  { round_candidates >= 1 }\n  next_candidate_delay_ms:uint32\n  consensus_timeout_ms:uint32\n  fast_attempts:uint32\n  attempt_duration:uint32\n  catchain_max_deps:uint32\n  max_block_bytes:uint32\n  max_collated_bytes:uint32\n  proto_version:uint16 = ConsensusConfig;",
-    "272": "consensus_config_v4#d9\n  flags:(## 6)\n  { flags = 0 }\n  use_quic:Bool\n  new_catchain_ids:Bool\n  round_candidates:(## 8)\n  { round_candidates >= 1 }\n  next_candidate_delay_ms:uint32\n  consensus_timeout_ms:uint32\n  fast_attempts:uint32\n  attempt_duration:uint32\n  catchain_max_deps:uint32\n  max_block_bytes:uint32\n  max_collated_bytes:uint32\n  proto_version:uint16\n  catchain_max_blocks_coeff:uint32 = ConsensusConfig;",
-    "273": "_ CatchainConfig = ConfigParam 28;",
-    "274": "_ ConsensusConfig = ConfigParam 29;",
-    "275": "simplex_config#21\n  flags:(## 7)\n  use_quic:Bool\n  target_rate_ms:uint32\n  slots_per_leader_window:(## 32)\n  { slots_per_leader_window >= 1 }\n  first_block_timeout_ms:uint32\n  max_leader_window_desync:uint32 = NewConsensusConfig;",
-    "276": "simplex_config_v2#22\n  flags:(## 5)\n  protocol_version:(## 2)\n  use_quic:Bool\n  slots_per_leader_window:(## 32)\n  { slots_per_leader_window >= 1 }\n  noncritical_params:(HashmapE 8 uint32) = NewConsensusConfig;",
-    "277": "new_consensus_config_all#10\n  mc:(Maybe ^NewConsensusConfig)\n  shard:(Maybe ^NewConsensusConfig) = NewConsensusConfigAll;",
-    "278": "_ NewConsensusConfigAll = ConfigParam 30;",
-    "279": "_ fundamental_smc_addr:(HashmapE 256 True) = ConfigParam 31;",
-    "280": "_ prev_validators:ValidatorSet = ConfigParam 32;",
-    "281": "_ cur_validators:ValidatorSet = ConfigParam 34;",
-    "282": "_ next_validators:ValidatorSet = ConfigParam 36;",
-    "283": "validator_temp_key#3\n  adnl_addr:bits256\n  temp_public_key:SigPubKey\n  seqno:#\n  valid_until:uint32 = ValidatorTempKey;",
-    "284": "signed_temp_key#4\n  key:^ValidatorTempKey\n  signature:CryptoSignature = ValidatorSignedTempKey;",
-    "285": "_ (HashmapE 256 ValidatorSignedTempKey) = ConfigParam 39;",
-    "286": "misbehaviour_punishment_config_v1#01\n  default_flat_fine:Grams\n  default_proportional_fine:uint32\n  severity_flat_mult:uint16\n  severity_proportional_mult:uint16\n  unpunishable_interval:uint16\n  long_interval:uint16\n  long_flat_mult:uint16\n  long_proportional_mult:uint16\n  medium_interval:uint16\n  medium_flat_mult:uint16\n  medium_proportional_mult:uint16 = MisbehaviourPunishmentConfig;",
-    "287": "_ MisbehaviourPunishmentConfig = ConfigParam 40;",
-    "288": "size_limits_config#01\n  max_msg_bits:uint32\n  max_msg_cells:uint32\n  max_library_cells:uint32\n  max_vm_data_depth:uint16\n  max_ext_msg_size:uint32\n  max_ext_msg_depth:uint16 = SizeLimitsConfig;",
-    "289": "size_limits_config_v2#02\n  max_msg_bits:uint32\n  max_msg_cells:uint32\n  max_library_cells:uint32\n  max_vm_data_depth:uint16\n  max_ext_msg_size:uint32\n  max_ext_msg_depth:uint16\n  max_acc_state_cells:uint32\n  max_mc_acc_state_cells:uint32\n  max_acc_public_libraries:uint32\n  defer_out_queue_size_limit:uint32\n  max_msg_extra_currencies:uint32\n  max_acc_fixed_prefix_length:uint8\n  acc_state_cells_for_storage_dict:uint32\n  max_transaction_library_loads:(Maybe uint32) = SizeLimitsConfig;",
-    "290": "size_limits_config_v3#03\n  max_msg_bits:uint32\n  max_msg_cells:uint32\n  max_library_cells:uint32\n  max_vm_data_depth:uint16\n  max_ext_msg_size:uint32\n  max_ext_msg_depth:uint16\n  max_acc_state_cells:uint32\n  max_mc_acc_state_cells:uint32\n  max_acc_public_libraries:uint32\n  defer_out_queue_size_limit:uint32\n  max_msg_extra_currencies:uint32\n  max_acc_fixed_prefix_length:uint8\n  acc_state_cells_for_storage_dict:uint32\n  max_transaction_library_loads:(Maybe uint32)\n  max_total_msg_bits:uint32\n  max_total_msg_cells:uint32\n  out_msg_queue_size_hard_limit:uint32\n  out_msg_queue_size_soft_limit:uint32 = SizeLimitsConfig;",
-    "291": "_ SizeLimitsConfig = ConfigParam 43;",
-    "292": "suspended_address_list#00\n  addresses:(HashmapE 288 Unit)\n  suspended_until:uint32 = SuspendedAddressList;",
-    "293": "_ SuspendedAddressList = ConfigParam 44;",
-    "294": "precompiled_smc#b0 gas_usage:uint64 = PrecompiledSmc;",
-    "295": "precompiled_contracts_config#c0 list:(HashmapE 256 PrecompiledSmc) = PrecompiledContractsConfig;",
-    "296": "_ PrecompiledContractsConfig = ConfigParam 45;",
-    "297": "_ ValRegistryConfig = ConfigParam 46;",
-    "298": "oracle_bridge_params#_\n  bridge_address:bits256\n  oracle_mutlisig_address:bits256\n  oracles:(HashmapE 256 uint256)\n  external_chain_address:bits256 = OracleBridgeParams;",
-    "299": "_ OracleBridgeParams = ConfigParam 71;",
-    "300": "_ OracleBridgeParams = ConfigParam 72;",
-    "301": "_ OracleBridgeParams = ConfigParam 73;",
-    "302": "jetton_bridge_prices#_\n  bridge_burn_fee:Coins\n  bridge_mint_fee:Coins\n  wallet_min_tons_for_storage:Coins\n  wallet_gas_consumption:Coins\n  minter_min_tons_for_storage:Coins\n  discover_gas_consumption:Coins = JettonBridgePrices;",
-    "303": "jetton_bridge_params_v0#00\n  bridge_address:bits256\n  oracles_address:bits256\n  oracles:(HashmapE 256 uint256)\n  state_flags:uint8\n  burn_bridge_fee:Coins = JettonBridgeParams;",
-    "304": "jetton_bridge_params_v1#01\n  bridge_address:bits256\n  oracles_address:bits256\n  oracles:(HashmapE 256 uint256)\n  state_flags:uint8\n  prices:^JettonBridgePrices\n  external_chain_address:bits256 = JettonBridgeParams;",
-    "305": "_ JettonBridgeParams = ConfigParam 79;",
-    "306": "_ JettonBridgeParams = ConfigParam 81;",
-    "307": "_ JettonBridgeParams = ConfigParam 82;",
-    "377": "val_registry_config_old#3601163e\n  contract_address:bits256\n  max_collators_per_validator:uint32\n  new_code_hash:(Maybe bits256) = ValRegistryConfig;",
-    "388": "val_registry_config#3601163f\n  contract_address:bits256\n  new_code_hash:(Maybe bits256)\n  roles:(HashmapE 5 ValRegistryRoleConfig)\n  voting_timeout:uint32\n  voting_price:Grams\n  node_update_period:(## 32)\n  { node_update_period >= 2 } = ValRegistryConfig;",
-    "389": "val_registry_role_config#e19f2d29\n  threshold_add:(## 16)\n  { threshold_add >= 1 }\n  { threshold_add <= 10000 }\n  threshold_remove:(## 16)\n  { threshold_remove >= 1 }\n  { threshold_remove <= 10000 }\n  max_nodes:uint32 = ValRegistryRoleConfig;"
+    "207": "ed25519_pubkey#8e81278a pubkey:bits256 = SigPubKey;",
+    "208": "ed25519_signature#5\n  R:bits256\n  s:bits256 = CryptoSignatureSimple;",
+    "209": "_ CryptoSignatureSimple = CryptoSignature;",
+    "211": "certificate#4\n  temp_key:SigPubKey\n  valid_since:uint32\n  valid_until:uint32 = Certificate;",
+    "213": "signed_certificate$_\n  certificate:Certificate\n  certificate_signature:CryptoSignature = SignedCertificate;",
+    "214": "chained_signature#f\n  signed_cert:^SignedCertificate\n  temp_key_signature:CryptoSignatureSimple = CryptoSignature;",
+    "216": "validator#53\n  public_key:SigPubKey\n  weight:uint64 = ValidatorDescr;",
+    "217": "validator_addr#73\n  public_key:SigPubKey\n  weight:uint64\n  adnl_addr:bits256 = ValidatorDescr;",
+    "218": "validators#11\n  utime_since:uint32\n  utime_until:uint32\n  total:(## 16)\n  main:(## 16)\n  { main <= total }\n  { main >= 1 }\n  list:(Hashmap 16 ValidatorDescr) = ValidatorSet;",
+    "219": "validators_ext#12\n  utime_since:uint32\n  utime_until:uint32\n  total:(## 16)\n  main:(## 16)\n  { main <= total }\n  { main >= 1 }\n  total_weight:uint64\n  list:(HashmapE 16 ValidatorDescr) = ValidatorSet;",
+    "220": "_ config_addr:bits256 = ConfigParam 0;",
+    "221": "_ elector_addr:bits256 = ConfigParam 1;",
+    "222": "_ minter_addr:bits256 = ConfigParam 2;",
+    "223": "_ fee_collector_addr:bits256 = ConfigParam 3;",
+    "224": "_ dns_root_addr:bits256 = ConfigParam 4;",
+    "225": "burning_config#01\n  blackhole_addr:(Maybe bits256)\n  fee_burn_num:#\n  fee_burn_denom:#\n  { fee_burn_num <= fee_burn_denom }\n  { fee_burn_denom >= 1 } = BurningConfig;",
+    "226": "_ BurningConfig = ConfigParam 5;",
+    "227": "_\n  mint_new_price:Grams\n  mint_add_price:Grams = ConfigParam 6;",
+    "228": "_ to_mint:ExtraCurrencyCollection = ConfigParam 7;",
+    "229": "capabilities#c4\n  version:uint32\n  capabilities:uint64 = GlobalVersion;",
+    "230": "_ GlobalVersion = ConfigParam 8;",
+    "231": "_ mandatory_params:(Hashmap 32 True) = ConfigParam 9;",
+    "232": "_ critical_params:(Hashmap 32 True) = ConfigParam 10;",
+    "233": "cfg_vote_cfg#36\n  min_tot_rounds:(## 8)\n  max_tot_rounds:(## 8)\n  { min_tot_rounds <= max_tot_rounds }\n  min_wins:uint8\n  max_losses:uint8\n  min_store_sec:(## 32)\n  max_store_sec:(## 32)\n  { min_store_sec <= max_store_sec }\n  bit_price:uint32\n  cell_price:uint32 = ConfigProposalSetup;",
+    "234": "cfg_vote_setup#91\n  normal_params:^ConfigProposalSetup\n  critical_params:^ConfigProposalSetup = ConfigVotingSetup;",
+    "235": "_ ConfigVotingSetup = ConfigParam 11;",
+    "238": "wfmt_basic#1\n  vm_version:int32\n  vm_mode:uint64 = WorkchainFormat 1;",
+    "239": "wfmt_ext#0\n  min_addr_len:(## 12)\n  max_addr_len:(## 12)\n  addr_len_step:(## 12)\n  { min_addr_len >= 64 }\n  { min_addr_len <= max_addr_len }\n  { max_addr_len <= 1023 }\n  { addr_len_step <= 1023 }\n  workchain_type_id:(## 32)\n  { workchain_type_id >= 1 } = WorkchainFormat 0;",
+    "240": "wc_split_merge_timings#0\n  split_merge_delay:uint32\n  split_merge_interval:uint32\n  min_split_merge_interval:uint32\n  max_split_merge_delay:uint32 = WcSplitMergeTimings;",
+    "241": "workchain#a6\n  enabled_since:uint32\n  monitor_min_split:(## 8)\n  min_split:(## 8)\n  max_split:(## 8)\n  { monitor_min_split <= min_split }\n  { min_split <= max_split }\n  { max_split <= 60 }\n  basic:(## 1)\n  active:Bool\n  accept_msgs:Bool\n  flags:(## 13)\n  { flags = 0 }\n  zerostate_root_hash:bits256\n  zerostate_file_hash:bits256\n  version:uint32\n  format:(WorkchainFormat basic) = WorkchainDescr;",
+    "242": "workchain_v2#a7\n  enabled_since:uint32\n  monitor_min_split:(## 8)\n  min_split:(## 8)\n  max_split:(## 8)\n  { monitor_min_split <= min_split }\n  { min_split <= max_split }\n  { max_split <= 60 }\n  basic:(## 1)\n  active:Bool\n  accept_msgs:Bool\n  flags:(## 13)\n  { flags = 0 }\n  zerostate_root_hash:bits256\n  zerostate_file_hash:bits256\n  version:uint32\n  format:(WorkchainFormat basic)\n  split_merge_timings:WcSplitMergeTimings\n  persistent_state_split_depth:(## 8)\n  { persistent_state_split_depth <= 63 } = WorkchainDescr;",
+    "243": "_ workchains:(HashmapE 32 WorkchainDescr) = ConfigParam 12;",
+    "244": "complaint_prices#1a\n  deposit:Grams\n  bit_price:Grams\n  cell_price:Grams = ComplaintPricing;",
+    "245": "_ ComplaintPricing = ConfigParam 13;",
+    "246": "block_grams_created#6b\n  masterchain_block_fee:Grams\n  basechain_block_fee:Grams = BlockCreateFees;",
+    "247": "_ BlockCreateFees = ConfigParam 14;",
+    "248": "_\n  validators_elected_for:uint32\n  elections_start_before:uint32\n  elections_end_before:uint32\n  stake_held_for:uint32 = ConfigParam 15;",
+    "249": "_\n  max_validators:(## 16)\n  max_main_validators:(## 16)\n  min_validators:(## 16)\n  { max_validators >= max_main_validators }\n  { max_main_validators >= min_validators }\n  { min_validators >= 1 } = ConfigParam 16;",
+    "250": "_\n  min_stake:Grams\n  max_stake:Grams\n  min_total_stake:Grams\n  max_stake_factor:uint32 = ConfigParam 17;",
+    "251": "_#cc\n  utime_since:uint32\n  bit_price_ps:uint64\n  cell_price_ps:uint64\n  mc_bit_price_ps:uint64\n  mc_cell_price_ps:uint64 = StoragePrices;",
+    "252": "_ (Hashmap 32 StoragePrices) = ConfigParam 18;",
+    "253": "_ global_id:int32 = ConfigParam 19;",
+    "254": "gas_prices#dd\n  gas_price:uint64\n  gas_limit:uint64\n  gas_credit:uint64\n  block_gas_limit:uint64\n  freeze_due_limit:uint64\n  delete_due_limit:uint64 = GasLimitsPrices;",
+    "255": "gas_prices_ext#de\n  gas_price:uint64\n  gas_limit:uint64\n  special_gas_limit:uint64\n  gas_credit:uint64\n  block_gas_limit:uint64\n  freeze_due_limit:uint64\n  delete_due_limit:uint64 = GasLimitsPrices;",
+    "256": "gas_flat_pfx#d1\n  flat_gas_limit:uint64\n  flat_gas_price:uint64\n  other:GasLimitsPrices = GasLimitsPrices;",
+    "257": "config_mc_gas_prices#_ GasLimitsPrices = ConfigParam 20;",
+    "258": "config_gas_prices#_ GasLimitsPrices = ConfigParam 21;",
+    "259": "param_limits#c3\n  underload:#\n  soft_limit:#\n  { underload <= soft_limit }\n  hard_limit:#\n  { soft_limit <= hard_limit } = ParamLimits;",
+    "260": "imported_msg_queue_limits#d3\n  max_bytes:#\n  max_msgs:# = ImportedMsgQueueLimits;",
+    "261": "block_limits#5d\n  bytes:ParamLimits\n  gas:ParamLimits\n  lt_delta:ParamLimits = BlockLimits;",
+    "262": "block_limits_v2#5e\n  bytes:ParamLimits\n  gas:ParamLimits\n  lt_delta:ParamLimits\n  collated_data:ParamLimits\n  imported_msg_queue:ImportedMsgQueueLimits = BlockLimits;",
+    "263": "config_mc_block_limits#_ BlockLimits = ConfigParam 22;",
+    "264": "config_block_limits#_ BlockLimits = ConfigParam 23;",
+    "265": "msg_forward_prices#ea\n  lump_price:uint64\n  bit_price:uint64\n  cell_price:uint64\n  ihr_price_factor:uint32\n  first_frac:uint16\n  next_frac:uint16 = MsgForwardPrices;",
+    "266": "config_mc_fwd_prices#_ MsgForwardPrices = ConfigParam 24;",
+    "267": "config_fwd_prices#_ MsgForwardPrices = ConfigParam 25;",
+    "268": "catchain_config#c1\n  mc_catchain_lifetime:(## 32)\n  { mc_catchain_lifetime >= 1 }\n  shard_catchain_lifetime:(## 32)\n  { shard_catchain_lifetime >= 1 }\n  shard_validators_lifetime:(## 32)\n  { shard_validators_lifetime >= 1 }\n  shard_validators_num:(## 32)\n  { shard_validators_num >= 1 } = CatchainConfig;",
+    "269": "catchain_config_new#c2\n  flags:(## 7)\n  { flags = 0 }\n  shuffle_mc_validators:Bool\n  mc_catchain_lifetime:(## 32)\n  { mc_catchain_lifetime >= 1 }\n  shard_catchain_lifetime:(## 32)\n  { shard_catchain_lifetime >= 1 }\n  shard_validators_lifetime:(## 32)\n  { shard_validators_lifetime >= 1 }\n  shard_validators_num:(## 32)\n  { shard_validators_num >= 1 } = CatchainConfig;",
+    "270": "consensus_config#d6\n  round_candidates:#\n  { round_candidates >= 1 }\n  next_candidate_delay_ms:uint32\n  consensus_timeout_ms:uint32\n  fast_attempts:uint32\n  attempt_duration:uint32\n  catchain_max_deps:uint32\n  max_block_bytes:uint32\n  max_collated_bytes:uint32 = ConsensusConfig;",
+    "271": "consensus_config_new#d7\n  flags:(## 7)\n  { flags = 0 }\n  new_catchain_ids:Bool\n  round_candidates:(## 8)\n  { round_candidates >= 1 }\n  next_candidate_delay_ms:uint32\n  consensus_timeout_ms:uint32\n  fast_attempts:uint32\n  attempt_duration:uint32\n  catchain_max_deps:uint32\n  max_block_bytes:uint32\n  max_collated_bytes:uint32 = ConsensusConfig;",
+    "272": "consensus_config_v3#d8\n  flags:(## 7)\n  { flags = 0 }\n  new_catchain_ids:Bool\n  round_candidates:(## 8)\n  { round_candidates >= 1 }\n  next_candidate_delay_ms:uint32\n  consensus_timeout_ms:uint32\n  fast_attempts:uint32\n  attempt_duration:uint32\n  catchain_max_deps:uint32\n  max_block_bytes:uint32\n  max_collated_bytes:uint32\n  proto_version:uint16 = ConsensusConfig;",
+    "273": "consensus_config_v4#d9\n  flags:(## 6)\n  { flags = 0 }\n  use_quic:Bool\n  new_catchain_ids:Bool\n  round_candidates:(## 8)\n  { round_candidates >= 1 }\n  next_candidate_delay_ms:uint32\n  consensus_timeout_ms:uint32\n  fast_attempts:uint32\n  attempt_duration:uint32\n  catchain_max_deps:uint32\n  max_block_bytes:uint32\n  max_collated_bytes:uint32\n  proto_version:uint16\n  catchain_max_blocks_coeff:uint32 = ConsensusConfig;",
+    "274": "_ CatchainConfig = ConfigParam 28;",
+    "275": "_ ConsensusConfig = ConfigParam 29;",
+    "276": "simplex_config#21\n  flags:(## 7)\n  use_quic:Bool\n  target_rate_ms:uint32\n  slots_per_leader_window:(## 32)\n  { slots_per_leader_window >= 1 }\n  first_block_timeout_ms:uint32\n  max_leader_window_desync:uint32 = NewConsensusConfig;",
+    "277": "simplex_config_v2#22\n  flags:(## 5)\n  protocol_version:(## 2)\n  use_quic:Bool\n  slots_per_leader_window:(## 32)\n  { slots_per_leader_window >= 1 }\n  noncritical_params:(HashmapE 8 uint32) = NewConsensusConfig;",
+    "278": "new_consensus_config_all#10\n  mc:(Maybe ^NewConsensusConfig)\n  shard:(Maybe ^NewConsensusConfig) = NewConsensusConfigAll;",
+    "279": "_ NewConsensusConfigAll = ConfigParam 30;",
+    "280": "_ fundamental_smc_addr:(HashmapE 256 True) = ConfigParam 31;",
+    "281": "_ prev_validators:ValidatorSet = ConfigParam 32;",
+    "282": "_ cur_validators:ValidatorSet = ConfigParam 34;",
+    "283": "_ next_validators:ValidatorSet = ConfigParam 36;",
+    "284": "validator_temp_key#3\n  adnl_addr:bits256\n  temp_public_key:SigPubKey\n  seqno:#\n  valid_until:uint32 = ValidatorTempKey;",
+    "285": "signed_temp_key#4\n  key:^ValidatorTempKey\n  signature:CryptoSignature = ValidatorSignedTempKey;",
+    "286": "_ (HashmapE 256 ValidatorSignedTempKey) = ConfigParam 39;",
+    "287": "misbehaviour_punishment_config_v1#01\n  default_flat_fine:Grams\n  default_proportional_fine:uint32\n  severity_flat_mult:uint16\n  severity_proportional_mult:uint16\n  unpunishable_interval:uint16\n  long_interval:uint16\n  long_flat_mult:uint16\n  long_proportional_mult:uint16\n  medium_interval:uint16\n  medium_flat_mult:uint16\n  medium_proportional_mult:uint16 = MisbehaviourPunishmentConfig;",
+    "288": "_ MisbehaviourPunishmentConfig = ConfigParam 40;",
+    "289": "size_limits_config#01\n  max_msg_bits:uint32\n  max_msg_cells:uint32\n  max_library_cells:uint32\n  max_vm_data_depth:uint16\n  max_ext_msg_size:uint32\n  max_ext_msg_depth:uint16 = SizeLimitsConfig;",
+    "290": "size_limits_config_v2#02\n  max_msg_bits:uint32\n  max_msg_cells:uint32\n  max_library_cells:uint32\n  max_vm_data_depth:uint16\n  max_ext_msg_size:uint32\n  max_ext_msg_depth:uint16\n  max_acc_state_cells:uint32\n  max_mc_acc_state_cells:uint32\n  max_acc_public_libraries:uint32\n  defer_out_queue_size_limit:uint32\n  max_msg_extra_currencies:uint32\n  max_acc_fixed_prefix_length:uint8\n  acc_state_cells_for_storage_dict:uint32\n  max_transaction_library_loads:(Maybe uint32) = SizeLimitsConfig;",
+    "291": "size_limits_config_v3#03\n  max_msg_bits:uint32\n  max_msg_cells:uint32\n  max_library_cells:uint32\n  max_vm_data_depth:uint16\n  max_ext_msg_size:uint32\n  max_ext_msg_depth:uint16\n  max_acc_state_cells:uint32\n  max_mc_acc_state_cells:uint32\n  max_acc_public_libraries:uint32\n  defer_out_queue_size_limit:uint32\n  max_msg_extra_currencies:uint32\n  max_acc_fixed_prefix_length:uint8\n  acc_state_cells_for_storage_dict:uint32\n  max_transaction_library_loads:(Maybe uint32)\n  max_total_msg_bits:uint32\n  max_total_msg_cells:uint32\n  out_msg_queue_size_hard_limit:uint32\n  out_msg_queue_size_soft_limit:uint32 = SizeLimitsConfig;",
+    "292": "_ SizeLimitsConfig = ConfigParam 43;",
+    "293": "suspended_address_list#00\n  addresses:(HashmapE 288 Unit)\n  suspended_until:uint32 = SuspendedAddressList;",
+    "294": "_ SuspendedAddressList = ConfigParam 44;",
+    "295": "precompiled_smc#b0 gas_usage:uint64 = PrecompiledSmc;",
+    "296": "precompiled_contracts_config#c0 list:(HashmapE 256 PrecompiledSmc) = PrecompiledContractsConfig;",
+    "297": "_ PrecompiledContractsConfig = ConfigParam 45;",
+    "298": "_ ValRegistryConfig = ConfigParam 46;",
+    "299": "oracle_bridge_params#_\n  bridge_address:bits256\n  oracle_mutlisig_address:bits256\n  oracles:(HashmapE 256 uint256)\n  external_chain_address:bits256 = OracleBridgeParams;",
+    "300": "_ OracleBridgeParams = ConfigParam 71;",
+    "301": "_ OracleBridgeParams = ConfigParam 72;",
+    "302": "_ OracleBridgeParams = ConfigParam 73;",
+    "303": "jetton_bridge_prices#_\n  bridge_burn_fee:Coins\n  bridge_mint_fee:Coins\n  wallet_min_tons_for_storage:Coins\n  wallet_gas_consumption:Coins\n  minter_min_tons_for_storage:Coins\n  discover_gas_consumption:Coins = JettonBridgePrices;",
+    "304": "jetton_bridge_params_v0#00\n  bridge_address:bits256\n  oracles_address:bits256\n  oracles:(HashmapE 256 uint256)\n  state_flags:uint8\n  burn_bridge_fee:Coins = JettonBridgeParams;",
+    "305": "jetton_bridge_params_v1#01\n  bridge_address:bits256\n  oracles_address:bits256\n  oracles:(HashmapE 256 uint256)\n  state_flags:uint8\n  prices:^JettonBridgePrices\n  external_chain_address:bits256 = JettonBridgeParams;",
+    "306": "_ JettonBridgeParams = ConfigParam 79;",
+    "307": "_ JettonBridgeParams = ConfigParam 81;",
+    "308": "_ JettonBridgeParams = ConfigParam 82;",
+    "378": "val_registry_config_old#3601163e\n  contract_address:bits256\n  max_collators_per_validator:uint32\n  new_code_hash:(Maybe bits256) = ValRegistryConfig;",
+    "389": "val_registry_config#3601163f\n  contract_address:bits256\n  new_code_hash:(Maybe bits256)\n  roles:(HashmapE 5 ValRegistryRoleConfig)\n  voting_timeout:uint32\n  voting_price:Grams\n  node_update_period:(## 32)\n  { node_update_period >= 2 } = ValRegistryConfig;",
+    "390": "val_registry_role_config#e19f2d29\n  threshold_add:(## 16)\n  { threshold_add >= 1 }\n  { threshold_add <= 10000 }\n  threshold_remove:(## 16)\n  { threshold_remove >= 1 }\n  { threshold_remove <= 10000 }\n  max_nodes:uint32 = ValRegistryRoleConfig;"
   },
   "source": {
-    "revision": "63fd327887587545c0a8a8a61fb4a4d20ffd1684",
-    "sha256": "90c1fbdc03cb27db1ba17025f3f5346418d94b7b73bc2ad965833392bf643143",
-    "url": "https://github.com/ton-blockchain/ton/blob/63fd327887587545c0a8a8a61fb4a4d20ffd1684/crypto/block/block.tlb"
+    "revision": "261315221859a6ed0054bdedf173b93e95318fae",
+    "sha256": "f8484213eb44be1d5a9b14a53689b3c59931b3f1244d0ca6dbe320592e472e0b",
+    "url": "https://github.com/ton-blockchain/ton/blob/261315221859a6ed0054bdedf173b93e95318fae/crypto/block/block.tlb"
   }
 }

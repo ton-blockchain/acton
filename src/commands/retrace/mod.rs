@@ -214,9 +214,9 @@ fn print_retrace_result(
     println!(
         "  {:<15} {}",
         "Time:".dimmed(),
-        chrono::DateTime::from_timestamp(tx.utime as i64, 0).map_or_else(
-            || tx.utime.to_string(),
-            |d| d.format("%d.%m.%Y, %H:%M:%S").to_string()
+        jiff::Timestamp::from_second(tx.utime as i64).map_or_else(
+            |_| tx.utime.to_string(),
+            |d| d.strftime("%d.%m.%Y, %H:%M:%S").to_string()
         )
     );
 

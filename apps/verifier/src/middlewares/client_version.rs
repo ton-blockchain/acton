@@ -25,14 +25,6 @@ pub async fn require_supported_blueprint(
                 && version.cmp_precedence(&BLUEPRINT_MIN_VERSION).is_lt()
         });
 
-    tracing::info!(
-        method = %request.method(),
-        path = %request.uri().path(),
-        user_agents = ?user_agents,
-        unsupported_blueprint_client = unsupported,
-        "checked Blueprint client version"
-    );
-
     if unsupported {
         return Err(ApiError::bad_request(format!(
             "This version of Blueprint is no longer supported. Update @ton/blueprint to version {BLUEPRINT_MIN_VERSION} or newer"

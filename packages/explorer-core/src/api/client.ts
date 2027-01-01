@@ -2,6 +2,7 @@ import {Cell} from "@ton/core"
 
 import {addressKey, type ExtendedContractABI} from "./compilerAbi"
 import {parseNetworkConfig, type NetworkConfig} from "./config"
+import {parseLiquidStakingPool, type LiquidStakingPoolData} from "./liquidStaking"
 import {
   parseSuspendedAccountsConfig,
   readSuspendedAccountsConfigCache,
@@ -192,6 +193,7 @@ interface GetJettonWalletsOptions {
   readonly limit?: number
   readonly offset?: number
   readonly sort?: "asc" | "desc"
+  readonly excludeZeroBalance?: boolean
 }
 
 type JettonWalletMetadata = Record<
@@ -800,6 +802,29 @@ export class TonClient {
     return this.request(url, "Failed to fetch nominator pool")
   }
 
+  async getLiquidStakingPool(address: string): Promise<LiquidStakingPoolData> {
+    return parseLiquidStakingPool(await this.runGetMethod(address, "get_pool_full_data"))
+  }
+
+  /** Resolve a staking pool only when the master and pool both reference each other. */
+  async getJettonStakingPoolAddress(
+    master: Pick<JettonMaster, "address" | "admin_address">,
+  ): Promise<string | undefined> {
+    const adminAddress = master.admin_address
+    if (!adminAddress || addressKey(adminAddress) === addressKey(master.address)) return undefined
+
+    const states = await this.getAccountStates([adminAddress], false)
+    const admin = states.accounts.find(
+      account => addressKey(account.address) === addressKey(adminAddress),
+    )
+    if (!admin?.interfaces?.some(iface => iface.trim().toLowerCase() === "tonstake_pool")) {
+      return undefined
+    }
+
+    const pool = await this.getLiquidStakingPool(adminAddress)
+    return addressKey(pool.jettonMinter) === addressKey(master.address) ? adminAddress : undefined
+  }
+
   async runGetMethod(
     address: string,
     method: string | number,
@@ -876,6 +901,9 @@ export class TonClient {
         }
         if (options.sort) {
           url.searchParams.append("sort", options.sort)
+        }
+        if (options.excludeZeroBalance !== undefined) {
+          url.searchParams.append("exclude_zero_balance", String(options.excludeZeroBalance))
         }
         const response = await this.request<JettonWalletsResponse>(
           url,

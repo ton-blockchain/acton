@@ -224,7 +224,7 @@ pub async fn run() -> anyhow::Result<()> {
                 Ok(())
             }
             Err(err) => {
-                error!(worker = %worker_name, error = %err, "Worker failed");
+                error!(worker = %worker_name, error = ?err, "Worker failed");
                 Err(err).context("Claim worker failed")
             }
         }

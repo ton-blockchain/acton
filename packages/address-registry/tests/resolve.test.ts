@@ -14,23 +14,50 @@ const conflict: AddressConflict = {
   ],
 }
 
-describe("resolveConflicts", () => {
-  test("selects an exact source and name", () => {
+const withActon: AddressConflict = {
+  address: RAW_ZERO,
+  candidates: [...conflict.candidates, {source: "acton", name: "Gamma"}],
+}
+
+describe("resolveConflicts priority", () => {
+  test("an explicit source and name take precedence over Acton", () => {
     expect(
-      resolveConflicts([conflict], [{address: RAW_ZERO, source: "address-book", name: "Beta"}]),
+      resolveConflicts([withActon], [{address: RAW_ZERO, source: "address-book", name: "Beta"}]),
     ).toEqual({
       addresses: [{address: RAW_ZERO, name: "Beta"}],
       unresolved: [],
     })
   })
 
-  test("keeps conflicts without resolutions", () => {
-    expect(resolveConflicts([conflict], [])).toEqual({
+  test("prefers Acton regardless of candidate order", () => {
+    for (const candidates of [withActon.candidates, withActon.candidates.toReversed()]) {
+      expect(resolveConflicts([{address: RAW_ZERO, candidates}], [])).toEqual({
+        addresses: [{address: RAW_ZERO, name: "Gamma"}],
+        unresolved: [],
+      })
+    }
+  })
+
+  test("keeps conflicting names from the preferred source for manual review", () => {
+    const ambiguous: AddressConflict = {
+      address: RAW_ZERO,
+      candidates: [...withActon.candidates, {source: "acton", name: "Delta"}],
+    }
+    expect(resolveConflicts([ambiguous], [])).toEqual({
       addresses: [],
-      unresolved: [conflict],
+      unresolved: [ambiguous],
     })
   })
 
+  test("prefers address-book over ton-assets when there is no manual rule or Acton name", () => {
+    expect(resolveConflicts([conflict], [])).toEqual({
+      addresses: [{address: RAW_ZERO, name: "Beta"}],
+      unresolved: [],
+    })
+  })
+})
+
+describe("resolveConflicts validation", () => {
   test("rejects invalid resolutions", () => {
     expect(() =>
       resolveConflicts([conflict], [{address: RAW_ZERO, source: "address-book", name: "Unknown"}]),

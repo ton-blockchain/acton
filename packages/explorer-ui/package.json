@@ -39,11 +39,10 @@
     "react-d3-tree": "^3.6.7",
     "react-icons": "^5.5.0",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "shiki": "^3.22.0",
     "ton-source-map": "^0.2.2",
-    "valibot": "^1.5.0",
-    "vite-plugin-node-polyfills": "^0.28.0"
+    "valibot": "^1.5.0"
   },
   "devDependencies": {
     "@types/node": "^25.0.3",
@@ -53,7 +52,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "typescript": "^7.0.2",
-    "vite": "^8.2.4",
+    "vite": "^8.3.7",
     "wrangler": "4.151.2"
   }
 }

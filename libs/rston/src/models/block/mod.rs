@@ -9,7 +9,7 @@ pub use self::block_proof::*;
 pub use self::shard_hashes::*;
 use crate::cell::*;
 use crate::error::Error;
-use crate::merkle::MerkleUpdate;
+use crate::merkle::{MerkleUpdate, StateUpdate};
 use crate::models::currency::CurrencyCollection;
 use crate::models::global_version::GlobalVersion;
 use crate::util::*;
@@ -35,8 +35,8 @@ pub struct Block {
     pub info: Lazy<BlockInfo>,
     /// Tokens flow info.
     pub value_flow: Lazy<ValueFlow>,
-    /// Merkle update for the shard state.
-    pub state_update: LazyExotic<MerkleUpdate>,
+    /// Update of the shard state, in either of its two formats.
+    pub state_update: StateUpdate,
     /// Block content.
     pub extra: Lazy<BlockExtra>,
 }
@@ -55,7 +55,8 @@ impl Block {
         self.value_flow.load()
     }
 
-    /// Tries to load state update.
+    /// Tries to load state update. Blocks since global version 19 carry a compact one, which
+    /// does not load as a Merkle update: read its [`header`](StateUpdate::header).
     pub fn load_state_update(&self) -> Result<MerkleUpdate, Error> {
         self.state_update.load()
     }

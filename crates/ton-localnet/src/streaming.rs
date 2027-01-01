@@ -389,6 +389,10 @@ async fn trace_notification(
     if !subscription.interested_in_trace(trace_external_hash_norm) {
         return Ok(None);
     }
+    // The trace will still grow, so it is only final once its last message is executed.
+    if finality == streaming::Finality::Finalized && trace.total_pending_messages() > 0 {
+        return Ok(None);
+    }
 
     let mut mapped = toncenter_v3::map_traces(trace);
     let trace_entry = mapped

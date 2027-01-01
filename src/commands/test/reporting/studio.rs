@@ -10,8 +10,8 @@ use acton_studio::{
     TestRunEventEnvelope, TestRunRecord, TestRunSource, TestRunStats, TestRunStatus,
     is_valid_test_run_id, new_test_run_id, persist_test_run, test_trace_dir,
 };
-use chrono::Utc;
 use crossbeam_channel::{Sender, TrySendError};
+use jiff::Timestamp;
 use serde_json::json;
 
 use super::{TestReport, TestReporter, TestStatus, TestSuiteStats};
@@ -174,7 +174,7 @@ impl StudioReporter {
         if self.finished {
             return;
         }
-        let finished_at = Utc::now();
+        let finished_at = Timestamp::now();
         self.run.stats = stats;
         self.run.status = status;
         self.run.finished_at = Some(finished_at);

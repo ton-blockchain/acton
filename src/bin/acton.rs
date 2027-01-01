@@ -445,9 +445,18 @@ enum Commands {
             long,
             help = "Internal flag for overrides",
             help_heading = "Mutation Testing",
-            hide = true
+            hide = true,
+            conflicts_with = "mutate_overrides_file"
         )]
         mutate_overrides: Option<String>,
+        #[arg(
+            long,
+            help = "Internal file-backed channel for mutation overrides",
+            help_heading = "Mutation Testing",
+            hide = true,
+            conflicts_with = "mutate_overrides"
+        )]
+        mutate_overrides_file: Option<String>,
         #[arg(
             long,
             help = "Contract to mutate during mutation testing",
@@ -1231,6 +1240,22 @@ pub enum SimulatorCommand {
             help = "Mine blocks even when no messages are pending (default: [localnet].mine-empty-blocks or false)"
         )]
         mine_empty_blocks: bool,
+        #[arg(
+            long,
+            value_name = "BITS",
+            requires = "cross_shard_delay",
+            value_parser = clap::value_parser!(u8).range(1..),
+            help = "Leading account_id bits that identify a virtual shard"
+        )]
+        shard_prefix_bits: Option<u8>,
+        #[arg(
+            long,
+            value_name = "BLOCKS",
+            requires = "shard_prefix_bits",
+            value_parser = clap::value_parser!(u32).range(1..),
+            help = "Blocks a cross-shard message waits before delivery"
+        )]
+        cross_shard_delay: Option<u32>,
         #[arg(
             long,
             value_name = "PATH",
@@ -2169,6 +2194,7 @@ fn main() {
             save_test_trace,
             mutate,
             mutate_overrides,
+            mutate_overrides_file,
             mutate_contract,
             mutation_rules_file,
             mutation_session_id,
@@ -2227,6 +2253,7 @@ fn main() {
                     save_test_trace,
                     mutate,
                     mutate_overrides,
+                    mutate_overrides_file,
                     mutate_contract,
                     mutation_rules_file,
                     mutation_session_id,
@@ -2622,6 +2649,8 @@ fn main() {
                 block_time_ms,
                 no_mining,
                 mine_empty_blocks,
+                shard_prefix_bits,
+                cross_shard_delay,
                 snapshots_dir,
                 require_auth,
                 liteapi,
@@ -2639,6 +2668,15 @@ fn main() {
                     no_mining,
                     mine_empty_blocks,
                 );
+                let cross_shard_delay =
+                    shard_prefix_bits
+                        .zip(cross_shard_delay)
+                        .map(
+                            |(prefix_bits, delay_blocks)| ton_localnet::CrossShardDelay {
+                                prefix_bits,
+                                delay_blocks,
+                            },
+                        );
                 let rt = tokio::runtime::Builder::new_multi_thread()
                     .enable_all()
                     .build()
@@ -2655,6 +2693,7 @@ fn main() {
                         resolved_localnet.block_time_ms,
                         resolved_localnet.no_mining,
                         resolved_localnet.mine_empty_blocks,
+                        cross_shard_delay,
                         snapshots_dir,
                         require_auth,
                         liteapi,
@@ -3053,7 +3092,7 @@ fn setup_logging() -> anyhow::Result<()> {
         .format(|out, message, record| {
             out.finish(format_args!(
                 "[{} {}] {}",
-                chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f"),
+                jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S%.3f"),
                 record.level(),
                 message
             ));
@@ -3098,6 +3137,7 @@ fn create_test_config(
     save_test_trace: Option<String>,
     mutate: bool,
     mutate_overrides: Option<String>,
+    mutate_overrides_file: Option<String>,
     mutate_contract: Option<String>,
     mutation_rules_file: Option<String>,
     mutation_session_id: Option<String>,
@@ -3116,6 +3156,10 @@ fn create_test_config(
     ui_port: Option<u16>,
 ) -> anyhow::Result<TestConfig> {
     let acton_config = ActonConfig::load();
+    let mutate_overrides = mutate_overrides_file
+        .map(fs::read_to_string)
+        .transpose()?
+        .or(mutate_overrides);
 
     if let Ok(acton_config) = &acton_config
         && let Some(test_settings) = &acton_config.test

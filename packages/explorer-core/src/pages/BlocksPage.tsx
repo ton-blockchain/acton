@@ -215,7 +215,7 @@ export const BlocksPage: FC<BlocksPageProps> = ({client, loadNetworkTps}) => {
 
       {loadNetworkTps ? <NetworkTpsPanel loadNetworkTps={loadNetworkTps} /> : null}
 
-      <section className={styles.blocksLayout}>
+      <section className={styles.blocksLayout} data-snow-ledge="">
         {state.error ? (
           <TableStateBlock>{state.error}</TableStateBlock>
         ) : state.isLoading ? (
@@ -247,7 +247,7 @@ export const BlocksPage: FC<BlocksPageProps> = ({client, loadNetworkTps}) => {
           />
         )}
 
-        <div className={styles.blocksTableGrid}>
+        <div className={styles.blocksTableGrid} data-snow-row="">
           <BlockTableSection
             title="Last masterchain blocks"
             blocks={state.masterchainBlocks}
@@ -666,7 +666,7 @@ export const BlockDetailsPage: FC<BlockDetailsPageProps> = ({
         </div>
       </section>
 
-      <section className={styles.blocksLayout}>
+      <section className={styles.blocksLayout} data-snow-row="">
         {hasValidRoute ? (
           <div className={styles.blockDetailControls}>
             <div className={styles.blockDetailToolbar} aria-label="Block navigation">

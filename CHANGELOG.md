@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Build Artifacts
 
+- Update transitive dependencies in the UI, documentation, and app templates
+  to resolve npm security advisories.
+
 - `cargo xtask sync-artifacts` downloads artifacts from `ton-blockchain/acton`, regardless of the local Git remote.
 
 ### Verifier
@@ -14,6 +17,7 @@ All notable changes to this project will be documented in this file.
 
 ### Explorer
 
+- From December 15 through January 7, snow rests on ActonScan panels and scrolls with them. Roll snowballs and stack three to build a snowman. Your browser remembers where you place it. Double-click to remove it. On Elections, snow piles up ahead of NOW and spills onto the phase below. Click the large snowman on the home page to launch fireworks.
 - The Blocks page fits recent transactions and block lists on mobile screens, and network TPS values animate between refreshes.
 - Transaction pages show breadcrumb-shaped loading placeholders immediately while the trace loads.
 - Mobile transaction summaries place the favorite action immediately after the status and message-route actions above the route. Transaction detail section labels match field labels on desktop and mobile.
@@ -69,6 +73,10 @@ All notable changes to this project will be documented in this file.
 
 ### Rust libraries
 
+- Update Rust dependencies across the workspace and applications to resolve
+  RustSec advisories in `serde_json`, `maxminddb`, `curve25519-dalek`, and
+  `tokio` and replace versions withdrawn from crates.io.
+
 - `rston::liteclient` provides checked block downloads, authenticated headers,
   block lookup by sequence number or time, and configurable block-proof modes.
 
@@ -78,6 +86,14 @@ All notable changes to this project will be documented in this file.
   use functions in `tvm_ffi::json_stack`.
 
 ### CLI
+
+- `acton disasm` decodes `GETEXTRABALANCE` (`F880`) and the surrounding
+  instructions in the same cell.
+
+- `acton disasm` preserves library references and other exotic cells in
+  `PUSHSLICE_REFS`, `PUSHSLICE_LONG`, and `STSLICECONST` operands.
+
+- JUnit reports include a `skipped` count for each test suite and the entire report.
 
 - Update Markdown and compression dependencies to address RustSec advisories
   RUSTSEC-2026-0414, RUSTSEC-2026-0418, and RUSTSEC-2026-0433.
@@ -92,6 +108,12 @@ All notable changes to this project will be documented in this file.
 - The S008 (`negated-is-type-can-use-not-is`) fix keeps the parentheses where
   `a !is T` would parse differently: under another unary operator and before
   `?`, `|`, or `<`.
+
+### Testing
+
+- `acton test --mutate` passes compiled contracts to child processes through a
+  temporary file so large dependent contracts no longer exceed the operating
+  system's command-line length limit.
 
 ### Localnet
 

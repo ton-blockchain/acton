@@ -23,7 +23,12 @@ Prepare these inputs before running `acton verify`:
 - enough testnet GRAM for the verifier payment and network fees
 
 The `acton verify` command accepts Tolk contracts. The verifier service also accepts
-FunC and Tact through its own interface and supports mainnet payments; the Acton CLI uses testnet. Arbitrary `.boc` contracts are not supported by the verifier flow.
+FunC sources. Tact verification is currently not supported. The public verifier currently accepts payments only on TON testnet. Arbitrary `.boc` contracts are not supported by the verifier flow.
+
+<Callout title="FunC verification">
+  To verify FunC contracts, use [Blueprint](https://www.npmjs.com/package/@ton/blueprint)
+  (`@ton/blueprint`) **version 0.47.1 or newer**.
+</Callout>
 
 For a new verification, `--address` checks that the local sources compile to the same bytecode as the deployed contract. Already verified code succeeds before this address check. Run verification from the same source revision and compiler configuration used for deployment.
 

@@ -21,7 +21,8 @@ use ton_localnet::node::StateSource;
 use ton_localnet::remote::RemoteProvider;
 use ton_localnet::storage::AccountStatus;
 use ton_localnet::{
-    Localnet, LocalnetMiningMode, ServerArgs, ServerError, StartupAccount, run_server,
+    CrossShardDelay, Localnet, LocalnetMiningMode, ServerArgs, ServerError, StartupAccount,
+    run_server,
 };
 use ton_retrace::Network;
 use toncenter_keys::LOCALNET_API_KEY_ENV;
@@ -43,6 +44,7 @@ pub async fn simulator_start_cmd(
     block_time_ms: u64,
     no_mining: bool,
     mine_empty_blocks: bool,
+    cross_shard_delay: Option<CrossShardDelay>,
     snapshots_dir: Option<std::path::PathBuf>,
     require_auth: bool,
     liteapi: bool,
@@ -98,6 +100,7 @@ pub async fn simulator_start_cmd(
             LocalnetMiningMode {
                 skip_empty_blocks: !mine_empty_blocks,
             },
+            cross_shard_delay,
         )
         .await?,
     );

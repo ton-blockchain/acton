@@ -810,14 +810,11 @@ fn test_wallet_import_falls_back_to_plain_mnemonic_when_keyring_unsupported() {
 #[cfg(unix)]
 #[test]
 fn test_wallet_import_all_fields_interactive() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-import-all-fields-interactive").build();
     let mut session = project
         .acton()
         .wallet_import()
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Wallet name:");
     session.send_line("interactive-wallet", "failed to send wallet name");
@@ -835,7 +832,7 @@ fn test_wallet_import_all_fields_interactive() {
     session.send_line("", "failed to select default wallet type");
 
     session.expect("Wallet successfully created and added to");
-    session.expect(Eof);
+    session.expect_eof();
 
     session.assert_file_snapshot_matches(
         "wallets.toml",
@@ -1055,8 +1052,6 @@ fn test_wallet_import_explicit_schemes_preserves_address_and_signing_key() -> an
 #[cfg(unix)]
 #[test]
 fn test_wallet_import_rotation_interactively() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-import-rotation-interactive").build();
     let mut session = project
         .acton()
@@ -1066,14 +1061,13 @@ fn test_wallet_import_rotation_interactively() {
         .arg("--local")
         .arg("--version")
         .arg("tg-wallet")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
     session.expect("Mnemonic scheme:");
     session.send_line("\x1b[B\x1b[B", "failed to select the rotation scheme");
     session.expect("Enter mnemonic (12 or 24 words):");
     session.send_line(BIP39_TEST_MNEMONIC, "failed to enter the rotation phrase");
     session.expect("Wallet successfully created and added to");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "wallets.toml",
         "integration/snapshots/wallet/test_wallet_import_rotation_interactively.wallets.toml.txt",
@@ -1322,8 +1316,6 @@ fn test_wallet_export_mnemonic_non_interactive_denies_before_name_validation() {
 #[cfg(unix)]
 #[test]
 fn test_wallet_export_mnemonic_interactive_success() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-export-mnemonic-interactive-success").build();
 
     project
@@ -1342,20 +1334,17 @@ fn test_wallet_export_mnemonic_interactive_success() {
         .acton()
         .wallet_export_mnemonic()
         .arg("my-wallet")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Type wallet name to confirm mnemonic export:");
     session.send_line("my-wallet", "failed to confirm wallet name");
     session.expect(TEST_MNEMONIC);
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[cfg(unix)]
 #[test]
 fn test_wallet_export_mnemonic_interactive_rejects_wrong_confirmation() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-export-mnemonic-interactive-reject").build();
 
     project
@@ -1374,21 +1363,18 @@ fn test_wallet_export_mnemonic_interactive_rejects_wrong_confirmation() {
         .acton()
         .wallet_export_mnemonic()
         .arg("my-wallet")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Type wallet name to confirm mnemonic export:");
     session.send_line("wrong-wallet", "failed to send wrong confirmation name");
 
     session.expect("Confirmation failed: wallet name does not match");
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[cfg(unix)]
 #[test]
 fn test_wallet_export_mnemonic_interactive_wallet_not_found() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-export-mnemonic-wallet-not-found").build();
 
     project
@@ -1407,8 +1393,7 @@ fn test_wallet_export_mnemonic_interactive_wallet_not_found() {
         .acton()
         .wallet_export_mnemonic()
         .arg("unknown-wallet")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Type wallet name to confirm mnemonic export:");
     session.send_line("unknown-wallet", "failed to confirm unknown wallet name");
@@ -1416,7 +1401,7 @@ fn test_wallet_export_mnemonic_interactive_wallet_not_found() {
     session.expect("Wallet unknown-wallet not found in wallets.toml and global.wallets.toml");
     session.expect("Available wallets:");
     session.expect("my-wallet");
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[test]
@@ -1766,8 +1751,6 @@ fn test_wallet_remove_requires_confirmation_in_non_interactive_mode() {
 #[cfg(unix)]
 #[test]
 fn test_wallet_remove_interactive_cancel_branch() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-remove-interactive-cancel").build();
 
     project
@@ -1786,13 +1769,12 @@ fn test_wallet_remove_interactive_cancel_branch() {
         .acton()
         .wallet_remove()
         .arg("cancel-wallet")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Remove wallet 'cancel-wallet'? This action cannot be undone.");
     session.send_line("No", "failed to send cancellation response");
     session.expect("Wallet removal cancelled.");
-    session.expect(Eof);
+    session.expect_eof();
 
     let wallets_toml = fs::read_to_string(project.path().join("wallets.toml")).unwrap_or_default();
     assert!(wallets_toml.contains("[wallets.cancel-wallet]"));
@@ -1801,8 +1783,6 @@ fn test_wallet_remove_interactive_cancel_branch() {
 #[cfg(unix)]
 #[test]
 fn test_wallet_remove_without_name_selects_wallet_via_prompt() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-remove-select-wallet").build();
 
     project
@@ -1832,8 +1812,7 @@ fn test_wallet_remove_without_name_selects_wallet_via_prompt() {
     let mut session = project
         .acton()
         .wallet_remove()
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Multiple wallets configured. Please select which wallet to use:");
     session.send_line("", "failed to select default wallet");
@@ -1842,7 +1821,7 @@ fn test_wallet_remove_without_name_selects_wallet_via_prompt() {
     session.expect("Wallet");
     session.expect("aaa-wallet");
     session.expect("removed from wallets.toml");
-    session.expect(Eof);
+    session.expect_eof();
 
     let wallets_toml = fs::read_to_string(project.path().join("wallets.toml")).unwrap_or_default();
     assert!(!wallets_toml.contains("[wallets.aaa-wallet]"));
@@ -2522,16 +2501,13 @@ fn test_wallet_secure_wallets_share_keyring_bundle_per_scope() {
 #[cfg(unix)]
 #[test]
 fn test_wallet_new_all_fields_interactive() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-new-all-fields-interactive").build();
 
     let mut session = project
         .acton()
         .wallet_new()
         .env(TEST_WALLET_KEYRING_SUPPORTED_ENV, "0")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Wallet name:");
     session.send_line("interactive-new-wallet", "failed to send wallet name");
@@ -2546,7 +2522,7 @@ fn test_wallet_new_all_fields_interactive() {
     session.send_line("", "failed to keep default no-airdrop option");
 
     session.expect("Wallet successfully created and added to");
-    session.expect(Eof);
+    session.expect_eof();
 
     let wallets_toml = fs::read_to_string(project.path().join("wallets.toml")).unwrap();
     assert!(wallets_toml.contains("[wallets.interactive-new-wallet]"));
@@ -2555,8 +2531,6 @@ fn test_wallet_new_all_fields_interactive() {
 #[cfg(unix)]
 #[test]
 fn test_wallet_sign_without_body_reads_interactive_input() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-sign-interactive-body").build();
     let (body_hex, _, signed_hex_expected) = wallet_sign_fixture();
 
@@ -2576,20 +2550,17 @@ fn test_wallet_sign_without_body_reads_interactive_input() {
         .acton()
         .wallet_sign()
         .arg("sign-wallet")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("External body BoC (hex/base64) to sign:");
     session.send_line(&body_hex, "failed to send interactive body");
     session.expect(signed_hex_expected.as_str());
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[cfg(unix)]
 #[test]
 fn test_wallet_export_mnemonic_without_name_uses_single_wallet() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-export-without-name-single").build();
     let home_temp = tempfile::TempDir::new().unwrap();
     let home_path = home_temp.path();
@@ -2611,20 +2582,17 @@ fn test_wallet_export_mnemonic_without_name_uses_single_wallet() {
         .acton()
         .env("HOME", home_path.to_str().unwrap())
         .wallet_export_mnemonic()
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Type wallet name to confirm mnemonic export:");
     session.send_line("single-wallet", "failed to confirm selected wallet");
     session.expect(TEST_MNEMONIC);
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[cfg(unix)]
 #[test]
 fn test_wallet_export_mnemonic_without_name_prompts_for_wallet_selection() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("wallet-export-without-name-multiple").build();
 
     project
@@ -2654,22 +2622,19 @@ fn test_wallet_export_mnemonic_without_name_prompts_for_wallet_selection() {
     let mut session = project
         .acton()
         .wallet_export_mnemonic()
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Multiple wallets configured. Please select which wallet to use:");
     session.send_line("", "failed to pick first wallet");
     session.expect("Type wallet name to confirm mnemonic export:");
     session.send_line("aaa-wallet", "failed to confirm picked wallet");
     session.expect(TEST_MNEMONIC);
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[cfg(unix)]
 #[test]
 fn test_wallet_remove_json_cancel_branch() {
-    use expectrl::{Eof, Regex};
-
     let project = ProjectBuilder::new("wallet-remove-json-cancel").build();
 
     project
@@ -2689,15 +2654,14 @@ fn test_wallet_remove_json_cancel_branch() {
         .wallet_remove()
         .arg("cancel-json-wallet")
         .arg("--json")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Remove wallet 'cancel-json-wallet'? This action cannot be undone.");
     session.send_line("No", "failed to reject wallet removal");
-    session.expect(Regex(
+    session.expect_regex(
         "(?s)(\"success\"\\s*:\\s*false.*\"cancelled\"\\s*:\\s*true|\"cancelled\"\\s*:\\s*true.*\"success\"\\s*:\\s*false)",
-    ));
-    session.expect(Eof);
+    );
+    session.expect_eof();
 
     let wallets_toml = fs::read_to_string(project.path().join("wallets.toml")).unwrap_or_default();
     assert!(wallets_toml.contains("[wallets.cancel-json-wallet]"));

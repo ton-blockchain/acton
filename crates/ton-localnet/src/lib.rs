@@ -20,4 +20,5 @@ mod v3_events;
 mod virtual_clock;
 pub(crate) use error::{LiteServerErrorCode, LocalnetError};
 pub use localnet::{DEFAULT_BLOCK_TIME_MS, Localnet, LocalnetMiningMode};
+pub use node::CrossShardDelay;
 pub use server::{ServerArgs, ServerError, StartupAccount, run_server};

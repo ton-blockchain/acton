@@ -1309,7 +1309,7 @@ function TransactionTraceSession({
                 <span>{traceWarning}</span>
               </div>
             )}
-            <div className={styles.preTreeContent}>
+            <div className={styles.preTreeContent} data-snow-row="">
               <div className={styles.overviewCard}>
                 <div className={styles.overviewHeader}>
                   <div
@@ -1583,7 +1583,7 @@ function TransactionTraceSkeleton({
           ]}
         />
 
-        <div className={styles.preTreeContent}>
+        <div className={styles.preTreeContent} data-snow-row="">
           <div className={styles.overviewCard}>
             <div className={styles.overviewHeader}>
               <div className={styles.skeletonStatus}>

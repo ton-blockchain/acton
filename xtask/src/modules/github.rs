@@ -1,7 +1,7 @@
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -228,8 +228,8 @@ pub(crate) struct GithubCacheEntry {
     pub(crate) branch: String,
     pub(crate) key: String,
     pub(crate) size_in_bytes: u64,
-    pub(crate) created_at: DateTime<Utc>,
-    pub(crate) last_accessed_at: Option<DateTime<Utc>>,
+    pub(crate) created_at: Timestamp,
+    pub(crate) last_accessed_at: Option<Timestamp>,
 }
 
 fn find_latest_workflow_run_for_ref<'a>(

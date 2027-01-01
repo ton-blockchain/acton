@@ -79,6 +79,8 @@ pub struct FaucetConfig {
     pub amount: u64,
     pub message: String,
     pub read_only: bool,
+    pub web_enabled: bool,
+    pub cli_enabled: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -217,6 +219,8 @@ impl Config {
                 message: std::env::var("FAUCET_MESSAGE")
                     .unwrap_or_else(|_| "Testnet faucet".to_string()),
                 read_only: parse_env_bool("FAUCET_READ_ONLY", false),
+                web_enabled: parse_env_bool("FAUCET_WEB_ENABLED", true),
+                cli_enabled: parse_env_bool("FAUCET_CLI_ENABLED", true),
             },
             pow: PowConfig {
                 enabled: parse_env_bool("POW_ENABLED", true),
@@ -570,6 +574,8 @@ mod tests {
                 amount: 1_000_000,
                 message: "Testnet faucet".to_string(),
                 read_only: false,
+                web_enabled: true,
+                cli_enabled: true,
             },
             pow: PowConfig {
                 enabled: true,

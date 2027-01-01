@@ -297,7 +297,7 @@ function VerifiedContract({
       : JSON.stringify(bundle.compiler.params, null, 2)
   return (
     <>
-      <section className={summaryStyles.contractSummary}>
+      <section className={summaryStyles.contractSummary} data-snow-ledge="">
         <div className={summaryStyles.summaryMain}>
           <PanelHeading
             icon={contractIcon}
@@ -338,7 +338,11 @@ function VerifiedContract({
       </section>
 
       <div className={detailsStyles.layout}>
-        <section className={detailsStyles.panel} aria-labelledby="verification-metadata-title">
+        <section
+          className={detailsStyles.panel}
+          data-snow-ledge=""
+          aria-labelledby="verification-metadata-title"
+        >
           <div className={detailsStyles.panelHeading}>
             <img
               className={`${summaryStyles.panelHeadingIcon} ${summaryStyles.compact}`}

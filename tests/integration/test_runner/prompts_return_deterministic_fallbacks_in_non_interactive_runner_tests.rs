@@ -37,7 +37,6 @@ fn prompts_return_deterministic_fallbacks_in_non_interactive_runner() {
 #[cfg(unix)]
 #[test]
 fn prompt_int_and_address_validate_interactive_input_until_corrected() {
-    use expectrl::Eof;
     use std::time::Duration;
 
     let project = ProjectBuilder::new("stdlib-prompts-typed-validation")
@@ -61,8 +60,7 @@ fn prompt_int_and_address_validate_interactive_input_until_corrected() {
     let mut session = project
         .acton()
         .script("scripts/typed_prompts.tolk")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(10)));
+        .spawn_pty(Duration::from_secs(10));
 
     session.expect("Enter retry count");
     session.send_line("abc", "failed to send invalid integer");
@@ -83,7 +81,7 @@ fn prompt_int_and_address_validate_interactive_input_until_corrected() {
         ))
         .expect("failed to correct address");
     session.expect("recipient=");
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[test]
@@ -115,7 +113,6 @@ fn confirm_default_true_is_used_in_non_interactive_mode() {
 #[cfg(unix)]
 #[test]
 fn prompt_int_accepts_hex_input_and_interactive_default() {
-    use expectrl::Eof;
     use std::time::Duration;
 
     let project = ProjectBuilder::new("stdlib-prompt-int-hex")
@@ -138,8 +135,7 @@ fun main() {
     let mut session = project
         .acton()
         .script("scripts/hex_prompt.tolk")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(10)));
+        .spawn_pty(Duration::from_secs(10));
 
     session.expect("DEX owner public key");
     session.send_line("0xgg", "failed to send invalid hex integer");
@@ -152,7 +148,7 @@ fun main() {
 
     session.expect("Default public key");
     session.send_line("", "failed to accept hex default");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "public-keys.txt",
         "integration/snapshots/parse_int/interactive_public_keys.txt",

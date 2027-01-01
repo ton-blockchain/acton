@@ -8,8 +8,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use expect_test::expect;
 use rocksdb::DB;
 use rston::boc::Boc;
-use rston::cell::{Cell, CellBuilder, HashBytes, Lazy, LazyExotic};
-use rston::merkle::MerkleUpdate;
+use rston::cell::{Cell, CellBuilder, HashBytes, Lazy};
+use rston::merkle::{MerkleUpdate, StateUpdate};
 use rston::models::{
     Account, AccountState, Block, BlockExtra, BlockId, BlockInfo, BlockRef, BlockchainConfig,
     CurrencyCollection, DepthBalanceInfo, IntAddr, McStateExtra, OptionalAccount, PrevBlockRef,
@@ -651,7 +651,7 @@ fn transition(previous: PrevBlockRef, old: &Cell, new: &Cell) -> Result<(BlockId
         global_id: 0,
         info: Lazy::new(&info)?,
         value_flow: Lazy::new(&ValueFlow::default())?,
-        state_update: LazyExotic::new(&update)?,
+        state_update: StateUpdate::new(&update)?,
         extra: Lazy::new(&BlockExtra::default())?,
     })?;
     let boc = Boc::encode(&root);

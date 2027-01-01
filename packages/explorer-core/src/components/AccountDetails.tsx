@@ -3182,19 +3182,20 @@ function getHistoryActionDisplay(
         EMPTY_VALUE_LINES,
       )
     case "stake_deposit":
-      return addressAction(
+      return sourceDestinationAction(
+        action.details.stake_holder,
         action.details.pool,
-        "to",
-        false,
-        "Pool",
-        valueLines(
-          assetOrTonValueLine(
-            action.details.amount,
-            action.details.asset,
-            context.metadata,
-            "negative",
+        context.ownerAddress,
+        isIncoming =>
+          valueLines(
+            assetOrTonValueLine(
+              action.details.amount,
+              action.details.source_asset,
+              context.metadata,
+              isIncoming ? "positive" : "negative",
+            ),
           ),
-        ),
+        "Pool",
       )
     case "stake_withdrawal":
       return addressAction(

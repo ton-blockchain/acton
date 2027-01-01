@@ -280,7 +280,7 @@ async fn shutdown_preserves_reported_results_and_persists_cancelled_runs() {
         if let Some(status) = reported {
             let mut finished = started.clone();
             finished.status = status;
-            finished.finished_at = Some(chrono::Utc::now());
+            finished.finished_at = Some(jiff::Timestamp::now());
             finished.exit_code = Some(i32::from(status != TestRunStatus::Passed));
             runtime
                 .ingest(TestRunEventEnvelope {

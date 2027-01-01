@@ -259,8 +259,12 @@ impl Disassembler {
         match arg {
             Arg::DeltaArg(delta_arg) => match &*delta_arg.arg {
                 Arg::UintArg(uint_arg) => {
-                    let value = slice.load_biguint(uint_arg.len as u16)? + delta_arg.delta as u64;
-                    args.push(ArgValue::UInt(value));
+                    let bits = uint_arg.len as u16;
+                    let value = apply_delta(slice.load_biguint(bits)?, bits, delta_arg.delta);
+                    args.push(match value.to_biguint() {
+                        Some(value) => ArgValue::UInt(value),
+                        None => ArgValue::Int(value),
+                    });
                 }
                 Arg::IntArg(int_arg) => {
                     let value = slice.load_bigint(int_arg.len as u16, true)? + delta_arg.delta;
@@ -287,8 +291,8 @@ impl Disassembler {
             }
             Arg::LargeIntArg(_) => {
                 let y = slice.load_uint(5)?;
-                let value = slice.load_biguint((3 + ((y & 31) + 2) * 8) as u16)?;
-                args.push(ArgValue::UInt(value));
+                let value = slice.load_bigint((3 + ((y & 31) + 2) * 8) as u16, true)?;
+                args.push(ArgValue::Int(value));
             }
             Arg::PlduzArg(_) => {
                 let y = slice.load_uint(3)?;
@@ -419,12 +423,15 @@ impl Disassembler {
     }
 
     fn load_slice(slice: &mut CellSlice<'_>, arg: &SliceArg) -> anyhow::Result<Cell> {
-        let count_refs: u64 = if let Arg::UintArg(arg) = &*arg.refs
-            && arg.len > 0
-        {
-            slice.load_uint(arg.len as u16)?
-        } else {
-            0
+        let (refs, refs_delta) = match &*arg.refs {
+            Arg::DeltaArg(delta_arg) => (&*delta_arg.arg, delta_arg.delta as u64),
+            refs => (refs, 0),
+        };
+        let count_refs = match refs {
+            Arg::UintArg(uint_arg) if uint_arg.len > 0 => {
+                slice.load_uint(uint_arg.len as u16)? + refs_delta
+            }
+            _ => 0,
         };
 
         let Arg::UintArg(bits) = &*arg.bits else {
@@ -453,7 +460,7 @@ impl Disassembler {
         let mut builder = CellBuilder::new();
         builder.store_slice(r)?;
         for _ in 0..count_refs {
-            builder.store_reference(dyn_cell_to_cell(slice.load_reference()?))?;
+            builder.store_reference(slice.load_reference_cloned()?)?;
         }
         Ok(builder.build()?)
     }
@@ -466,6 +473,24 @@ struct InstructionWithRange {
     min: i64,
     max: i64,
     instr: Option<SpecInstruction>,
+}
+
+/// Applies the `delta` of the instruction specification to an unsigned operand.
+///
+/// A negative delta is the lowest value the operand can have. Such an operand is encoded
+/// modulo `2^bits`, so with 4 bits and a delta of -1 the encoded 15 is -1 and 0..=14 stay as is.
+fn apply_delta(value: BigUint, bits: u16, delta: i64) -> BigInt {
+    let value = BigInt::from(value);
+    if delta >= 0 {
+        return value + delta;
+    }
+
+    let modulus = BigInt::from(1) << bits;
+    if value < &modulus + delta {
+        value
+    } else {
+        value - modulus
+    }
 }
 
 fn dyn_cell_to_cell(cell: &DynCell) -> Cell {
@@ -514,5 +539,64 @@ mod tests {
         let code = disassembler.decompile_cell(&cell).unwrap();
 
         assert_eq!(code.print(&FormatOptions::default()), "embed x{0}\n");
+    }
+
+    fn disassemble(boc: &str) -> String {
+        let cell = Boc::decode_hex(boc).unwrap();
+        let code = Disassembler::new().decompile_cell(&cell).unwrap();
+        code.print(&FormatOptions::default())
+    }
+
+    #[test]
+    fn test_get_extra_balance() {
+        assert_eq!(
+            disassemble("b5ee9c7201010101000700000af80071f880"),
+            "ACCEPT\nPUSHINT_4 1\nGETEXTRABALANCE\n"
+        );
+    }
+
+    #[test]
+    fn test_operands_of_negative_numbers_and_masks() {
+        // -887272 INT  2 0 BLESSARGS  1 2 SETCONTARGS  186 SETCONTCTRMANY
+        assert_eq!(
+            disassemble("b5ee9c7201010101000e000018820ff27618ee20ec12ede3ba"),
+            "PUSHINT_LONG -887272\nBLESSARGS 2 0\nSETCONTARGS 1 2\nSETCONTCTRMANY 186\n"
+        );
+    }
+
+    #[test]
+    fn test_delta_of_unsigned_operands() {
+        let apply = |value: u32, bits, delta| apply_delta(BigUint::from(value), bits, delta);
+
+        // `n` of BLESSARGS and SETCONTARGS
+        assert_eq!(apply(15, 4, -1), BigInt::from(-1));
+        assert_eq!(apply(14, 4, -1), BigInt::from(14));
+        // SETCP_SHORT
+        assert_eq!(apply(255, 8, -256), BigInt::from(-1));
+        assert_eq!(apply(241, 8, -256), BigInt::from(-15));
+        // LDU
+        assert_eq!(apply(255, 8, 1), BigInt::from(256));
+    }
+
+    #[test]
+    fn test_slice_with_references() {
+        // ACCEPT  <b 0xAB 8 u, <b b> ref, b> <s PUSHSLICE
+        assert_eq!(
+            disassemble("b5ee9c7201010201000a00010af8008c0357010000"),
+            "ACCEPT\nPUSHSLICE_REFS boc{b5ee9c72010102010006000102ab010000}\n"
+        );
+    }
+
+    #[test]
+    fn test_pushslice_preserves_library_reference() {
+        // The slice contains 0xAB and a library reference to the empty cell.
+        let library_ref = "08420296a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7";
+        let code = format!("b5ee9c7201010201002c00010cf8008c03577101{library_ref}");
+        let operand = format!("b5ee9c72010102010027000102ab01{library_ref}");
+
+        assert_eq!(
+            disassemble(&code),
+            format!("ACCEPT\nPUSHSLICE_REFS boc{{{operand}}}\nPUSHINT_4 1\n")
+        );
     }
 }

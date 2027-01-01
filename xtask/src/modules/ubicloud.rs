@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use reqwest::blocking::{Client, Response};
 use serde::{Deserialize, de::DeserializeOwned};
 
@@ -161,7 +161,7 @@ pub(crate) struct GithubCacheEntry {
     pub(crate) scope: String,
     pub(crate) key: String,
     pub(crate) size: u64,
-    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) created_at: Timestamp,
     #[serde(default)]
-    pub(crate) last_accessed_at: Option<DateTime<Utc>>,
+    pub(crate) last_accessed_at: Option<Timestamp>,
 }

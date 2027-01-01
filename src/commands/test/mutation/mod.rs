@@ -22,13 +22,13 @@ use path_absolutize::Absolutize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::io::{Read, Seek};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 use std::{fs, process};
-use tempfile::TempDir;
+use tempfile::{NamedTempFile, TempDir};
 use tree_sitter::{Node, Point, Query, QueryCursor, StreamingIterator};
 use walkdir::WalkDir;
 
@@ -562,11 +562,18 @@ fn run_single_mutation(
             mutation_overrides.insert(dependent_contract.clone(), code_b64);
         }
 
+        // Keep potentially large dependent-contract BOCs out of argv. The named
+        // temporary file remains alive until the child process has completed.
+        let mut overrides_file = NamedTempFile::new()?;
+        let overrides = format_mutation_overrides_arg(&mutation_overrides);
+        overrides_file.write_all(overrides.as_bytes())?;
+        overrides_file.flush()?;
+
         let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("acton"));
         let mut cmd = process::Command::new(exe);
         append_mutation_test_command_args(&mut cmd, context.paths, context.config);
-        cmd.arg("--mutate-overrides")
-            .arg(format_mutation_overrides_arg(&mutation_overrides));
+        cmd.arg("--mutate-overrides-file")
+            .arg(overrides_file.path());
 
         if context.skip_build_for_child_tests {
             cmd.env(INTERNAL_SKIP_BUILD_ENV, "1");

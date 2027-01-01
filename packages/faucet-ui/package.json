@@ -23,18 +23,18 @@
     "@acton/ui": "workspace:*",
     "@ton/core": "0.63.1",
     "buffer": "^6.0.3",
+    "idb": "8.0.3",
     "lucide-react": "^0.474.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router": "^8.3.0",
-    "valibot": "^1.5.0",
-    "vite-plugin-node-polyfills": "^0.28.0"
+    "react-router": "^8.5.3",
+    "valibot": "^1.5.0"
   },
   "devDependencies": {
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
     "typescript": "^7.0.2",
-    "vite": "^8.2.4"
+    "vite": "^8.3.7"
   }
 }

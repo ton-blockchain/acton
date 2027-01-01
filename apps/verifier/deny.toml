@@ -20,9 +20,7 @@ unused-allowed-license = "deny"
 unused-license-exception = "deny"
 
 [advisories]
-ignore = [
-  { id = "RUSTSEC-2026-0620", reason = "Release builds use stable Rust. The AVX-512 backend in curve25519-dalek 4.1.3 requires nightly." },
-]
+yanked = "deny"
 
 [bans]
 multiple-versions = "allow"

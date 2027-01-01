@@ -1,15 +1,11 @@
 import react from "@vitejs/plugin-react"
 import {defineConfig, loadEnv} from "vite"
-import {nodePolyfills} from "vite-plugin-node-polyfills"
 
+import {browserPolyfills} from "../ui/vite/browserPolyfills.ts"
 import {themeBootstrap} from "../ui/vite/themeBootstrap.ts"
 
 export default defineConfig(({mode}) => ({
-  plugins: [
-    themeBootstrap({storageKey: "ton-faucet-theme"}),
-    react(),
-    nodePolyfills({include: ["buffer"], globals: {Buffer: true}}),
-  ],
+  plugins: [themeBootstrap({storageKey: "ton-faucet-theme"}), react(), browserPolyfills()],
   resolve: {
     dedupe: ["@acton/ui", "react", "react-dom"],
   },

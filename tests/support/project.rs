@@ -164,121 +164,44 @@ impl ProcessCommandBuilder {
 #[cfg(unix)]
 #[allow(dead_code)]
 pub(crate) struct PtySession {
-    inner: expectrl::session::OsSession,
+    inner: rexpect::session::PtySession,
     project_path: PathBuf,
 }
 
 #[cfg(unix)]
 #[allow(dead_code)]
-pub(crate) trait NeedleLabel {
-    fn needle_label(&self) -> String;
-}
-
-#[cfg(unix)]
-impl<Re: AsRef<str>> NeedleLabel for expectrl::Regex<Re> {
-    fn needle_label(&self) -> String {
-        format!("regex `{}`", self.0.as_ref())
-    }
-}
-
-#[cfg(unix)]
-impl NeedleLabel for expectrl::Eof {
-    fn needle_label(&self) -> String {
-        "EOF".to_owned()
-    }
-}
-
-#[cfg(unix)]
-impl NeedleLabel for expectrl::NBytes {
-    fn needle_label(&self) -> String {
-        format!("{} bytes", self.0)
-    }
-}
-
-#[cfg(unix)]
-impl NeedleLabel for &str {
-    fn needle_label(&self) -> String {
-        format!("string `{self}`")
-    }
-}
-
-#[cfg(unix)]
-impl NeedleLabel for String {
-    fn needle_label(&self) -> String {
-        format!("string `{self}`")
-    }
-}
-
-#[cfg(unix)]
-impl NeedleLabel for &[u8] {
-    fn needle_label(&self) -> String {
-        format!("byte pattern ({} bytes)", self.len())
-    }
-}
-
-#[cfg(unix)]
-#[allow(dead_code)]
 impl PtySession {
-    fn new(inner: expectrl::session::OsSession, project_path: PathBuf) -> Self {
-        Self {
-            inner,
-            project_path,
-        }
-    }
-
-    /// Set expect timeout and return the session for chaining.
-    pub(crate) fn set_expect_timeout(
-        mut self,
-        expect_timeout: Option<std::time::Duration>,
-    ) -> Self {
-        self.inner.set_expect_timeout(expect_timeout);
+    pub(crate) fn expect(&mut self, text: impl AsRef<str>) -> &mut Self {
+        self.inner
+            .exp_string(text.as_ref())
+            .expect("expected PTY output");
         self
     }
 
-    /// Expect a pattern and panic with a generic message on failure.
-    pub(crate) fn expect<N>(&mut self, needle: N) -> &mut Self
-    where
-        N: expectrl::Needle + NeedleLabel,
-    {
-        let message = format!("Expected PTY output to match {}", needle.needle_label());
-        expectrl::Expect::expect(&mut self.inner, needle).expect(&message);
-        self
+    pub(crate) fn expect_regex(&mut self, pattern: &str) {
+        self.inner.exp_regex(pattern).expect("expected PTY pattern");
     }
 
-    /// Assert that a pattern does not appear before timeout or EOF.
-    pub(crate) fn expect_no_match<N>(&mut self, needle: N) -> &mut Self
-    where
-        N: expectrl::Needle + NeedleLabel,
-    {
-        let label = needle.needle_label();
-        match expectrl::Expect::expect(&mut self.inner, needle) {
-            Err(expectrl::Error::ExpectTimeout | expectrl::Error::Eof) => self,
-            Ok(_) => panic!("Expected PTY output to not match {label}"),
-            Err(err) => panic!("Expected PTY output to not match {label}, got error: {err}"),
-        }
+    /// Wait for the terminal to close and return all remaining output.
+    pub(crate) fn expect_eof(&mut self) -> String {
+        self.inner.exp_eof().expect("expected PTY EOF")
     }
 
-    /// Expect a pattern and panic with a custom message on failure.
-    #[allow(dead_code)]
-    #[allow(non_snake_case)]
-    pub(crate) fn expect_or_err<N>(&mut self, needle: N, message: &str) -> &mut Self
-    where
-        N: expectrl::Needle,
-    {
-        expectrl::Expect::expect(&mut self.inner, needle).expect(message);
-        self
+    pub(crate) fn wait(&self) -> rexpect::process::WaitStatus {
+        self.inner
+            .process()
+            .wait()
+            .expect("failed to wait for PTY process")
     }
 
-    pub(crate) fn send<B>(&mut self, buf: B) -> Result<(), expectrl::Error>
-    where
-        B: AsRef<[u8]>,
-    {
-        expectrl::Expect::send(&mut self.inner, buf)
+    /// Flush raw key presses immediately, including escape sequences without a newline.
+    pub(crate) fn send(&mut self, text: impl AsRef<str>) -> Result<(), rexpect::error::Error> {
+        self.inner.send(text.as_ref())?;
+        self.inner.flush()
     }
 
-    /// Send a line and panic with a custom message on failure.
     pub(crate) fn send_line(&mut self, line: impl AsRef<str>, message: &str) -> &mut Self {
-        expectrl::Expect::send_line(&mut self.inner, line.as_ref()).expect(message);
+        self.inner.send_line(line.as_ref()).expect(message);
         self
     }
 
@@ -324,22 +247,6 @@ impl PtySession {
         let expected = snapbox::Data::read_from(&snapshot_full_path, None);
         assertion.eq(normalized, expected);
         self
-    }
-}
-
-#[cfg(unix)]
-impl std::ops::Deref for PtySession {
-    type Target = expectrl::session::OsSession;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-#[cfg(unix)]
-impl std::ops::DerefMut for PtySession {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
     }
 }
 
@@ -2126,10 +2033,18 @@ impl ActonCommand {
 
     /// Spawn command in a pseudo-terminal for interactive tests.
     #[cfg(unix)]
-    pub(crate) fn spawn_pty(self) -> PtySession {
+    pub(crate) fn spawn_pty(self, timeout: std::time::Duration) -> PtySession {
         let project_path = self.project.path.clone();
-        let session = expectrl::Session::spawn(self.into_prepared_command().into_std())
-            .expect("Failed to spawn command in PTY");
-        PtySession::new(session, project_path)
+        let timeout_ms = u64::try_from(timeout.as_millis()).expect("PTY timeout must fit in u64");
+        let inner = rexpect::session::spawn_command(
+            self.into_prepared_command().into_std(),
+            Some(timeout_ms),
+        )
+        .expect("Failed to spawn command in PTY");
+
+        PtySession {
+            inner,
+            project_path,
+        }
     }
 }

@@ -136,7 +136,7 @@ export const SuspendedAddressesPage: FC<SuspendedAddressesPageProps> = ({client}
     <section className={styles.container}>
       <ExplorerBreadcrumbs items={[{label: "Suspended addresses"}]} />
 
-      <header className={styles.header}>
+      <header className={styles.header} data-snow-next="">
         <div className={styles.heading}>
           <h1 className={styles.title}>Suspended addresses</h1>
           <p className={styles.description}>
