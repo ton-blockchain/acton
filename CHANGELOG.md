@@ -4,172 +4,125 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Build Artifacts
-
-- Building Acton and its applications from source requires Rust 1.100.0 or later.
-
-- Update transitive dependencies in the JavaScript workspace, documentation,
-  and app templates to resolve npm security advisories, including those
-  affecting `js-yaml` and `ws`.
-
-- `cargo xtask sync-artifacts` downloads artifacts from `ton-blockchain/acton`, regardless of the local Git remote.
-
-### Verifier
-
-- Verification statistics show the total beside the page title and compiler versions as a share of the registry without a language breakdown.
-
-### Explorer
-
-- Transaction links now accept external message hashes, including normalized
-  hashes from wallets, and open the root transaction of the matching trace.
-- From December 15 through January 7, snow rests on ActonScan panels and scrolls with them. Roll snowballs and stack three to build a snowman. Your browser remembers where you place it. Double-click to remove it. On Elections, snow piles up ahead of NOW and spills onto the phase below. Click the large snowman on the home page to launch fireworks.
-- The Blocks page fits recent transactions and block lists on mobile screens, and network TPS values animate between refreshes.
-- Transaction pages show breadcrumb-shaped loading placeholders immediately while the trace loads.
-- Mobile transaction summaries place the favorite action immediately after the status and message-route actions above the route. Transaction detail section labels match field labels on desktop and mobile.
-- Mobile navigation opens a two-column bottom sheet with text-only destinations and concise descriptions, a theme dropdown, animated swipe-down and backdrop dismissal, and mobile pages use narrower side gutters. Mobile search opens promptly without rerendering the current page and uses a short entrance animation.
-- Mobile account actions and loading placeholders align amounts with action names and dates with addresses while allowing long names to wrap.
-- Mobile account history dates align vertically with addresses in the second row.
-- NFT labels without artwork use even horizontal spacing and subtler corners in account history.
-- Mobile search panels have corners that match the inset search field.
-- Mobile token balances keep the amount and symbol together while secondary token links move to the next line when needed.
-- Mobile account QR buttons keep the same top and right inset with or without a context card.
-- Address QR codes appear larger in account panels and popovers, follow the page theme, and retain the address payload and Telegram Wallet-inspired styling.
-- Favorited account stars keep the same yellow fill as other saved items.
-- Address QR codes use the same encoder and visual style as Telegram Wallet cards.
-- Explorer pages give mobile breadcrumbs and account or transaction content consistent side spacing, and the mobile navigation keeps its appearance control inside the scrollable menu.
-- Mobile account and transaction action rows keep full action names visible, while transaction trees indicate horizontal scrolling and the home page uses a shorter top offset.
-- The rename action aligns vertically with account names on mobile.
-- NFT purchases and sale listings show the payment and specific NFT on one line with a directional separator in account history. Purchase prices are neutral on NFT item pages and signed on buyer or seller pages.
-- Account overview panels have subtle borders around their surfaces.
-- DNS domain item accounts show one contract type when the generic DNS interface is also present.
-- Account action history rows use compact NFT chips and vertical spacing.
-- Token table headers and rows align with the history table's left edge.
-- Jetton overview cards animate into a narrower layout with a softly textured token background and show an inactive chart when price data is unavailable.
-- NFT overview cards fill the height beside the account summary, animate into view, show a softly textured artwork background with a subtle border, and link the collection name when metadata provides one.
-- Known NFT item contracts avoid repeating the NFT item interface in account summaries.
-- Telegram Wallet accounts show a blue wallet card with their GRAM balance, QR code, and available USD value, and one Telegram Wallet contract label.
-- TON DNS item account summaries show renewal, expiry, and the linked wallet.
-- Account tabs smoothly move the active highlight between sections, respecting
-  reduced-motion preferences.
-- Transaction traces present their action summary as Action overview.
-- NFT chips leave more space between artwork and the label.
-- Failed account actions show red icons and labels in history.
-- Account history filters slide into view as a single panel and
-  respect reduced-motion preferences.
-- History view and sort selectors smoothly move their active highlight.
-- Time format selection moves its accent outline between the available formats.
-- Loaded account history rows fade in together.
-- The Time header aligns with the dates in account history.
-- Empty wallet plugin tables use the same empty-state styling as Studio tables.
-- Signature authorization status has more space between its indicator and a smaller label.
-- Contract data tabs use a thin, contained keyboard focus outline.
-- Contract ABI content expands to its full height without an inner scroll area.
-- Get-method loading placeholders match the height of a single-line result and shimmer while running.
-- Empty decoded maps show their type and `{}` on one line in parsed values and state diffs.
-- Parsed addresses outside transaction details show the full address without an identity letter and align with other field values.
-- Populated parsed maps end after their last value without extra bottom spacing.
-- Storage diffs show newly present values directly without an empty-value transition, using compact corners and filled highlights without outlines.
-- TON DNS domain-deployment messages show a copyable .ton name linked to its resolved wallet address, and message bounce flags are labeled "Can bounce".
-- TON DNS collection storage shows decoded off-chain metadata URLs as copyable links instead of raw payload slices.
-- Parsed field names align with the first line of nested values in account storage and transaction state changes.
-- Contract references show an address only once when no separate name is available.
-- Contract references open without an extra hover tooltip.
-- Contract references reveal their copy action over the trailing address with a leftward background fade and rounded corners, without shifting the chip or leaving the action visible after pointer focus.
-
-### Rust libraries
-
-- Update Rust dependencies across the workspace and applications to resolve
-  RustSec advisories in `serde_json`, `maxminddb`, `curve25519-dalek`, and
-  `tokio` and replace versions withdrawn from crates.io.
-
-- `rston::liteclient` provides checked block downloads, authenticated headers,
-  block lookup by sequence number or time, and configurable block-proof modes.
-
-- TVM stack types and their cell codec are available in `rston::models::vm`.
-  Import stack types directly from this module. Replace `tvm_ffi::serde` codec calls with
-  `Load`, `Store`, or `CellBuilder::build_from`; TON Center entry conversions
-  use functions in `tvm_ffi::json_stack`.
-
-### CLI
-
-- `acton fmt --range` preserves blank lines outside the selected range.
-
-- `acton fmt` and `acton fmt --check` report the path and exit with an error
-  if they cannot scan a selected directory.
+### CLI and project templates
 
 - `acton wrapper --go` generates Go types, cell codecs, and getter stack codecs
-  for one contract, an entire project, or an ABI catalog using
-  `tolk-abi-to-go` v0.2.0.
+  for one contract, a project (`--all`), or an ABI catalog (`--catalog`).
+  Generation requires Go 1.26.3 or later. Acton downloads `tolk-abi-to-go`
+  v0.2.0 on first use.
+- `acton up --rollback` restores the most recent local backup without a network
+  connection. Running it again leaves the restored version in place.
+- New app templates use Biome for formatting and linting. Each template has its
+  own configuration, and `npm run lint` fails on warnings as well as errors.
 
-- `acton disasm` decodes `GETEXTRABALANCE` (`F880`) and the surrounding
-  instructions in the same cell.
-
-- `acton disasm` preserves library references and other exotic cells in
-  `PUSHSLICE_REFS`, `PUSHSLICE_LONG`, and `STSLICECONST` operands.
-
-- JUnit reports include a `skipped` count for each test suite and the entire report.
-
-- Update Markdown and compression dependencies to address RustSec advisories
-  RUSTSEC-2026-0414, RUSTSEC-2026-0418, and RUSTSEC-2026-0433.
-
-- `acton up --rollback` restores the previous version from the local backup
-  that `acton up` creates before replacing the binary. The rollback is
-  offline, picks the most recently modified backup, and is a no-op once the
-  restored version is current.
-
-### Linting
-
-- New app templates use their own Biome configuration for formatting and
-  linting. `npm run lint` fails on warnings as well as errors.
-
-- The S008 (`negated-is-type-can-use-not-is`) fix keeps the parentheses where
-  `a !is T` would parse differently: under another unary operator and before
-  `?`, `|`, or `<`.
-
-### Testing
+### Testing and coverage
 
 - `acton test --coverage` counts lines and branches executed by external
   messages rejected before `acceptExternalMessage()`.
-
-- `acton test --mutate` passes compiled contracts to child processes through a
-  temporary file so large dependent contracts no longer exceed the operating
-  system's command-line length limit.
+- Coverage reports no longer attribute branches in excluded tests and
+  wrappers to the last line of contract code that ran.
+- `acton test --mutate` can test large dependent contracts without exceeding
+  the operating system's command-line length limit.
+- JUnit reports include the number of skipped tests per suite and overall.
 
 ### Simulator
 
-- Repeated requests to `/api/v3/accountStates` for deployed contracts no longer
-  leak memory while the simulator checks for token and NFT interfaces.
+- `acton simulator start` can delay internal messages between virtual shards.
+  Set `--shard-prefix-bits` to group accounts by address prefix and
+  `--cross-shard-delay` to set the delay in blocks. Snapshots preserve pending
+  messages. Restarting from `--db-path` drops them.
+- Repeated requests to `/api/v3/accountStates` no longer leak memory when the
+  simulator checks deployed contracts for token and NFT interfaces.
 
-### Localnet
+### Localnet and Studio
 
-- Optionally add a node from a local copy of genesis blockchain data with
-  `acton localnet node add --copy-state` or the Studio checkbox. The network stops
-  while copying and resumes afterward; the new node keeps its own keys and
-  synchronizes the remaining blocks.
-- Add a MyLocalTon migration guide covering Studio capabilities, genesis parameter
-  conversions, wallet identity, account imports, client connections, node management,
-  snapshots, and troubleshooting.
-- Create networks with a validated `genesis.toml` file through `acton localnet`
-  or Studio, including fees, block limits, validators, elections, and consensus.
-  A generated JSON Schema provides editor completion and validation for partial files.
-  Explicit timing flags override file values before the final configuration is validated.
-  Custom network identifiers apply to startup wallets and Studio wallet operations.
-  Studio highlights invalid and related genesis fields with explanations before creation,
-  and keeps import errors visible until the settings are corrected or reset.
-- Localton uses TON `v2026.10` binaries, supports their generated engine
-  configuration, and builds HTTP API v2 with matching TON sources.
+- `acton localnet create` and `acton localnet start` accept
+  `--genesis genesis.toml` for new networks. Configure fees, block limits,
+  validators, elections, and consensus, or keep the defaults for omitted
+  fields. A JSON Schema provides editor completion. Studio can import,
+  validate, edit, and export the file.
+- Custom network IDs apply to startup wallets and wallet operations in Studio.
+- Adding a node with `--copy-state` or the equivalent Studio option pauses the
+  network to copy blockchain data from the genesis node. When the network
+  restarts, the new node uses its own keys and syncs the remaining blocks.
+- Each network exposes its LiteServer on loopback and lists the host port in
+  `localhost.global.config.json`. New networks reserve six host ports.
+- Localton uses TON `v2026.10` binaries and matching sources for HTTP API v2.
+  It can also install binaries from custom GitHub releases, including private
+  repositories, with SHA-256 verification and separate caches.
+- New networks register ADNL identities before activating the genesis validator
+  to prevent a crash during startup.
+- The [MyLocalTon migration guide](docs/content/docs/environments/localnet/migrate-from-mylocalton.mdx)
+  covers genesis settings, wallets, account imports, clients, and snapshots.
 
-- Install Localton's TON binaries from custom GitHub releases, including private
-  repositories with token authentication, SHA-256 verification, and isolated caches.
+### Formatting and linting
 
-- Register genesis ADNL identities before activating the validator, preventing
-  a bootstrap crash when consensus starts during console configuration.
+- `acton fmt --range` preserves blank lines outside the selected range.
+- `acton fmt` and `acton fmt --check` report the path and exit with an error
+  when they cannot scan a selected directory.
+- E002 suggests `val` for variables that are only read, including inside
+  nested object literals and chained method calls.
+- The S008 fix preserves parentheses when rewriting `!(a is T)` as `a !is T`
+  would change how the surrounding expression parses.
 
-- LiteAPI clients share the pure Rust ADNL/TCP transport from `rston`, with
-  bounded connection and request deadlines.
+### Disassembler
 
-- Publish each network's LiteServer port on loopback and include the assigned
-  host port in the local global config. New networks reserve six host ports.
+- `acton disasm` decodes `GETEXTRABALANCE` (`F880`) and the instructions
+  around it in the same cell.
+- `PUSHINT_LONG` displays signed integers correctly. `BLESSARGS`,
+  `SETCONTARGS`, and `SETCONTCTRMANY` display the correct counts and masks.
+- `PUSHSLICE_REFS`, `PUSHSLICE_LONG`, and `STSLICECONST` preserve library
+  references and other exotic cells in their operands.
+
+### Explorer
+
+- Transaction links accept external message hashes, including normalized
+  hashes from wallets, and open the root transaction of the matching trace.
+- Liquid staking pools show an overview and a list of stakers. Staking
+  minters link to their pools, and value flows include staking deposits.
+- Account history shows fixed-price NFT sales and offers. Telegram gifts link to
+  Fragment, and jetton cards flag tokens marked as scams.
+- Account summaries show TON DNS renewal and expiry dates, linked wallets,
+  and Telegram Wallet balances with QR codes. Parsed data shows full addresses.
+- Network configuration pages show validator registry roles, voting settings,
+  and queue limits from config parameter 43.
+- On mobile, navigation opens in a bottom sheet, account history fits narrow
+  screens, and wide transaction trees indicate when to scroll horizontally.
+
+### Verifier and faucet
+
+- The verifier supports Tolk 1.5.0. Tact verification is disabled.
+- Legacy source links open the selected file in the verifier. Statistics show
+  the registry total and each compiler version's share.
+- Verifier operators can block submissions and source or ABI lookups by code
+  hash. The verifier CLI can preview and remove bundles from the registry.
+- Faucet operators can enable web and CLI claims independently with
+  `FAUCET_WEB_ENABLED` and `FAUCET_CLI_ENABLED`.
+
+### Rust libraries
+
+- `rston::liteclient` supports verified account and transaction queries, checked
+  block downloads, authenticated headers, and block lookup by sequence number
+  or time. LiteAPI clients share the Rust ADNL/TCP transport with connection
+  and request deadlines.
+- `rston` reads compact state updates from networks using global version 19
+  and preserves sparse level masks when hashing cells.
+- Import TVM stack types from `rston::models::vm`. Replace `tvm_ffi::serde`
+  calls with `Load`, `Store`, or `CellBuilder::build_from`. TON Center stack
+  conversions are available in `tvm_ffi::json_stack`.
+- See the [rston changelog](libs/rston/CHANGELOG.md) for changes to
+  `BlockSignatures` and `Block::state_update`.
+
+### Build and dependencies
+
+- Building Acton and its applications from source requires Rust 1.100.0 or later.
+- `cargo xtask sync-artifacts` downloads artifacts from `ton-blockchain/acton`
+  regardless of the local Git remote.
+- Rust dependency updates address advisories in `serde_json`, `maxminddb`,
+  `curve25519-dalek`, and `tokio`, along with RUSTSEC-2026-0414,
+  RUSTSEC-2026-0418, and RUSTSEC-2026-0433.
+- JavaScript dependency updates address advisories in `js-yaml` and `ws`
+  across the workspace, documentation, and app templates.
 
 ## [1.2.1] - 05.10.2026
 
