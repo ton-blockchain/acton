@@ -31,8 +31,8 @@ Test coverage now includes rejection paths that produce no transaction.
 
 ### CLI and Project Templates
 
-- `acton up --rollback` restores the most recent local backup without a network
-  connection. Running it again leaves the restored version in place.
+- `acton up --rollback` restores the most recent local Acton backup offline.
+  It ignores unrelated files such as logs and release archives.
 - New app templates use Biome for formatting and linting. Each template has its
   own configuration, and `npm run lint` fails on warnings as well as errors.
 

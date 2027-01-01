@@ -3,11 +3,9 @@ use anyhow::{Context, Result, bail};
 use flate2::read::GzDecoder;
 use semver::Version;
 use sha2::{Digest, Sha256};
-use std::cmp::Ordering;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 use tar::Archive;
 
 use super::client::{Asset, Release, ReleaseClient};
@@ -256,7 +254,7 @@ fn latest_backup_path(current_exe: &Path) -> Result<Option<PathBuf>> {
         anyhow::anyhow!("Could not determine the directory of the current Acton binary")
     })?;
 
-    let mut candidates: Vec<(Option<SystemTime>, String, PathBuf)> = Vec::new();
+    let mut latest = None;
 
     for entry in fs::read_dir(bin_dir).with_context(|| {
         format!(
@@ -266,32 +264,36 @@ fn latest_backup_path(current_exe: &Path) -> Result<Option<PathBuf>> {
     })? {
         let entry = entry?;
         let path = entry.path();
-        if !entry.file_type()?.is_file() {
-            continue;
-        }
-
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
         let Some(version) = name.strip_prefix("acton-") else {
             continue;
         };
-        if version.is_empty() {
+        // A release archive suffix like "-linux.tar.gz" is a valid semver
+        // prerelease, but the updater only backs up stable and trunk builds.
+        if !Version::parse(version)
+            .is_ok_and(|v| v.build.is_empty() && matches!(v.pre.as_str(), "" | "trunk"))
+        {
             continue;
         }
 
-        let modified = fs::metadata(&path).and_then(|meta| meta.modified()).ok();
-        candidates.push((modified, name.to_owned(), path));
+        let metadata = entry.metadata()?;
+        if !metadata.is_file() || metadata.len() == 0 {
+            continue;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if metadata.permissions().mode() & 0o111 == 0 {
+                continue;
+            }
+        }
+
+        latest = latest.max(Some((metadata.modified().ok(), path)));
     }
 
-    candidates.sort_by(|(mtime_a, name_a, _), (mtime_b, name_b, _)| {
-        mtime_a
-            .partial_cmp(mtime_b)
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| name_a.cmp(name_b))
-    });
-
-    Ok(candidates.into_iter().next_back().map(|(_, _, path)| path))
+    Ok(latest.map(|(_, path)| path))
 }
 
 /// Extract the version from an `acton-<version>` backup file name.

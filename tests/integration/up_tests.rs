@@ -761,8 +761,10 @@ fn test_up_downloads_assets_via_api_url_when_github_token_is_set() -> Result<()>
 fn test_up_rollback_restores_previous_version() -> Result<()> {
     let (project, fake_binary) = setup_up_project("up-rollback")?;
     let fake_bin_dir = project.path().join(".fake-bin");
-    fs::write(fake_bin_dir.join("acton-1.0.0"), "binary-data-1.0.0")?;
+    fs::write(&fake_binary, "binary-data-1.0.0")?;
+    fs::copy(&fake_binary, fake_bin_dir.join("acton-1.0.0"))?;
     fs::write(&fake_binary, "binary-data-broken")?;
+    fs::write(fake_bin_dir.join("acton-build.log"), "log")?;
 
     let output = up_command(&project)
         .arg("--rollback")
