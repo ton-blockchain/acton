@@ -1,4 +1,4 @@
-use crate::commands::common::error_fmt;
+use crate::commands::common::{byte_offset_from_point, error_fmt};
 use acton_config::color::OwoColorize;
 use acton_config::config::{
     ActonConfig, CheckOutputFormat, ContractConfig, LintEntry, LintLevel as ConfigLintLevel,
@@ -642,8 +642,8 @@ fn check_root_file(
     if has_compiler_errors {
         // don't possibly duplicate parsing errors if we have compiler errors
         for parse_error in parse_errors {
-            let start_byte = pos::byte_offset_from_point(&parse_error.span.start, &file_source);
-            let end_byte = pos::byte_offset_from_point(&parse_error.span.end, &file_source);
+            let start_byte = byte_offset_from_point(parse_error.span.start, &file_source);
+            let end_byte = byte_offset_from_point(parse_error.span.end, &file_source);
 
             let diagnostic = Diagnostic {
                 file_id: file_info.id(),

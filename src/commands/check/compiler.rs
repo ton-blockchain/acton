@@ -1,4 +1,4 @@
-use crate::commands::check::pos;
+use crate::commands::common::byte_offset_from_point;
 use acton_config::config::ActonConfig;
 use std::fmt::Write;
 use std::path::Path;
@@ -113,14 +113,13 @@ fn compiler_annotation(
     is_primary: bool,
 ) -> Annotation {
     let offset = |line: usize, column: usize| {
-        pos::byte_offset_from_point(
-            &Point {
+        byte_offset_from_point(
+            Point {
                 row: line.saturating_sub(1),
                 column: column.saturating_sub(1),
             },
             source,
         )
-        .min(source.len())
     };
     let mut start = offset(range.start_line_no, range.start_char_no);
     while !source.is_char_boundary(start) {

@@ -571,6 +571,28 @@ fn test_fmt_check_skips_unreadable_ignored_directories() {
 }
 
 #[test]
+fn test_fmt_syntax_error_with_crlf() {
+    let source = "// first\n// второй\nfun main() {\n    val a = ;\n}\n";
+    for contents in [source.to_owned(), source.replace('\n', "\r\n")] {
+        let project = ProjectBuilder::new("fmt-crlf")
+            .raw_file("main.tolk", &contents)
+            .build();
+        let stderr = project
+            .acton()
+            .fmt()
+            .arg("--check")
+            .arg("main.tolk")
+            .run()
+            .failure()
+            .get_stderr();
+
+        // The normal snapshot filter masks source positions.
+        let location = stderr.lines().find(|line| line.contains("-->")).unwrap();
+        expect_test::expect![["--> main.tolk:4:11"]].assert_eq(location.trim());
+    }
+}
+
+#[test]
 fn test_fmt_syntax_error() {
     let project = ProjectBuilder::new("fmt-syntax-error")
         .contract("broken", "fun broken {")

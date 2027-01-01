@@ -89,6 +89,8 @@ Test coverage now includes rejection paths that produce no transaction.
 - `acton fmt --range` preserves blank lines outside the selected range.
 - `acton fmt` and `acton fmt --check` report the path and exit with an error
   when they cannot scan a selected directory.
+- `acton fmt` and `acton check` report the same diagnostic positions with
+  CRLF and LF line endings.
 - `E002` (`mutable-variable-can-be-immutable`) suggests `val` for variables
   that are only read, including inside nested object literals and chained
   method calls.
