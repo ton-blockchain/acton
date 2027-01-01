@@ -1,6 +1,11 @@
 --- a/ton-index-worker/tondb-scanner/src/DataParser.cpp
 +++ b/ton-index-worker/tondb-scanner/src/DataParser.cpp
-@@ -14,7 +14,13 @@
+@@ -2,3 +2,4 @@
+ #include "td/utils/common.h"
+ #include "crypto/common/refcnt.hpp"
++#include "vm/cells/CompactMerkleUpdate.h"
+ #include "crypto/block/block.h"
+@@ -14,7 +15,13 @@
  
  void ParseQuery::start_up() {
    td::Timer timer;
@@ -15,7 +20,7 @@
    g_statistics.record_time(PARSE_SEQNO, timer.elapsed() * 1e3);
    
    if(status.is_error()) {
-@@ -51,6 +57,65 @@
+@@ -51,6 +58,65 @@
                                                          block_ds.block_data->block_id(), 
                                                          block::ConfigInfo::needCapabilities | block::ConfigInfo::needLibraries));
        g_statistics.record_time(PARSE_CONFIG, config_timer.elapsed() * 1e6);
@@ -24,11 +29,11 @@
 +    // Hardfork account edits have no transaction. Read their state-dictionary
 +    // differences directly; never fabricate a Transaction to drive indexing.
 +    if (info.vert_seqno_incr) {
-+      vm::CellSlice update{vm::NoVm(), blk.state_update};
++      TRY_RESULT(update, vm::AnyMerkleUpdate::unpack_validate_header(blk.state_update));
 +      block::gen::ShardStateUnsplit::Record before, after;
-+      // The old side of a Merkle update contains pruned branches. Resolve its
-+      // authenticated root in the retained cell database before traversing it.
-+      TRY_RESULT(old_root, cell_db_reader_->load_cell(update.prefetch_ref(0)->get_hash(0).as_slice()));
++      // Compact updates store a compressed proof in the first reference.
++      // Use the validated header's old state hash for both update formats.
++      TRY_RESULT(old_root, cell_db_reader_->load_cell(update.old_hash.as_slice()));
 +      if (!tlb::unpack_cell(old_root, before) ||
 +          !tlb::unpack_cell(block_ds.block_state, after)) {
 +        return td::Status::Error("Cannot unpack hardfork states");

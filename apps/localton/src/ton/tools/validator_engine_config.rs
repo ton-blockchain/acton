@@ -464,7 +464,7 @@ mod tests {
 
     #[test]
     fn generated_config_without_outbound_port_roundtrips() {
-        let generated = include_str!("../../../tests/fixtures/validator-engine-v2026.10.json");
+        let generated = include_str!("../../../tests/fixtures/validator-engine-v2026.12.json");
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("config.json");
         fs::write(&path, generated).unwrap();

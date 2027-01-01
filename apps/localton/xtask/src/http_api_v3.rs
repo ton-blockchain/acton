@@ -10,7 +10,7 @@ use tokio::process::Command;
 use crate::build::{Paths, checkout_commit, head_matches, init_checkout, prepend_path, run};
 
 const REPOSITORY: &str = "https://github.com/toncenter/ton-indexer.git";
-const COMMIT: &str = "eb9fbfa3212a583d3eef672f74b98600dfdd898c";
+const COMMIT: &str = "f1d38d122ed0d72e6a453490194460ec02f63ec7";
 const BUILD_SCHEMA: &str = "1";
 const SWAG_VERSION: &str = "v1.16.3";
 const PATCHES: &[(&str, &str)] = &[
@@ -115,6 +115,8 @@ async fn prepare_source(paths: &Paths, repository: &str, commit: &str) -> Result
             "update",
             "--init",
             "--recursive",
+            // Restore the cached RocksDB checkout before reapplying the catch-up patch.
+            "--force",
             "--depth",
             "1",
         ]),

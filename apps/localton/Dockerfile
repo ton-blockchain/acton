@@ -54,7 +54,7 @@ USER localton
 
 FROM ubuntu:${UBUNTU_VERSION} AS ton-binaries
 ARG TARGETARCH
-ARG TON_RELEASE=v2026.10
+ARG TON_RELEASE=v2026.12
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -68,11 +68,11 @@ RUN set -eux; \
     case "${TARGETARCH}" in \
         amd64) \
             asset="ton-linux-x86_64.zip"; \
-            sha256="49c38306e841e05a60185b36bbc6426fdf7eda47714d9e7ebb75e3f5620b0096" \
+            sha256="e54b3a80f9c54e1ed3f0d0d332d31e72a1504f2f983c5453e438be213b6e0600" \
             ;; \
         arm64) \
             asset="ton-linux-arm64.zip"; \
-            sha256="62c9b0d9f20fd560b344774a9512d5f7bd4371289d1c5edab6d69f2c869838ab" \
+            sha256="13b3a0c3e03997d61c67084472f40060a4e6230b13a1a902ee2e23f315868911" \
             ;; \
         *) \
             echo "unsupported Docker target architecture: ${TARGETARCH}" >&2; \
@@ -120,7 +120,7 @@ RUN apt-get update \
         build-essential \
         ca-certificates \
         ccache \
-        clang \
+        clang-20 \
         clang-format \
         clang-tools \
         cmake \
@@ -195,8 +195,8 @@ RUN apt-get update \
         zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-ENV CC=clang
-ENV CXX=clang++
+ENV CC=clang-20
+ENV CXX=clang++-20
 ENV BUILD_TON_PLAYGROUND=0
 ENV CCACHE_COMPRESS=true
 ENV CCACHE_MAXSIZE=4G
@@ -229,7 +229,7 @@ RUN apt-get update \
         build-essential \
         ca-certificates \
         ccache \
-        clang \
+        clang-20 \
         cmake \
         curl \
         git \
@@ -255,8 +255,8 @@ RUN apt-get update \
         zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-ENV CC=clang \
-    CXX=clang++ \
+ENV CC=clang-20 \
+    CXX=clang++-20 \
     CCACHE_COMPRESS=true \
     CCACHE_DIR=/ccache \
     CCACHE_MAXSIZE=8G
