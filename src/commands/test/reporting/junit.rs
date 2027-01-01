@@ -6,8 +6,8 @@ use crate::commands::test::TestDescriptor;
 use crate::formatter::FormatterContext;
 use acton_config::config::project_root as configured_project_root;
 use quick_junit::{NonSuccessKind, Report, Rfc3339Timestamp, TestCase, TestCaseStatus, TestSuite};
-use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -44,6 +44,7 @@ struct JUnitTestSuite {
 pub(crate) struct JUnitReporter {
     config: JUnitConfig,
     suites: BTreeMap<PathBuf, JUnitTestSuite>,
+    output_names: BTreeSet<String>,
 }
 
 impl JUnitReporter {
@@ -51,6 +52,7 @@ impl JUnitReporter {
         Self {
             config,
             suites: BTreeMap::new(),
+            output_names: BTreeSet::new(),
         }
     }
 
@@ -133,15 +135,7 @@ impl JUnitReporter {
         test_suite
     }
 
-    fn write_suite_file(&self, suite: &JUnitTestSuite) -> anyhow::Result<()> {
-        std::fs::create_dir_all(&self.config.output_dir)?;
-
-        if self.config.merge_suites {
-            return Ok(());
-        }
-
-        let filename = self.suite_output_filename(suite);
-
+    fn write_suite_file(&self, suite: &JUnitTestSuite, filename: &str) -> anyhow::Result<()> {
         let file_path = self.config.output_dir.join(filename);
         let mut file = File::create(&file_path)?;
 
@@ -156,7 +150,12 @@ impl JUnitReporter {
         Ok(())
     }
 
-    fn suite_output_filename(&self, suite: &JUnitTestSuite) -> String {
+    /// Reserve the filename before opening it. Distinct suite names can become
+    /// identical after sanitization or on a case-insensitive filesystem.
+    fn reserve_suite_filename(
+        suite: &JUnitTestSuite,
+        output_names: &mut BTreeSet<String>,
+    ) -> anyhow::Result<String> {
         let sanitized_name: String = suite
             .name
             .chars()
@@ -170,20 +169,19 @@ impl JUnitReporter {
             .collect();
 
         let basename = format!("TEST-{sanitized_name}");
-        let same_name_count = self
-            .suites
-            .values()
-            .filter(|item| item.name == suite.name)
-            .count();
-
-        if same_name_count <= 1 {
-            return format!("{basename}.xml");
+        if output_names.insert(basename.to_ascii_lowercase()) {
+            return Ok(format!("{basename}.xml"));
         }
 
         let mut hasher = DefaultHasher::new();
         suite.file_path.hash(&mut hasher);
         let suffix = hasher.finish();
-        format!("{basename}-{suffix:016x}.xml")
+        let unique = format!("{basename}-{suffix:016x}");
+        anyhow::ensure!(
+            output_names.insert(unique.to_ascii_lowercase()),
+            "Duplicate JUnit report filename: {unique}.xml"
+        );
+        Ok(format!("{unique}.xml"))
     }
 }
 
@@ -225,7 +223,8 @@ impl TestReporter for JUnitReporter {
         if !self.config.merge_suites
             && let Some(suite) = self.suites.get(file_path)
         {
-            self.write_suite_file(suite)?;
+            let filename = Self::reserve_suite_filename(suite, &mut self.output_names)?;
+            self.write_suite_file(suite, &filename)?;
         }
 
         Ok(())
