@@ -98,6 +98,37 @@ fn test_fmt_check_success() {
         );
 }
 
+#[cfg(unix)]
+#[test]
+fn test_fmt_check_unreadable_subdirectory() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let project = ProjectBuilder::new("fmt-unreadable-subdirectory")
+        .file("ok", FORMATTED_TOLK)
+        .file("nested/helper", UNFORMATTED_TOLK)
+        .build();
+    let nested = project.path().join("nested");
+    let permissions = fs::metadata(&nested).unwrap().permissions();
+    fs::set_permissions(&nested, fs::Permissions::from_mode(0o000)).unwrap();
+
+    // Privileged users can still read directories with no permission bits.
+    let can_read = fs::read_dir(&nested).is_ok();
+    let output = project.acton().fmt().arg("--check").arg(".").run();
+    fs::set_permissions(&nested, permissions).unwrap();
+    if can_read {
+        return;
+    }
+
+    output
+        .failure()
+        .assert_snapshot_matches(
+            "integration/snapshots/formatter/test_fmt_check_unreadable_subdirectory.stdout.txt",
+        )
+        .assert_stderr_snapshot_matches(
+            "integration/snapshots/formatter/test_fmt_check_unreadable_subdirectory.stderr.txt",
+        );
+}
+
 #[test]
 fn test_fmt_specific_file() {
     let project = ProjectBuilder::new("fmt-specific")
@@ -507,6 +538,35 @@ fn test_fmt_ignore_from_config() {
     assert_eq!(
         fs::read_to_string(project.path().join("contracts/simple2.tolk")).unwrap(),
         UNFORMATTED_TOLK
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_fmt_check_skips_unreadable_ignored_directories() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let project = ProjectBuilder::new("fmt-unreadable-ignored")
+        .file("ok", FORMATTED_TOLK)
+        .file("generated/helper", UNFORMATTED_TOLK)
+        .file("node_modules/helper", UNFORMATTED_TOLK)
+        .build();
+    let manifest = project.path().join("Acton.toml");
+    let mut config = fs::read_to_string(&manifest).unwrap();
+    config.push_str("\n[fmt]\nignore = [\"generated/**\"]\n");
+    fs::write(manifest, config).unwrap();
+
+    let dirs = ["generated", "node_modules"].map(|dir| project.path().join(dir));
+    for dir in &dirs {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    let output = project.acton().fmt().arg("--check").run();
+    for dir in dirs {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    output.success().assert_snapshot_matches(
+        "integration/snapshots/formatter/test_fmt_check_success.stdout.txt",
     );
 }
 

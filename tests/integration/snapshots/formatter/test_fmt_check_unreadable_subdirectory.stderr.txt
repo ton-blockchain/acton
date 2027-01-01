@@ -1,0 +1,1 @@
+Error: Failed to scan nested: Permission denied ([OS_ERROR])
