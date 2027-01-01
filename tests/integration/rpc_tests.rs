@@ -1185,7 +1185,6 @@ fn test_rpc_trace_uses_v3_traces_and_formatter_context() {
     }
 }
 
-#[allow(clippy::significant_drop_tightening)]
 #[test]
 fn test_rpc_trace_show_bodies_uses_verifier_abi_for_local_boc_without_abi() {
     let source_project = ProjectBuilder::new("rpc-trace-verifier-abi-source")
@@ -1217,7 +1216,11 @@ fn test_rpc_trace_show_bodies_uses_verifier_abi_for_local_boc_without_abi() {
         .contract_from_boc("counter", Boc::encode(&code))
         .build();
     let log_dir = prepare_log_dir(project.path());
-    let (toncenter_url, toncenter_handle, toncenter_captured) = spawn_toncenter_v2_mock(vec![
+
+    // The trace determines the accounts, and their code determines the ABI request.
+    // Serve that sequence on one listener with a distinct verifier base path.
+    let verifier = abi_response(&code_hash, &abi);
+    let (mock_url, handle, captured) = spawn_toncenter_v2_mock(vec![
         toncenter_v3_trace_ok_response(
             MATCHED_INFO_ADDRESS,
             MATCHED_INFO_OWNER_ADDRESS,
@@ -1228,17 +1231,19 @@ fn test_rpc_trace_show_bodies_uses_verifier_abi_for_local_boc_without_abi() {
             MATCHED_INFO_OWNER_ADDRESS,
             &code_boc64,
         ),
+        ToncenterV2MockResponse {
+            status: verifier.status,
+            body: verifier.body,
+        },
     ]);
-    let (verifier_url, verifier_handle, verifier_captured) =
-        spawn_verifier_mock(vec![abi_response(&code_hash, &abi)]);
     append_custom_network_with_urls(
         project.path(),
         "mock",
-        &format!("{toncenter_url}/api/v2"),
-        &format!("{toncenter_url}/api/v3"),
+        &format!("{mock_url}/api/v2"),
+        &format!("{mock_url}/api/v3"),
     );
 
-    project
+    let output = project
         .acton()
         .current_dir(project.path())
         .arg("--color")
@@ -1249,34 +1254,29 @@ fn test_rpc_trace_show_bodies_uses_verifier_abi_for_local_boc_without_abi() {
         .arg("--net")
         .arg("custom:mock")
         .arg("--show-bodies")
-        .env("ACTON_VERIFY_BACKEND", &verifier_url)
+        .env("ACTON_VERIFY_BACKEND", &format!("{mock_url}/verifier"))
         .env("ACTON_LOG_DIR", &log_dir)
         .run()
-        .success()
-        .assert_snapshot_matches(
-            "integration/snapshots/rpc/test_rpc_trace_v3_tree_show_bodies_verifier_abi.stdout.txt",
-        );
+        .success();
 
-    toncenter_handle
-        .join()
-        .expect("TON Center mock server thread must finish");
-    verifier_handle
-        .join()
-        .expect("verifier mock server thread must finish");
-
-    let verifier_captured = verifier_captured
+    let requests = captured
         .lock()
-        .expect("captured verifier requests mutex should not be poisoned");
-    assert_eq!(verifier_captured.len(), 1);
+        .expect("captured requests mutex should not be poisoned")
+        .clone();
+    assert_eq!(requests.len(), 3, "{}", output.get_stderr());
     assert_eq!(
-        verifier_captured[0].path,
-        format!("/api/v1/abi?code_hash={code_hash}"),
+        requests[0].path,
+        format!("/api/v3/traces?tx_hash={TRACE_ROOT_HASH}&limit=1"),
     );
-
-    let toncenter_captured = toncenter_captured
-        .lock()
-        .expect("captured TON Center requests mutex should not be poisoned");
-    assert_eq!(toncenter_captured.len(), 2);
+    assert!(requests[1].path.starts_with("/api/v3/accountStates?"));
+    assert_eq!(
+        requests[2].path,
+        format!("/verifier/api/v1/abi?code_hash={code_hash}"),
+    );
+    handle.join().expect("mock server thread must finish");
+    output.assert_snapshot_matches(
+        "integration/snapshots/rpc/test_rpc_trace_v3_tree_show_bodies_verifier_abi.stdout.txt",
+    );
 }
 
 #[test]
