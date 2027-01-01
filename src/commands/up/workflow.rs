@@ -299,8 +299,7 @@ fn backup_version(backup_path: &Path) -> String {
     backup_path
         .file_name()
         .and_then(|name| name.to_str())
-        .map(|name| name.strip_prefix("acton-").unwrap_or(name).to_owned())
-        .unwrap_or_default()
+        .map_or_default(|name| name.strip_prefix("acton-").unwrap_or(name).to_owned())
 }
 
 fn print_forced_install_release(

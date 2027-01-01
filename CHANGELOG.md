@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Build Artifacts
 
+- Building Acton and its applications from source requires Rust 1.100.0 or later.
+
 - Update transitive dependencies in the UI, documentation, and app templates
   to resolve npm security advisories.
 

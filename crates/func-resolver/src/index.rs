@@ -426,26 +426,22 @@ fn index_file(
                 let Some(name) = function.name() else {
                     continue;
                 };
-                let type_parameters = function
-                    .type_parameters()
-                    .map(|parameters| {
-                        parameters
-                            .declarations()
-                            .filter_map(|parameter| {
-                                let name = parameter.name()?;
-                                Some(TypeParameter {
-                                    name: Arc::from(normalize_name(name.text(text))),
-                                    name_span: name.0.into(),
-                                    declaration_span: parameter.0.into(),
-                                })
+                let type_parameters = function.type_parameters().map_or_default(|parameters| {
+                    parameters
+                        .declarations()
+                        .filter_map(|parameter| {
+                            let name = parameter.name()?;
+                            Some(TypeParameter {
+                                name: Arc::from(normalize_name(name.text(text))),
+                                name_span: name.0.into(),
+                                declaration_span: parameter.0.into(),
                             })
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default();
-                let parameters = function
-                    .parameters()
-                    .map(|parameters| index_parameters(parameters, &type_parameters, text))
-                    .unwrap_or_default();
+                        })
+                        .collect::<Vec<_>>()
+                });
+                let parameters = function.parameters().map_or_default(|parameters| {
+                    index_parameters(parameters, &type_parameters, text)
+                });
                 let method_id = function.specifiers().and_then(|specifiers| {
                     specifiers.items().find_map(|specifier| {
                         let func_syntax::Specifier::MethodId(method_id) = specifier else {

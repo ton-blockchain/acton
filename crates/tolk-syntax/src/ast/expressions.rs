@@ -559,9 +559,7 @@ impl<'tree> Call<'tree> {
 
     #[must_use]
     pub fn arguments(&self) -> AstChildren<'tree, CallArgument<'tree>> {
-        self.argument_list()
-            .map(|args| args.arguments())
-            .unwrap_or_default()
+        self.argument_list().map_or_default(|args| args.arguments())
     }
 
     #[must_use]
@@ -629,8 +627,7 @@ impl<'tree> Match<'tree> {
     pub fn arms(&self) -> AstChildren<'tree, MatchArm<'tree>> {
         self.0
             .field::<MatchBody<'_>>("body")
-            .map(|body| body.arms())
-            .unwrap_or_default()
+            .map_or_default(|body| body.arms())
     }
 
     #[must_use]
@@ -652,7 +649,7 @@ impl<'tree> ObjectLit<'tree> {
 
     #[must_use]
     pub fn arguments(&self) -> AstChildren<'tree, InstanceArg<'tree>> {
-        self.body().map(|body| body.arguments()).unwrap_or_default()
+        self.body().map_or_default(|body| body.arguments())
     }
 
     #[must_use]
@@ -699,8 +696,7 @@ impl<'tree> Lambda<'tree> {
     pub fn parameters(&self) -> AstChildren<'tree, LambdaParameter<'tree>> {
         self.0
             .child_by_field_name("parameters")
-            .map(AstChildren::new)
-            .unwrap_or_default()
+            .map_or_default(AstChildren::new)
     }
 
     #[must_use]

@@ -75,7 +75,7 @@ pub fn start_dap_server_with_listener(listener: TcpListener) -> anyhow::Result<D
                     match req {
                         Ok(Some(IncomingRequest::Known(req))) => {
                             debug!("Processing DAP request: {:?}", req.command);
-                            req_sender_for_reader.send(req.clone())?;
+                            req_sender_for_reader.send(req)?;
                         }
                         Ok(Some(IncomingRequest::Unsupported { command, .. })) => {
                             info!("Ignoring custom DAP request {command}");

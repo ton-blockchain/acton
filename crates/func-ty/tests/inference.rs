@@ -46,8 +46,7 @@ fn converts_declared_func_types() {
                 symbol.name.as_ref(),
                 types
                     .symbol_type(symbol.id)
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
+                    .map_or_default(ToString::to_string),
             )
         })
         .collect::<Vec<_>>();
@@ -133,8 +132,7 @@ fn exposes_parameter_and_type_parameter_types() {
                 local.name.as_ref(),
                 types
                     .local_type(local.id)
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
+                    .map_or_default(ToString::to_string),
             )
         })
         .collect::<Vec<_>>();

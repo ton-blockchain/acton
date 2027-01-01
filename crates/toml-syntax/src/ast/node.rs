@@ -31,7 +31,7 @@ impl SourceFile {
     /// Returns an iterator over top-level items in the file.
     #[must_use]
     pub fn top_levels(&self) -> AstChildren<'_, TopLevel<'_>> {
-        self.document().map(|doc| doc.items()).unwrap_or_default()
+        self.document().map_or_default(|doc| doc.items())
     }
 }
 

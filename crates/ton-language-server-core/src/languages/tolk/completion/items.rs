@@ -207,9 +207,8 @@ pub(super) fn with_symbol_label_details(
         }
         SymbolKind::Constant => {
             if let Some(typ) = symbol_type(context, symbol) {
-                let value = constant_value(context, symbol)
-                    .map(|value| format!(" = {value}"))
-                    .unwrap_or_default();
+                let value =
+                    constant_value(context, symbol).map_or_default(|value| format!(" = {value}"));
                 item = item.with_label_detail(format!(": {typ}{value}"));
             }
         }
@@ -249,8 +248,7 @@ fn callable_label_detail(
     let function = BaseFunction::try_from_node(declaration.syntax()).ok()?;
     let type_parameters = function
         .type_parameters_node()
-        .map(|parameters| file.text(&parameters))
-        .unwrap_or_default();
+        .map_or_default(|parameters| file.text(&parameters));
     let parameters = function
         .parameters()
         .map(|parameter| file.text(&parameter))
@@ -258,8 +256,7 @@ fn callable_label_detail(
         .join(", ");
     let return_type = function
         .return_type()
-        .map(|return_type| format!(": {}", file.text(&return_type)))
-        .unwrap_or_default();
+        .map_or_default(|return_type| format!(": {}", file.text(&return_type)));
 
     Some(format!("{type_parameters}({parameters}){return_type}"))
 }

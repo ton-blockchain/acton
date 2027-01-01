@@ -1191,7 +1191,7 @@ impl ReplayerDebugSession {
 impl ReplayerDebugSession {
     pub fn process_incoming_requests(&mut self, terminate_at_end: bool) -> anyhow::Result<bool> {
         for req in &self.transport.req_receiver.clone() {
-            if self.handle_request(req.clone(), terminate_at_end)? {
+            if self.handle_request(req, terminate_at_end)? {
                 break;
             }
         }

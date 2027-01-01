@@ -181,8 +181,8 @@ pub(crate) fn account_info(snapshot: AccountSnapshot) -> Result<wire::AddressInf
         AccountState::Uninit => {}
         AccountState::Active(state) => {
             info.state = wire::AccountStateEnum::Active;
-            info.code = state.code.map(Boc::encode_base64).unwrap_or_default();
-            info.data = state.data.map(Boc::encode_base64).unwrap_or_default();
+            info.code = state.code.map_or_default(Boc::encode_base64);
+            info.data = state.data.map_or_default(Boc::encode_base64);
         }
         AccountState::Frozen(hash) => {
             info.state = wire::AccountStateEnum::Frozen;

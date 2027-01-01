@@ -346,8 +346,7 @@ async fn get_one_transaction(
     let transaction = transactions
         .into_iter()
         .find(|tx| tx.transaction_id.lt == request.lt)
-        .map(|tx| tx.data.0)
-        .unwrap_or_default();
+        .map_or_default(|tx| tx.data.0);
 
     Ok(Response::TransactionInfo(TransactionInfo {
         id: request.id,

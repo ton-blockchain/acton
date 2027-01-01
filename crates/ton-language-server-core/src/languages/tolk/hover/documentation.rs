@@ -97,8 +97,7 @@ pub(super) fn tlb_type(name: &str) -> Option<String> {
     let info = known_tlb_type(name).or_else(|| arbitrary_int_type(name))?;
     let description = info
         .description
-        .map(|description| format!("\n\n{description}"))
-        .unwrap_or_default();
+        .map_or_default(|description| format!("\n\n{description}"));
 
     Some(format!(
         "- **Range**: {}\n- **Size**: {}\n- **TL-B**: {}{}",

@@ -128,9 +128,7 @@ fn state_init_matches_destination(
     destination: &HashBytes,
     fixed_prefix_length: Option<SplitDepth>,
 ) -> Option<bool> {
-    let fixed_prefix_length = fixed_prefix_length
-        .map(SplitDepth::into_bit_len)
-        .unwrap_or_default();
+    let fixed_prefix_length = fixed_prefix_length.map_or_default(SplitDepth::into_bit_len);
     let state_init_hash = CellBuilder::build_from(*state_init_hash).ok()?;
     let destination = CellBuilder::build_from(*destination).ok()?;
     let mut state_init_hash = state_init_hash.as_slice().ok()?;

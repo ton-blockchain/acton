@@ -4,6 +4,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
+#[cfg(debug_assertions)]
+use include_dir as _;
 #[cfg(not(debug_assertions))]
 use include_dir::{Dir, include_dir};
 #[cfg(debug_assertions)]

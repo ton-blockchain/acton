@@ -208,11 +208,7 @@ fn execute(
     let input = Boc::encode_base64(input.serialize()?);
     let mut libraries = Dict::<HashBytes, Cell>::new();
     for attempt in 0..=MAX_LIBRARY_LOADS {
-        args.libs = libraries
-            .root()
-            .as_ref()
-            .map(Boc::encode_base64)
-            .unwrap_or_default();
+        args.libs = libraries.root().as_ref().map_or_default(Boc::encode_base64);
         let executor = GetExecutor::new(&args)?;
         let result = executor.run_get_method(&input, &args, Some(&config))?;
         let GetMethodResult::Success(result) = result else {

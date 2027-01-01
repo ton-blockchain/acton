@@ -109,13 +109,11 @@ pub(super) fn imports_changed(
     let current = current
         .imports()
         .get(&file_id)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+        .map_or_default(Vec::as_slice);
     let previous = previous
         .imports()
         .get(&file_id)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+        .map_or_default(Vec::as_slice);
 
     !current
         .iter()

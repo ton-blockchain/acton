@@ -533,7 +533,7 @@ impl Subscriber {
             finality: "finalized",
             address,
             mc_seqno: seqno,
-            data: data.map(Boc::encode_base64).unwrap_or_default(),
+            data: data.map_or_default(Boc::encode_base64),
             initial,
             changed_fields,
         };

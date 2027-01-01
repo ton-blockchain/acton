@@ -288,8 +288,7 @@ impl TolkResolveSnapshot {
         let owner = member.owner()?;
         let default = member
             .default()
-            .map(|value| format!(" = {}", value.text(source)))
-            .unwrap_or_default();
+            .map_or_default(|value| format!(" = {}", value.text(source)));
         let signature = format!(
             "enum {}\n{}{}",
             owner.name()?.text(source),
@@ -504,13 +503,11 @@ const fn exit_code_info(code: i32) -> Option<(&'static str, &'static str)> {
 fn struct_signature(structure: tolk_syntax::Struct<'_>, source: &str) -> Option<String> {
     let prefix = structure
         .pack_prefix()
-        .map(|prefix| format!("({}) ", prefix.text(source)))
-        .unwrap_or_default();
+        .map_or_default(|prefix| format!("({}) ", prefix.text(source)));
     let name = structure.name()?.text(source);
     let type_parameters = structure
         .type_parameters()
-        .map(|parameters| parameters.text(source))
-        .unwrap_or_default();
+        .map_or_default(|parameters| parameters.text(source));
     let fields = structure
         .body()
         .into_iter()
@@ -530,14 +527,12 @@ fn struct_signature(structure: tolk_syntax::Struct<'_>, source: &str) -> Option<
 fn struct_field_signature(field: StructField<'_>, source: &str) -> Option<String> {
     let modifiers = field
         .modifiers()
-        .map(|modifiers| format!("{} ", modifiers.text(source)))
-        .unwrap_or_default();
+        .map_or_default(|modifiers| format!("{} ", modifiers.text(source)));
     let name = field.name()?.text(source);
     let typ = field.typ()?.text(source);
     let default = field
         .default()
-        .map(|value| format!(" = {}", value.text(source)))
-        .unwrap_or_default();
+        .map_or_default(|value| format!(" = {}", value.text(source)));
     Some(format!("{modifiers}{name}: {typ}{default}"))
 }
 
@@ -545,8 +540,7 @@ fn enum_signature(enumeration: tolk_syntax::Enum<'_>, source: &str) -> Option<St
     let name = enumeration.name()?.text(source);
     let backed_type = enumeration
         .backed_type()
-        .map(|typ| format!(": {}", typ.text(source)))
-        .unwrap_or_default();
+        .map_or_default(|typ| format!(": {}", typ.text(source)));
     let members = enumeration
         .body()
         .into_iter()
@@ -555,8 +549,7 @@ fn enum_signature(enumeration: tolk_syntax::Enum<'_>, source: &str) -> Option<St
             let name = member.name()?.text(source);
             let default = member
                 .default()
-                .map(|value| format!(" = {}", value.text(source)))
-                .unwrap_or_default();
+                .map_or_default(|value| format!(" = {}", value.text(source)));
             Some(format!("    {name}{default}"))
         })
         .collect::<Vec<_>>();
@@ -576,8 +569,7 @@ fn type_alias_signature(
     let name = name.unwrap_or_else(|| alias.name().map_or("", |name| name.text(source)));
     let type_parameters = alias
         .type_parameters()
-        .map(|parameters| parameters.text(source))
-        .unwrap_or_default();
+        .map_or_default(|parameters| parameters.text(source));
     match alias.underlying_type()? {
         TypeAliasUnderlyingType::Type(typ) => {
             if matches!(typ, Type::UnionType(_)) {
@@ -661,8 +653,7 @@ fn parameter_signature(parameter: Parameter<'_>, source: &str, inferred: &str) -
     let typ = parameter.typ().map_or(inferred, |typ| typ.text(source));
     let default = parameter
         .default()
-        .map(|value| format!(" = {}", value.text(source)))
-        .unwrap_or_default();
+        .map_or_default(|value| format!(" = {}", value.text(source)));
 
     Some(format!("{mutable}{name}: {typ}{default}"))
 }
@@ -683,26 +674,23 @@ fn local_variable_signature(variable: VarDecl<'_>, source: &str, typ: &str) -> O
         .rfind('\n')
         .map_or(0, |offset| offset + 1);
     let indentation = &source[line_start..declaration_start];
-    let value = declaration
-        .assigned_value()
-        .map(|value| {
-            let value = value
-                .text(source)
-                .lines()
-                .enumerate()
-                .map(|(index, line)| {
-                    if index == 0 {
-                        line
-                    } else {
-                        line.strip_prefix(indentation).unwrap_or(line)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
+    let value = declaration.assigned_value().map_or_default(|value| {
+        let value = value
+            .text(source)
+            .lines()
+            .enumerate()
+            .map(|(index, line)| {
+                if index == 0 {
+                    line
+                } else {
+                    line.strip_prefix(indentation).unwrap_or(line)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
 
-            format!(" = {value}")
-        })
-        .unwrap_or_default();
+        format!(" = {value}")
+    });
 
     Some(format!(
         "{} {name}: {typ}{value}",
@@ -715,8 +703,7 @@ fn type_parameter_signature(parameter: TypeParameter<'_>, source: &str) -> Optio
     let name = parameter.name()?.text(source);
     let default = parameter
         .default()
-        .map(|default| format!(" = {}", default.text(source)))
-        .unwrap_or_default();
+        .map_or_default(|default| format!(" = {}", default.text(source)));
 
     Some(format!("{owner}\n{name}{default}"))
 }

@@ -283,7 +283,7 @@ impl Fixture {
                     now: NOW,
                     lt,
                     random_seed: Some([if earlier_block { 0x41 } else { 0x42 }; 32]),
-                    prev_blocks_info: Some(history.clone()),
+                    prev_blocks_info: Some(history),
                     is_tick_tock: tick_tock.then_some(true),
                     is_tock: tick_tock.then_some(false),
                     ..Default::default()

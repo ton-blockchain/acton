@@ -821,9 +821,7 @@ impl TonApiClient {
             "{}/getAddressInformation?address={}{}",
             self.network.toncenter_v2_url(&self.custom_networks)?,
             urlencoding::encode(address),
-            seqno
-                .map(|seqno| format!("&seqno={seqno}"))
-                .unwrap_or_default(),
+            seqno.map_or_default(|seqno| format!("&seqno={seqno}")),
         );
 
         let response = self.send_with_retry(
@@ -851,9 +849,7 @@ impl TonApiClient {
             "{}/getShardAccountCell?address={}{}",
             self.network.toncenter_v2_url(&self.custom_networks)?,
             urlencoding::encode(address),
-            seqno
-                .map(|seqno| format!("&seqno={seqno}"))
-                .unwrap_or_default(),
+            seqno.map_or_default(|seqno| format!("&seqno={seqno}")),
         );
 
         let response = self.send_with_retry(

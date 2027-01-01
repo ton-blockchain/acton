@@ -3422,8 +3422,7 @@ fn handle_get_consensus_block(node: &Node) -> anyhow::Result<LocalnetConsensusBl
     let consensus_block = node.globals.head_seqno;
     let timestamp = node
         .get_masterchain_block_header(consensus_block)
-        .map(|block| block.gen_utime)
-        .unwrap_or_default();
+        .map_or_default(|block| block.gen_utime);
 
     Ok(LocalnetConsensusBlock {
         consensus_block,

@@ -18,6 +18,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, options, post},
 };
+#[cfg(debug_assertions)]
+use include_dir as _;
 #[cfg(not(debug_assertions))]
 use include_dir::{Dir, include_dir};
 use localton_indexer::{

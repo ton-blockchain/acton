@@ -362,23 +362,19 @@ impl NativeLanguageServer {
     }
 
     async fn publish_all_tolk_diagnostics(&self) {
-        let uris = self
-            .documents
-            .lock()
-            .map(|documents| {
-                documents
-                    .iter()
-                    .filter(|(_, document)| {
-                        matches!(
-                            &document.kind,
-                            OpenDocumentKind::Language { language_id, .. }
-                                if language_id.as_str() == TOLK_LANGUAGE_ID
-                        )
-                    })
-                    .filter_map(|(uri, _)| lsp::Url::parse(uri).ok())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let uris = self.documents.lock().map_or_default(|documents| {
+            documents
+                .iter()
+                .filter(|(_, document)| {
+                    matches!(
+                        &document.kind,
+                        OpenDocumentKind::Language { language_id, .. }
+                            if language_id.as_str() == TOLK_LANGUAGE_ID
+                    )
+                })
+                .filter_map(|(uri, _)| lsp::Url::parse(uri).ok())
+                .collect::<Vec<_>>()
+        });
 
         for uri in uris {
             self.publish_diagnostics(&uri, None).await;
@@ -742,8 +738,7 @@ impl LanguageServer for NativeLanguageServer {
         let warnings = self
             .startup_warnings
             .lock()
-            .map(|mut warnings| std::mem::take(&mut *warnings))
-            .unwrap_or_default();
+            .map_or_default(|mut warnings| std::mem::take(&mut *warnings));
         for warning in warnings {
             self.client
                 .log_message(lsp::MessageType::WARNING, warning)

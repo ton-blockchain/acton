@@ -57,8 +57,10 @@ ton-syntax = { workspace = true }
 tracing = { workspace = true }
 tree-sitter = { workspace = true }
 url = { workspace = true }
-urlencoding = { workspace = true }
 web-time = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+urlencoding = { workspace = true }
 
 [dev-dependencies]
 expect-test = { workspace = true }

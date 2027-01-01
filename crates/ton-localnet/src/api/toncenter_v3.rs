@@ -777,9 +777,7 @@ pub fn map_account_states(
     for state in states {
         let default_user_friendly = state.address.to_string();
         let context = context_by_address.get(&state.address);
-        let interfaces = context
-            .map(|ctx| ctx.interfaces.clone())
-            .unwrap_or_default();
+        let interfaces = context.map_or_default(|ctx| ctx.interfaces.clone());
 
         address_book.insert(
             state.address.to_string(),
@@ -1270,11 +1268,7 @@ fn map_account_state_full(
         data_hash: state.data_hash.as_ref().map(Hash256::to_base64),
         extra_currencies: map_extra_currencies(&state.extra_currencies),
         frozen_hash: state.frozen_hash.as_ref().map(Hash256::to_base64),
-        interfaces: Some(
-            context
-                .map(|ctx| ctx.interfaces.clone())
-                .unwrap_or_default(),
-        ),
+        interfaces: Some(context.map_or_default(|ctx| ctx.interfaces.clone())),
         last_transaction_hash: Some(state.last_transaction_id.hash.to_base64()),
         last_transaction_lt: Some(state.last_transaction_id.lt.to_string()),
         status: map_account_state_status(&state.state).to_owned(),
@@ -1284,8 +1278,7 @@ fn map_account_state_full(
 fn object_fields(value: &Value) -> HashMap<String, Value> {
     value
         .as_object()
-        .map(|fields| fields.clone().into_iter().collect())
-        .unwrap_or_default()
+        .map_or_default(|fields| fields.clone().into_iter().collect())
 }
 
 fn content_string(content: &Value, key: &str) -> Option<String> {

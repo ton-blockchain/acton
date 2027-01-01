@@ -1,5 +1,10 @@
 //! Requests for the TON Center v2 wire contract.
 
+#![expect(
+    clippy::empty_enums,
+    reason = "Serde generates an empty field enum for EmptyRequest with deny_unknown_fields"
+)]
+
 use super::stack::{LegacyStackEntry, TvmStackEntry};
 use super::{BoolInput, Int32Input, Int64Input};
 use serde::{Deserialize, Serialize};

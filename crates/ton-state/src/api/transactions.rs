@@ -280,7 +280,7 @@ fn message(cell: &Cell) -> Result<wire::Message> {
         msg_data: wire::MsgData::MsgDataRaw(Box::new(wire::MsgDataRaw {
             type_tag: Default::default(),
             body: Some(Boc::encode_base64(&body)),
-            init_state: Some(init.as_ref().map(Boc::encode_base64).unwrap_or_default()),
+            init_state: Some(init.as_ref().map_or_default(Boc::encode_base64)),
         })),
         message: None,
         message_decode_error: None,

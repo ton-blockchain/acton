@@ -210,8 +210,7 @@ fn resolve_methods(
         .project_index
         .methods_by_name()
         .get(called_name)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+        .map_or_default(Vec::as_slice);
     for method_id in method_ids {
         let Some(symbol) = type_db.project_index.resolve_symbol(*method_id) else {
             continue;

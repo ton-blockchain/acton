@@ -489,22 +489,12 @@ pub fn get_telemint_data(
         bidder_address: state
             .as_ref()
             .and_then(|state| state.bidder_address.clone()),
-        bid: state
-            .as_ref()
-            .map(|state| state.bid.clone())
-            .unwrap_or_default(),
-        bid_ts: state
-            .as_ref()
-            .map(|state| state.bid_ts.clone())
-            .unwrap_or_default(),
-        min_bid: state
-            .as_ref()
-            .map(|state| state.min_bid.clone())
-            .unwrap_or_default(),
+        bid: state.as_ref().map_or_default(|state| state.bid.clone()),
+        bid_ts: state.as_ref().map_or_default(|state| state.bid_ts.clone()),
+        min_bid: state.as_ref().map_or_default(|state| state.min_bid.clone()),
         end_time: state
             .as_ref()
-            .map(|state| state.end_time.clone())
-            .unwrap_or_default(),
+            .map_or_default(|state| state.end_time.clone()),
         beneficiary_address: config.beneficiary_address,
         initial_min_bid: config.initial_min_bid,
         max_bid: config.max_bid,

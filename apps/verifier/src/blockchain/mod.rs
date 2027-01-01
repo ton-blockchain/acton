@@ -398,9 +398,9 @@ testnet_api_key = "testnet-key"
                         _ => None,
                     };
                     Json(serde_json::json!({
-                        "accounts": code_hash.map(|code_hash| vec![serde_json::json!({
+                        "accounts": code_hash.map_or_default(|code_hash| vec![serde_json::json!({
                             "code_hash": code_hash
-                        })]).unwrap_or_default()
+                        })])
                     }))
                 }),
             )
@@ -412,9 +412,9 @@ testnet_api_key = "testnet-key"
                         _ => None,
                     };
                     Json(serde_json::json!({
-                        "accounts": code_hash.map(|code_hash| vec![serde_json::json!({
+                        "accounts": code_hash.map_or_default(|code_hash| vec![serde_json::json!({
                             "code_hash": code_hash
-                        })]).unwrap_or_default()
+                        })])
                     }))
                 }),
             );

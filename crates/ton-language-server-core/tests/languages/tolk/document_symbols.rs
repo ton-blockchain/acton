@@ -32,11 +32,7 @@ fn render_symbol(symbol: &DocumentSymbol, depth: usize, lines: &mut Vec<String>)
         "{}{}{} ({:?}) [{}-{}]",
         "  ".repeat(depth),
         symbol.name,
-        symbol
-            .detail
-            .as_deref()
-            .map(str::to_owned)
-            .unwrap_or_default(),
+        symbol.detail.as_deref().map_or_default(str::to_owned),
         symbol.kind,
         position(symbol.range.start),
         position(symbol.range.end),

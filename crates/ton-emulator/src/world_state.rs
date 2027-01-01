@@ -571,8 +571,7 @@ impl RemoteAccountState {
         if self.api_client.get().is_none() {
             let custom_networks = ActonConfig::load()
                 .ok()
-                .map(|config| config.custom_networks())
-                .unwrap_or_default();
+                .map_or_default(|config| config.custom_networks());
             let client = TonApiClient::new(self.fork_net.clone(), custom_networks)?;
             let _ = self.api_client.set(client);
         }

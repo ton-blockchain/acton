@@ -779,8 +779,7 @@ impl ContractConfig {
     pub fn dependency_names(&self) -> Vec<&str> {
         self.depends
             .as_ref()
-            .map(|deps| deps.iter().map(ContractDependency::name).collect())
-            .unwrap_or_default()
+            .map_or_default(|deps| deps.iter().map(ContractDependency::name).collect())
     }
 
     #[must_use]

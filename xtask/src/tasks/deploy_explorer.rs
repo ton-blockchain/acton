@@ -465,9 +465,7 @@ fn find_cloudflare_deployment_check(check_runs: Vec<CheckRun>) -> Option<CheckRu
 }
 
 fn details_suffix(details_url: Option<&str>) -> String {
-    details_url
-        .map(|url| format!(": {url}"))
-        .unwrap_or_default()
+    details_url.map_or_default(|url| format!(": {url}"))
 }
 
 fn has_staged_changes(checkout_dir: &Path) -> Result<bool> {

@@ -149,16 +149,8 @@ pub fn map_message(msg: &crate::localnet::LocalnetMessage) -> Option<response::M
     Some(response::Message {
         type_tag: Default::default(),
         hash: msg.hash.to_base64(),
-        source: msg
-            .source
-            .as_ref()
-            .map(ToString::to_string)
-            .unwrap_or_default(),
-        destination: msg
-            .destination
-            .as_ref()
-            .map(ToString::to_string)
-            .unwrap_or_default(),
+        source: msg.source.as_ref().map_or_default(ToString::to_string),
+        destination: msg.destination.as_ref().map_or_default(ToString::to_string),
         value: msg.value.to_string(),
         fwd_fee: msg.fwd_fee.to_string(),
         ihr_fee: msg.ihr_fee.to_string(),
@@ -201,11 +193,7 @@ pub fn map_account_state(s: &LocalnetAccountState) -> response::AddressInformati
         block_id: map_block_id(&s.block_id),
         code: encode_optional_boc(s.code.as_ref()),
         data: encode_optional_boc(s.data.as_ref()),
-        frozen_hash: s
-            .frozen_hash
-            .as_ref()
-            .map(Hash256::to_base64)
-            .unwrap_or_default(),
+        frozen_hash: s.frozen_hash.as_ref().map_or_default(Hash256::to_base64),
         sync_utime: s.sync_utime as i64,
         state: map_account_status(&s.state),
         suspended: false,
@@ -257,8 +245,7 @@ fn map_extended_account_state_kind(
                     frozen_hash: state
                         .frozen_hash
                         .as_ref()
-                        .map(Hash256::to_base64)
-                        .unwrap_or_default(),
+                        .map_or_default(Hash256::to_base64),
                 },
             )),
             0,
@@ -358,8 +345,7 @@ fn map_extended_account_state_kind(
             frozen_hash: state
                 .frozen_hash
                 .as_ref()
-                .map(Hash256::to_base64)
-                .unwrap_or_default(),
+                .map_or_default(Hash256::to_base64),
         })),
         0,
     ))
@@ -443,9 +429,7 @@ pub fn map_token_data(
                 mintable: master.mintable,
                 admin_address: master.admin_address.as_ref().map(ToString::to_string),
                 jetton_content: map_token_content(&master.jetton_content),
-                jetton_wallet_code: jetton_wallet_code
-                    .map(BocBytes::to_base64)
-                    .unwrap_or_default(),
+                jetton_wallet_code: jetton_wallet_code.map_or_default(BocBytes::to_base64),
             },
         )));
     }
@@ -460,9 +444,7 @@ pub fn map_token_data(
                 owner: wallet.owner_address.to_string(),
                 jetton: wallet.jetton_address.to_string(),
                 mintless_is_claimed: wallet.mintless_is_claimed,
-                jetton_wallet_code: jetton_wallet_code
-                    .map(BocBytes::to_base64)
-                    .unwrap_or_default(),
+                jetton_wallet_code: jetton_wallet_code.map_or_default(BocBytes::to_base64),
             },
         )));
     }
@@ -904,7 +886,7 @@ pub fn map_unpack_address(addr: &StdAddr) -> String {
 }
 
 fn encode_optional_boc(data: Option<&BocBytes>) -> String {
-    data.map(BocBytes::to_base64).unwrap_or_default()
+    data.map_or_default(BocBytes::to_base64)
 }
 
 fn map_internal_transaction_id(id: &LocalnetTransactionId) -> response::InternalTransactionId {
@@ -925,10 +907,7 @@ fn map_account_address(addr: &Addr) -> response::AccountAddress {
 fn map_optional_account_address(addr: Option<&Addr>) -> response::AccountAddress {
     response::AccountAddress {
         type_tag: Default::default(),
-        account_address: addr
-            .copied()
-            .map(Addr::as_user_friendly)
-            .unwrap_or_default(),
+        account_address: addr.copied().map_or_default(Addr::as_user_friendly),
     }
 }
 

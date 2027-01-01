@@ -103,8 +103,7 @@ pub(crate) async fn parse(
     let config = GenesisConfig::parse_toml(&document.toml).map_err(|error| {
         let fields = error
             .downcast_ref::<GenesisIssue>()
-            .map(|issue| issue.fields.clone())
-            .unwrap_or_default();
+            .map_or_default(|issue| issue.fields.clone());
         (
             StatusCode::BAD_REQUEST,
             Json(GenesisParseError {

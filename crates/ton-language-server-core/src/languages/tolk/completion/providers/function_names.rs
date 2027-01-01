@@ -27,8 +27,7 @@ impl CompletionProvider<TolkCompletionProviderContext<'_>> for FunctionNameCompl
         if declaration.is_method() {
             let return_type = declaration
                 .receiver_type()
-                .map(|receiver| format!(": {}", context.syntax.text_of(receiver)))
-                .unwrap_or_default();
+                .map_or_default(|receiver| format!(": {}", context.syntax.text_of(receiver)));
 
             let (unpack_detail, unpack) = if has_body_and_params {
                 (
@@ -70,14 +69,13 @@ impl CompletionProvider<TolkCompletionProviderContext<'_>> for FunctionNameCompl
             .project_index
             .files()
             .get(&context.file_id)
-            .map(|file| {
+            .map_or_default(|file| {
                 file.decls
                     .iter()
                     .filter(|symbol| symbol.is_func())
                     .map(|symbol| symbol.name.as_ref())
                     .collect::<std::collections::BTreeSet<_>>()
-            })
-            .unwrap_or_default();
+            });
         for &(label, signature) in FUNCTION_NAMES {
             if defined.contains(label) {
                 continue;
