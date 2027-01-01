@@ -50740,17 +50740,12 @@
         "skipLen": 24,
         "args": [
           {
-            "$": "delta",
+            "$": "uint",
             "name": "mask",
-            "delta": 1,
-            "arg": {
-              "$": "uint",
-              "name": "mask",
-              "len": 8,
-              "range": {
-                "min": "0",
-                "max": "255"
-              }
+            "len": 8,
+            "range": {
+              "min": "0",
+              "max": "255"
             }
           }
         ],
