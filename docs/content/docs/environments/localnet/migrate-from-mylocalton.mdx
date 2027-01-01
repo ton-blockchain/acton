@@ -86,7 +86,7 @@ Run later CLI and Studio commands from this project. The default localnet catalo
 
 Docker stores blockchain databases and snapshots in volumes. Copying `.acton-localnet` alone does not back up those databases. Allocate disk space for the network, additional nodes, the V3 index, snapshots, and temporary copies.
 
-Acton selects its Localton image automatically. It uses the TON `v2026.10` toolchain in the current trunk implementation. Older MLT images can use different VM and consensus versions, so compare behavior as well as configuration values.
+For new networks, Acton selects a Localton image with TON `v2026.12` by default. Older MLT images can use different VM and consensus versions, so compare behavior as well as configuration values.
 
 `ACTON_LOCALNET_IMAGE` selects a compatible custom Localton image for a new runtime. Set it before starting the CLI service or Studio. An MLT image does not implement Acton's runtime contract. An existing runtime retains its saved image selection.
 
