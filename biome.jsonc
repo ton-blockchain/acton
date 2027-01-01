@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["package.json", "packages/**", "!!crates"]
+    "includes": ["package.json", "packages/**", "!!crates", "!!src/commands/new/templates"]
   },
   "formatter": {
     "enabled": true,

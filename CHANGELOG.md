@@ -8,8 +8,9 @@ All notable changes to this project will be documented in this file.
 
 - Building Acton and its applications from source requires Rust 1.100.0 or later.
 
-- Update transitive dependencies in the UI, documentation, and app templates
-  to resolve npm security advisories.
+- Update transitive dependencies in the JavaScript workspace, documentation,
+  and app templates to resolve npm security advisories, including those
+  affecting `js-yaml` and `ws`.
 
 - `cargo xtask sync-artifacts` downloads artifacts from `ton-blockchain/acton`, regardless of the local Git remote.
 
@@ -111,8 +112,8 @@ All notable changes to this project will be documented in this file.
 
 ### Linting
 
-- New app templates use Biome for formatting and linting.
-  `npm run lint` fails on warnings as well as errors.
+- New app templates use their own Biome configuration for formatting and
+  linting. `npm run lint` fails on warnings as well as errors.
 
 - The S008 (`negated-is-type-can-use-not-is`) fix keeps the parentheses where
   `a !is T` would parse differently: under another unary operator and before
