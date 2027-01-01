@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use axum::Router;
@@ -10,7 +9,7 @@ use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, Request, State};
 #[cfg(not(debug_assertions))]
 use axum::http::Uri;
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
+use axum::http::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{any, get, post};
@@ -18,9 +17,9 @@ use base64::Engine;
 use futures::StreamExt;
 #[cfg(not(debug_assertions))]
 use include_dir::{Dir, include_dir};
+use rston::models::{Base64StdAddrFlags, DisplayBase64StdAddr, StdAddr, StdAddrFormat};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
-use ton::ton_core::types::TonAddress;
 #[cfg(debug_assertions)]
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -32,6 +31,7 @@ mod contract_source_artifact;
 mod environment;
 mod environment_catalog;
 mod environment_store;
+mod genesis;
 mod local_artifacts;
 mod local_process;
 mod local_test_process;
@@ -77,7 +77,7 @@ pub use test_run::{
     TestRunOutput, TestRunRecord, TestRunSource, TestRunStats, TestRunStatus, TestRunStreamEvent,
     TestRunSummary, is_valid_test_run_id, load_studio_daemon_descriptor, load_test_runs,
     new_test_run_id, persist_studio_daemon_descriptor, persist_test_run,
-    remove_studio_daemon_descriptor, studio_daemon_descriptor_path,
+    remove_studio_daemon_descriptor, studio_daemon_descriptor_path, test_artifact_dir,
     test_contract_artifact_file_name, test_history_dir, test_output_paths, test_trace_dir,
 };
 pub use test_runtime::{TestRunRuntime, TestRunRuntimeError, TestRunRuntimeFuture};
@@ -107,6 +107,7 @@ pub struct StudioWorkspace {
     name: String,
     root: PathBuf,
     wallet_names: Vec<String>,
+    default_startup_accounts: Vec<String>,
 }
 
 impl StudioWorkspace {
@@ -115,12 +116,21 @@ impl StudioWorkspace {
             name: name.into(),
             root: root.into(),
             wallet_names: Vec::new(),
+            default_startup_accounts: Vec::new(),
         }
     }
 
     #[must_use]
     pub fn with_wallet_names(mut self, wallet_names: Vec<String>) -> Self {
         self.wallet_names = wallet_names;
+        self
+    }
+
+    /// Supplies the create form's initial selection, never defaults for runtime requests.
+    /// Studio must honor an explicitly cleared selection independently of project CLI settings.
+    #[must_use]
+    pub fn with_default_startup_accounts(mut self, accounts: Vec<String>) -> Self {
+        self.default_startup_accounts = accounts;
         self
     }
 
@@ -320,6 +330,7 @@ impl StudioServer {
                     .map(|workspace| WorkspaceInfo {
                         name: workspace.name.clone(),
                         wallet_names: workspace.wallet_names.clone(),
+                        default_startup_accounts: workspace.default_startup_accounts.clone(),
                     }),
             },
             contract_registry: self.contract_registry.clone(),
@@ -335,6 +346,7 @@ impl StudioServer {
             testnet_faucet_url: self.config.testnet_faucet_url.clone(),
         };
         let api = Router::new()
+            .route("/genesis", post(genesis::parse))
             .route("/openapi.json", get(openapi::handler))
             .route("/health", get(health))
             .route("/info", get(info))
@@ -411,6 +423,14 @@ impl StudioServer {
             .route(
                 "/environments/{environment_id}/snapshots",
                 get(list_environment_snapshots).post(create_environment_snapshot),
+            )
+            .route(
+                "/environments/{environment_id}/snapshots/import",
+                post(import_environment_snapshot).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
+            )
+            .route(
+                "/environments/{environment_id}/snapshots/{snapshot_id}/download",
+                get(export_environment_snapshot),
             )
             .route(
                 "/environments/{environment_id}/snapshots/{snapshot_id}",
@@ -529,6 +549,9 @@ pub struct WorkspaceInfo {
     pub name: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wallet_names: Vec<String>,
+    /// Suggested create-form selection; submitted environment accounts remain authoritative.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub default_startup_accounts: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -768,13 +791,55 @@ async fn resolve_full_ton_account_imports(
     request: &mut CreateEnvironmentRequest,
 ) -> Result<(), StudioApiError> {
     let CreateEnvironmentConfig::FullTonNetwork {
-        imported_accounts, ..
+        genesis_toml,
+        block_time_ms,
+        election_time_seconds,
+        imported_accounts,
+        accounts,
+        startup_wallets,
+        ..
     } = &mut request.config
     else {
         return Ok(());
     };
 
+    let genesis = genesis::validate(
+        genesis_toml.as_deref().unwrap_or_default(),
+        *block_time_ms,
+        *election_time_seconds,
+    )?;
+
+    // Resolve wallet names before remote imports or Docker work so an invalid
+    // project wallet cannot leave a partially created environment behind.
+    *startup_wallets = state
+        .wallet_runtime
+        .prepare_localnet_accounts(accounts.clone(), genesis.global_id)
+        .await
+        .map_err(|error| {
+            StudioApiError(EnvironmentRuntimeError::InvalidRequest {
+                code: "startup_wallet_invalid",
+                message: error.to_string(),
+            })
+        })?;
+    *accounts = startup_wallets
+        .iter()
+        .map(|wallet| wallet.name.clone())
+        .collect();
+
     resolve_account_imports(state, imported_accounts).await
+}
+
+// Studio renders imported and deployed accounts as bounceable testnet addresses.
+fn display_account_address(address: &StdAddr) -> String {
+    DisplayBase64StdAddr {
+        addr: address,
+        flags: Base64StdAddrFlags {
+            testnet: true,
+            bounceable: true,
+            base64_url: true,
+        },
+    }
+    .to_string()
 }
 
 fn normalize_account_imports(
@@ -796,20 +861,21 @@ fn normalize_account_imports(
             }));
         }
 
-        let address = TonAddress::from_str(account.address.trim()).map_err(|_| {
-            StudioApiError(EnvironmentRuntimeError::InvalidRequest {
-                code: "full_ton_import_address_invalid",
-                message: format!("Invalid TON address {}", account.address),
-            })
-        })?;
-        let canonical_address = address.to_hex();
+        let (address, _) = StdAddr::from_str_ext(account.address.trim(), StdAddrFormat::any())
+            .map_err(|_| {
+                StudioApiError(EnvironmentRuntimeError::InvalidRequest {
+                    code: "full_ton_import_address_invalid",
+                    message: format!("Invalid TON address {}", account.address),
+                })
+            })?;
+        let canonical_address = address.to_string();
         if !addresses.insert(canonical_address.clone()) {
             return Err(StudioApiError(EnvironmentRuntimeError::InvalidRequest {
                 code: "full_ton_import_address_duplicate",
                 message: format!("Account {canonical_address} was selected more than once"),
             }));
         }
-        account.address = address.to_base64(false, true, true);
+        account.address = display_account_address(&address);
     }
     Ok(())
 }
@@ -820,14 +886,15 @@ async fn resolve_account_imports(
 ) -> Result<(), StudioApiError> {
     normalize_account_imports(accounts)?;
     for account in accounts {
-        let canonical_address = TonAddress::from_str(&account.address)
+        let canonical_address = StdAddr::from_str_ext(&account.address, StdAddrFormat::any())
             .map_err(|error| {
                 StudioApiError(EnvironmentRuntimeError::InvalidRequest {
                     code: "full_ton_import_address_invalid",
                     message: error.to_string(),
                 })
             })?
-            .to_hex();
+            .0
+            .to_string();
         let source = state
             .environment_runtime
             .get(&account.source_environment_id)
@@ -1065,7 +1132,7 @@ async fn restart_environment(
     path = "/api/v1/environments/{environment_id}/health",
     params(("environment_id" = String, Path, description = "Environment ID")),
     responses(
-        (status = 200, description = "Live Full localnet health", body = acton_localnet::NetworkHealth),
+        (status = 200, description = "Live localnet health", body = acton_localnet::NetworkHealth),
         (status = 404, description = "Environment not found", body = StudioApiErrorBody),
         (status = 409, description = "Health diagnostics are unavailable", body = StudioApiErrorBody),
         (status = 500, description = "Failed to inspect environment health", body = StudioApiErrorBody)
@@ -1097,7 +1164,7 @@ struct EnvironmentStartupQuery {
         ("tail" = Option<usize>, Query, description = "Maximum startup log lines to return")
     ),
     responses(
-        (status = 200, description = "Live Full localnet startup progress and log tail", body = EnvironmentStartupState),
+        (status = 200, description = "Live localnet startup progress and log tail", body = EnvironmentStartupState),
         (status = 404, description = "Environment not found", body = StudioApiErrorBody),
         (status = 409, description = "Startup diagnostics are unavailable", body = StudioApiErrorBody),
         (status = 500, description = "Failed to inspect environment startup", body = StudioApiErrorBody)
@@ -1142,6 +1209,69 @@ async fn list_environment_snapshots(
         .await
         .map(Json)
         .map_err(StudioApiError)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/environments/{environment_id}/snapshots/import",
+    params(
+        ("environment_id" = String, Path, description = "Environment ID"),
+        ("name" = Option<String>, Query, description = "Snapshot display name")
+    ),
+    request_body(content = String, content_type = "application/json"),
+    responses(
+        (status = 201, description = "Snapshot imported without restoring state", body = EnvironmentSnapshot),
+        (status = 409, description = "Snapshot import is unavailable", body = StudioApiErrorBody),
+        (status = 500, description = "Snapshot could not be imported", body = StudioApiErrorBody)
+    ),
+    tag = "snapshots"
+)]
+async fn import_environment_snapshot(
+    State(state): State<StudioState>,
+    AxumPath(environment_id): AxumPath<String>,
+    Query(request): Query<CreateEnvironmentSnapshotRequest>,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<EnvironmentSnapshot>), StudioApiError> {
+    state
+        .environment_runtime
+        .import_snapshot(&environment_id, request.name, body.to_vec())
+        .await
+        .map(|snapshot| (StatusCode::CREATED, Json(snapshot)))
+        .map_err(StudioApiError)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/environments/{environment_id}/snapshots/{snapshot_id}/download",
+    params(
+        ("environment_id" = String, Path, description = "Environment ID"),
+        ("snapshot_id" = String, Path, description = "Snapshot ID")
+    ),
+    responses(
+        (status = 200, description = "Saved JSON snapshot", content_type = "application/json", body = String),
+        (status = 409, description = "Snapshot export is unavailable", body = StudioApiErrorBody),
+        (status = 500, description = "Snapshot could not be exported", body = StudioApiErrorBody)
+    ),
+    tag = "snapshots"
+)]
+async fn export_environment_snapshot(
+    State(state): State<StudioState>,
+    AxumPath((environment_id, snapshot_id)): AxumPath<(String, String)>,
+) -> Result<Response, StudioApiError> {
+    let json = state
+        .environment_runtime
+        .export_snapshot(&environment_id, &snapshot_id)
+        .await
+        .map_err(StudioApiError)?;
+
+    Ok((
+        [
+            (CONTENT_TYPE, "application/json"),
+            (CONTENT_DISPOSITION, "attachment; filename=snapshot.json"),
+        ],
+        json,
+    )
+        .into_response())
 }
 
 #[utoipa::path(
@@ -2258,10 +2388,11 @@ async fn record_deployment_submission(
     let candidates = candidates
         .into_iter()
         .filter_map(|candidate| {
-            let address = TonAddress::from_str(&candidate.address).ok()?;
+            let (address, _) =
+                StdAddr::from_str_ext(&candidate.address, StdAddrFormat::any()).ok()?;
             Some(contract_registry::DeploymentCandidateRegistration {
-                canonical_address: address.to_hex(),
-                display_address: address.to_base64(false, true, true),
+                canonical_address: address.to_string(),
+                display_address: display_account_address(&address),
                 code_hash: candidate.code_hash,
             })
         })

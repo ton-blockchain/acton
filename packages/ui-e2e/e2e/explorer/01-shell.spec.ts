@@ -19,10 +19,16 @@ test.describe("Explorer shell", () => {
 
   test("renders the landing page and primary navigation", async ({page}) => {
     const primaryNavigation = page.getByRole("navigation", {name: "Explorer navigation"})
-    await expect(primaryNavigation.getByRole("link", {name: "Blocks"})).toBeVisible()
-    await expect(primaryNavigation.getByRole("link", {name: "ABI"})).toBeVisible()
-    await expect(primaryNavigation.getByRole("link", {name: "Sources"})).toBeVisible()
-    await expect(primaryNavigation.getByRole("link", {name: "Emulate"})).toHaveCount(0)
+    await expect(primaryNavigation).toMatchAriaSnapshot(`
+      - navigation "Explorer navigation":
+        - link "Blocks":
+          - /url: /blocks
+        - link "Elections":
+          - /url: /elections
+        - link "Config":
+          - /url: /config
+        - button "Open more navigation"
+    `)
     await expect(page.getByRole("button", {name: "Mainnet"})).toBeVisible()
 
     const developerTools = page.getByRole("navigation", {name: "Developer tools"})
@@ -30,9 +36,17 @@ test.describe("Explorer shell", () => {
       "href",
       "/emulate",
     )
-    await expect(developerTools.getByRole("link", {name: /Cell Inspector/})).toHaveAttribute(
+    await expect(developerTools.getByRole("link", {name: /Cell inspector/})).toHaveAttribute(
       "href",
       "/cell",
+    )
+
+    await page.getByRole("button", {name: "Open more navigation"}).click()
+    const moreNavigation = page.getByRole("navigation", {name: "More explorer navigation"})
+    await expect(moreNavigation.getByRole("link", {name: /^ABI /})).toHaveAttribute("href", "/abi")
+    await expect(moreNavigation.getByRole("link", {name: /^Sources /})).toHaveAttribute(
+      "href",
+      "/sources",
     )
   })
 
@@ -50,7 +64,7 @@ test.describe("Explorer shell", () => {
     await page.goto("/?network=mainnet")
 
     await expect(page.getByRole("button", {name: "Mainnet"})).toBeVisible()
-    await expect(page).toHaveURL("/")
+    await expect(page).toHaveURL("/?network=mainnet")
   })
 
   test("opens blocks by masterchain seqno and toncenter block ID", async ({page}) => {

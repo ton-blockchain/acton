@@ -13,6 +13,7 @@ use acton_config::config::{
 use anyhow::anyhow;
 use heck::ToLowerCamelCase;
 use log::debug;
+use rston::boc::Boc;
 use serde_json::json;
 use source_artifact::{SourceArtifactDebugInfo, save_source_artifact};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -21,7 +22,6 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tolk_compiler::SourceMap;
 use tolk_compiler::abi::ContractABI;
-use tycho_types::boc::Boc;
 
 mod dep_graph;
 mod source_artifact;
@@ -34,6 +34,8 @@ pub struct BuildCommandOptions {
     pub out_dir: Option<String>,
     pub gen_dir: Option<String>,
     pub output_abi: Option<String>,
+    /// CLI-selected `BoC` export directory; relative paths resolve from cwd and override the build config default.
+    pub output_boc: Option<String>,
     pub output_fift: Option<String>,
     pub output_sources: Option<String>,
     pub show_info: bool,
@@ -45,6 +47,15 @@ pub(crate) fn contract_compilation_order(
 ) -> anyhow::Result<Vec<String>> {
     let flatten_contracts = contracts.iter().collect::<Vec<_>>();
     dep_graph::build_dependency_graph(&flatten_contracts)
+}
+
+/// Order one contract's dependency closure without validating unrelated contracts.
+/// Runtime `build()` uses this to prepare only the code requested by a script.
+pub(crate) fn contract_dependency_order(
+    target: &str,
+    contracts: &BTreeMap<String, ContractConfig>,
+) -> anyhow::Result<Vec<String>> {
+    contract_compilation_order_for_targets(contracts, &[target])
 }
 
 /// Order a set of roots and their transitive dependencies using the build graph.
@@ -64,6 +75,7 @@ pub(crate) fn contract_compilation_order_for_targets(
         .iter()
         .filter(|(id, _)| selected.contains(*id))
         .collect::<Vec<_>>();
+
     dep_graph::build_dependency_graph(&contracts)
 }
 
@@ -75,6 +87,7 @@ pub fn build_cmd(options: BuildCommandOptions) -> anyhow::Result<()> {
         out_dir,
         gen_dir,
         output_abi,
+        output_boc,
         output_fift,
         output_sources,
         show_info,
@@ -124,6 +137,14 @@ pub fn build_cmd(options: BuildCommandOptions) -> anyhow::Result<()> {
         "build/abi",
         project_root,
     );
+    let output_boc_dir = resolve_optional_build_output_dir(
+        output_boc,
+        config
+            .build
+            .as_ref()
+            .and_then(|build| non_empty_path(build.output_boc.clone())),
+        project_root,
+    );
     let output_fift_dir = resolve_optional_build_output_dir(
         output_fift,
         config
@@ -156,7 +177,7 @@ display-name = \"MyContract\"
 src = \"contracts/MyContract.tolk\"
 depends = []
 
-See https://ton-blockchain.github.io/acton/docs/building/reference/#contracts-section for more information"
+See https://ton-blockchain.github.io/acton/docs/building/reference#contracts-section for more information"
             );
         }
         return Ok(());
@@ -311,7 +332,27 @@ See https://ton-blockchain.github.io/acton/docs/building/reference/#contracts-se
             error_count += 1;
         }
 
-        if let Err(err) = save_boc_file(project_root, contract_config, &code_boc64) {
+        if let Some(output_path) = contract_config
+            .output
+            .as_deref()
+            .filter(|path| !path.is_empty())
+            && let Err(err) = save_boc_file(
+                project_root,
+                &resolve_project_config_path(project_root, output_path),
+                &code_boc64,
+            )
+        {
+            record_contract_error(&mut artifact_errors, &parent_contract, err);
+            error_count += 1;
+        }
+
+        if let Some(output_boc_dir) = &output_boc_dir
+            && let Err(err) = save_boc_file(
+                project_root,
+                &contract_artifact_path(output_boc_dir, &parent_contract, "boc"),
+                &code_boc64,
+            )
+        {
             record_contract_error(&mut artifact_errors, &parent_contract, err);
             error_count += 1;
         }
@@ -475,7 +516,7 @@ fn process_contract(
         debug!("Cache bypass for '{contract_cache_key}' because dependency changed");
         None
     } else {
-        file_cache.get(contract_cache_key, with_debug_info, with_fift, 2, "1.4")
+        file_cache.get(contract_cache_key, with_debug_info, with_fift, false)
     };
 
     if let Some(cached_result) = cached_result {
@@ -503,7 +544,7 @@ fn process_contract(
     println!("   {} {}", "Compiling".green().bold(), display_name);
 
     let mappings = acton_config.mappings();
-    let compiler = tolk_compiler::Compiler::new(2).with_mappings(&mappings);
+    let compiler = tolk_compiler::Compiler::new().with_mappings(&mappings);
     let compilation_result = compiler.compile(contract_path, with_debug_info);
     let compile_time = compile_start.elapsed();
 
@@ -514,8 +555,7 @@ fn process_contract(
                 &result,
                 with_debug_info,
                 with_fift,
-                2,
-                "1.4",
+                false,
             ) {
                 eprintln!("Warning: Failed to cache compilation result for {display_name}: {e}");
             }
@@ -550,42 +590,29 @@ fn process_contract(
     }
 }
 
-fn save_boc_file(
-    project_root: &Path,
-    contract_config: &ContractConfig,
-    code_boc64: &str,
-) -> anyhow::Result<()> {
-    if let Some(config_output_path) = contract_config
-        .output
-        .as_deref()
-        .filter(|path| !path.is_empty())
+fn save_boc_file(project_root: &Path, output_path: &Path, code_boc64: &str) -> anyhow::Result<()> {
+    let display_path = output_path
+        .strip_prefix(project_root)
+        .unwrap_or(output_path);
+    if let Some(parent_dir) = output_path.parent()
+        && let Err(err) = fs::create_dir_all(parent_dir)
     {
-        let output_path = resolve_project_config_path(project_root, config_output_path);
-        let display_parent_dir = Path::new(config_output_path)
-            .parent()
-            .or_else(|| output_path.parent());
-        if let Some(parent_dir) = output_path.parent()
-            && let Err(err) = fs::create_dir_all(parent_dir)
-        {
-            anyhow::bail!(
-                "Failed to create directory for BoC file {}: {}",
-                display_parent_dir.map_or_else(
-                    || parent_dir.display().to_string(),
-                    |path| path.display().to_string()
-                ),
-                err
-            );
-        }
-
-        let code = Boc::decode_base64(code_boc64)?;
-        fs::write(&output_path, Boc::encode(code)).map_err(|err| {
-            anyhow!(
-                "Failed to save BoC file {}: {}",
-                Path::new(config_output_path).display(),
-                err
-            )
-        })?;
+        anyhow::bail!(
+            "Failed to create directory for BoC file {}: {}",
+            display_path.parent().unwrap_or(parent_dir).display(),
+            err
+        );
     }
+
+    let code = Boc::decode_base64(code_boc64)?;
+    fs::write(output_path, Boc::encode(code)).map_err(|err| {
+        anyhow!(
+            "Failed to save BoC file {}: {}",
+            display_path.display(),
+            err
+        )
+    })?;
+
     Ok(())
 }
 

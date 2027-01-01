@@ -110,6 +110,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.topSectionTelegramWallet {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+
+.topSectionJetton {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+}
+
 .topSection > :first-child {
   min-width: 0;
   height: 100%;
@@ -121,6 +129,12 @@
   align-self: stretch;
   gap: 16px;
   min-width: 0;
+}
+
+.contextColumn
+  > :not([data-account-context-card="telegram-wallet"]):not([data-account-context-card="nft"]) {
+  box-sizing: border-box;
+  border: 1px solid var(--acton-color-border);
 }
 
 .contextColumn > [data-account-context-card="jetton"],
@@ -164,11 +178,20 @@
 }
 
 .metadataNftImage {
+  display: block;
+  border-radius: var(--acton-radius-panel);
+}
+
+.metadataNftMedia {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
   border-radius: var(--acton-radius-panel);
 }
 
 .blurredImage {
-  filter: blur(12px);
+  filter: blur(10px);
+  transform: scale(1.2);
 }
 
 .metadataSummary {
@@ -222,6 +245,17 @@
   min-width: 0;
 }
 
+.dnsExpiry {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dnsRemaining {
+  color: var(--acton-color-text-muted);
+}
+
 .accountDetailLink {
   min-width: 0;
   color: var(--acton-color-accent);
@@ -247,7 +281,7 @@
 
 @media (max-width: 620px) {
   .container {
-    padding: 12px 8px 28px;
+    padding: 12px 12px 28px;
     gap: 12px;
   }
 

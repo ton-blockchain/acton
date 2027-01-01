@@ -2,9 +2,10 @@
   position: relative;
   height: 100%;
   background: var(--acton-color-surface-raised);
-  border: 0;
+  border: 1px solid var(--acton-color-border);
   border-radius: 12px;
   box-shadow: none;
+  box-sizing: border-box;
 }
 
 .cardBody {
@@ -275,7 +276,7 @@
   font-weight: var(--acton-font-weight-normal);
   line-height: 1.45;
   overflow-wrap: anywhere;
-  user-select: all;
+  user-select: text;
 }
 
 .addressActions {
@@ -362,6 +363,7 @@ button.addressAction + button.addressAction {
 }
 
 .favoriteIconActive {
+  color: #d3a416;
   fill: currentColor;
 }
 
@@ -540,7 +542,7 @@ button.addressAction + button.addressAction {
 }
 
 .blurredImage {
-  filter: blur(4px);
+  filter: blur(6px);
   transform: scale(1.35);
 }
 
@@ -638,9 +640,9 @@ button.addressAction + button.addressAction {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  width: 132px;
-  min-width: 132px;
-  min-height: 132px;
+  width: 166px;
+  min-width: 166px;
+  min-height: 166px;
   align-self: flex-start;
   border: 0;
   border-radius: 0;
@@ -667,16 +669,7 @@ button.addressAction + button.addressAction {
   right: 24px;
 }
 
-.qrSvg {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  color: var(--acton-color-text);
-}
-
 .qrSkeleton {
-  width: 132px;
-  height: 132px;
   border-radius: 8px;
 }
 
@@ -782,6 +775,16 @@ button.addressAction + button.addressAction {
     padding: 14px 16px;
   }
 
+  .tooltipTrigger {
+    margin-right: 12px;
+  }
+
+  .cardCompactQr .tooltipTrigger {
+    top: 14px;
+    right: 14px;
+    margin-right: 0;
+  }
+
   .rows {
     gap: 8px;
   }
@@ -802,17 +805,31 @@ button.addressAction + button.addressAction {
     flex-wrap: wrap;
   }
 
+  .nameInfoRow .rowValue {
+    align-items: center;
+  }
+
   .assetRow,
   .collectiblesRow {
     width: 100%;
   }
 
+  .assetRow {
+    flex-wrap: wrap;
+  }
+
   .assetLink {
-    align-items: flex-start;
+    flex: 0 0 auto;
+    max-width: 100%;
+    align-items: center;
   }
 
   .assetLink .primaryValue {
     min-width: 0;
+    overflow: hidden;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .addressInfoRow .rowValue {

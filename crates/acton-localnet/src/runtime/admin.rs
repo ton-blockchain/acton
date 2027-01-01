@@ -65,7 +65,7 @@ impl Runtime {
         let mut operation = AdminOperation {
             id: request.id().into(),
             phase: "preparing".into(),
-            started_at: chrono::Utc::now().to_rfc3339(),
+            started_at: jiff::Timestamp::now().to_string(),
             finished_at: None,
             error: None,
             block_seqno: None,
@@ -80,7 +80,7 @@ impl Runtime {
             // leave an active record that blocks every later network action.
             entry.record.write().await.status = network.status;
             operation.phase = "failed".into();
-            operation.finished_at = Some(chrono::Utc::now().to_rfc3339());
+            operation.finished_at = Some(jiff::Timestamp::now().to_string());
             operation.error = Some(error.to_string());
             *entry.admin_operation.write().await = Some(operation.clone());
 
@@ -148,7 +148,7 @@ impl Runtime {
                     "failed"
                 }
                 .into();
-                op.finished_at = Some(chrono::Utc::now().to_rfc3339());
+                op.finished_at = Some(jiff::Timestamp::now().to_string());
                 match result {
                     Ok(seqno) => op.block_seqno = Some(seqno),
                     Err(error) => op.error = Some(error.to_string()),
@@ -236,7 +236,7 @@ mod tests {
         let mut operation = AdminOperation {
             id: request.id().into(),
             phase: "installing".into(),
-            started_at: chrono::Utc::now().to_rfc3339(),
+            started_at: jiff::Timestamp::now().to_string(),
             finished_at: None,
             error: None,
             block_seqno: None,
@@ -247,7 +247,7 @@ mod tests {
         for completed in [false, true] {
             if completed {
                 operation.phase = "completed".into();
-                operation.finished_at = Some(chrono::Utc::now().to_rfc3339());
+                operation.finished_at = Some(jiff::Timestamp::now().to_string());
                 operation.block_seqno = Some(123);
             }
             *entry.admin_operation.write().await = Some(operation.clone());
@@ -343,7 +343,7 @@ mod tests {
         let operation = |id: &str| AdminOperation {
             id: id.into(),
             phase: "installing".into(),
-            started_at: chrono::Utc::now().to_rfc3339(),
+            started_at: jiff::Timestamp::now().to_string(),
             finished_at: None,
             error: None,
             block_seqno: None,
@@ -355,7 +355,7 @@ mod tests {
             let mut earlier = operation(old.id());
             if !interrupted {
                 earlier.phase = "completed".into();
-                earlier.finished_at = Some(chrono::Utc::now().to_rfc3339());
+                earlier.finished_at = Some(jiff::Timestamp::now().to_string());
                 earlier.block_seqno = Some(42);
             }
             driver.save_admin_operation(&old, &earlier).await.unwrap();

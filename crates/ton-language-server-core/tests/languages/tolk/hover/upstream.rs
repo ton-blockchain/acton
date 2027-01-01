@@ -25,12 +25,21 @@ fn annotations_01_annotations_documentation() {
         "#,
         expect![[r#"
             Symbol with this annotation is deprecated and should not be used in new code. First string argument is a reason for deprecation as a string literal.
-            Function with this annotation will be automatically inlined during compilation
+            Requests in-place inlining: the compiler inserts the function body at each direct call site. If this is not possible, compilation fails.
+
+            Tolk 1.5 supports early `return` in `if` and `match` statements. Each such statement must leave at most one path to the following code. A fully terminating `if` or `match` that contains `return` must be the last statement in its block.
+
+            Inlining is not supported for:
+
+            - Recursive functions or functions used as values
+            - Contract entrypoints, getters, or functions with `@method_id`
+            - Functions without a Tolk body, such as `asm` functions
+            - `return` inside loops, `try/catch`, standalone blocks, or expressions
             Function with this annotation will be automatically inlined by reference during compilation
             Function with this annotation will not be inlined even if compiler can inline it
             Defines the policy for handling bounced messages. Right now, only `"manual"` value is supported.
             Defines the policy for handling potential builder overflow. Right now, only `"suppress"` value is supported. See <https://docs.ton.org/v3/documentation/smart-contracts/tolk/tolk-vs-func/pack-to-from-cells#what-if-data-exceeds-1023-bits> for more details
-            Function with this annotation has no side effects and can be optimized away by the compiler
+            Marks an `asm` or `builtin` function as having no side effects, allowing the compiler to remove calls whose results are unused. Tolk 1.5 does not allow `@pure` on functions with a Tolk body.
             Marks the test as skipped.
             Overrides the client-facing ABI type for a struct field. This is useful when generated wrappers should expose a different representation than the serialized Tolk field type."#]],
     );
@@ -1572,20 +1581,20 @@ fn size_of_10_size_of_int32_and_bits32() {
 }
 
 #[test]
-fn size_of_11_size_of_int32_and_bytes32() {
-    // Checks Size of: int32 and bytes32; ported from size-of.test.
+fn size_of_11_size_of_int32_and_bits256() {
+    // Checks Size of: int32 and bits256; ported from size-of.test.
     case_tolk_hover(
         r"
-            struct <caret>Foo { // 32 + 32 * 8
+            struct <caret>Foo { // 32 + 256
                 a: int32
-                b: bytes32
+                b: bits256
             }
         ",
         expect![[r"
             ```tolk
             struct Foo {
                 a: int32
-                b: bytes32
+                b: bits256
             }
             ```
             **Size:** 288 bits.

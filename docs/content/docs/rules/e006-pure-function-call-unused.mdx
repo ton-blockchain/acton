@@ -12,24 +12,23 @@ import { SourceCodeLink } from '@/components/SourceCodeLink';
 
 - `Code`: `E006`
 - `Rule`: `pure-function-call-unused`
-- `Status`: Stable since `v0.0.1`
+- `Status`: Stable since `v1.0.0`
 - `Quick fix`: not available
 
 ### What it does
 Checks for calls to `@pure` functions where the result is not used.
 
 ### Why is this bad?
-`@pure` functions have no side effects, so calling them without using the result is a no-op and likely a bug.
+An unused result may indicate a missing assignment or check.
+A `@pure` call can still throw an exception.
+Use the result, or discard it explicitly with `val _ = ...`.
 
 ### Example
 ```tolk twoslash
-@pure
-fun add(a: int, b: int): int { return a + b; }
-
 fun main() {
-    add(1, 2);
-//  ^^^^^^^^^ E006: result of pure function is not used
+    createEmptyCell();
+//  ^^^^^^^^^^^^^^^^^ E006: result of pure function is not used
 }
 ```
 
-<SourceCodeLink href="https://github.com/ton-blockchain/acton/blob/master/crates/tolk-linter/src/rules/ast/pure_function_call_unused.rs#L27" />
+<SourceCodeLink href="https://github.com/ton-blockchain/acton/blob/master/crates/tolk-linter/src/rules/ast/pure_function_call_unused.rs#L26" />

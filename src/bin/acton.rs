@@ -9,7 +9,7 @@ use acton::commands::doctor::doctor_cmd;
 use acton::commands::fmt::fmt_cmd;
 use acton::commands::func2tolk::{default_func2tolk_version, func2tolk_cmd};
 use acton::commands::help::print_command_manual;
-use acton::commands::hooks::{HooksCommand, hooks_cmd};
+use acton::commands::hooks::{GitHook, HooksCommand, hooks_cmd};
 use acton::commands::init::{DEFAULT_APP_DIR, init_cmd};
 use acton::commands::internal::internal_register_contract;
 use acton::commands::library::{fetch_cmd, info_cmd, publish_cmd};
@@ -146,8 +146,16 @@ enum Commands {
             help = "Include the template's TypeScript app scaffold when available"
         )]
         app: bool,
-        #[arg(long, help = "Create and install the default project-local Git hooks")]
-        hooks: bool,
+        #[arg(
+            long,
+            value_enum,
+            num_args = 0..=1,
+            require_equals = true,
+            default_missing_value = "pre-push",
+            value_name = "HOOK",
+            help = "Create and install a Git hook (default: pre-push)"
+        )]
+        hooks: Option<GitHook>,
         #[arg(long, help = "Include an AGENTS.md file with coding-agent guidance")]
         agents: bool,
         #[arg(
@@ -441,9 +449,18 @@ enum Commands {
             long,
             help = "Internal flag for overrides",
             help_heading = "Mutation Testing",
-            hide = true
+            hide = true,
+            conflicts_with = "mutate_overrides_file"
         )]
         mutate_overrides: Option<String>,
+        #[arg(
+            long,
+            help = "Internal file-backed channel for mutation overrides",
+            help_heading = "Mutation Testing",
+            hide = true,
+            conflicts_with = "mutate_overrides"
+        )]
+        mutate_overrides_file: Option<String>,
         #[arg(
             long,
             help = "Contract to mutate during mutation testing",
@@ -473,6 +490,13 @@ enum Commands {
             value_name = "N"
         )]
         mutation_workers: Option<usize>,
+        #[arg(
+            long,
+            help = "Time limit for compiling and testing each mutant in seconds (default: 60)",
+            help_heading = "Mutation Testing",
+            value_name = "SECONDS"
+        )]
+        mutation_timeout: Option<std::num::NonZeroU64>,
         #[arg(
             long,
             value_enum,
@@ -664,6 +688,12 @@ enum Commands {
             help = "Directory to save contract ABI JSON files (default: build/abi/)"
         )]
         output_abi: Option<String>,
+        #[arg(
+            long,
+            value_name = "DIR",
+            help = "Directory to save contract BoC files"
+        )]
+        output_boc: Option<String>,
         #[arg(
             long,
             value_name = "DIR",
@@ -884,16 +914,20 @@ enum Commands {
         command: LibraryCommand,
     },
     #[command(
-        about = "Run Acton's simplified TON development environment",
-        long_about = "Run Acton's fast, deterministic TON development environment for local execution, forked-state workflows, and faucet funding. It produces TON-compatible blocks and exposes LiteAPI, TON Center v2/v3, Streaming API, and Emulate API surfaces used by many contract and dApp workflows.\n\nActon simulated localnet is a custom simplified implementation, not a real TON network or validator cluster. It does not model validators, consensus, shard elections, or the full production node and indexer stack.",
-        after_help = detailed_help_pointer("simulated-localnet")
+        about = "Run an instant local TON simulation with minimal resource use",
+        long_about = "Run Acton's fast, deterministic TON development environment for local execution, forked-state workflows, and faucet funding. It starts instantly, uses very few system resources, and exposes TON-compatible blocks, LiteAPI, TON Center-compatible v2/v3 APIs, Streaming API, and Emulate API.\n\nSimulator is a simplified implementation for contract and dApp development. It does not run validators, consensus, shard elections, or the full production node and indexer stack. Use `acton localnet` when you need real TON validators and full-node behavior",
+        after_help = detailed_help_pointer("simulator")
     )]
-    SimulatedLocalnet {
+    Simulator {
         #[command(subcommand)]
-        command: SimulatedLocalnetCommand,
+        command: SimulatorCommand,
     },
-    #[command(about = "Run and manage real TON development networks")]
-    FullLocalnet {
+    #[command(
+        about = "Run a complete local TON network with real validators and consensus",
+        long_about = "Run a complete TON development environment with local validators, the TON Center v2 API, and a TON Center v3 indexer. It supports workflows that depend on validators, consensus, elections, full-node APIs, or indexed chain data.\n\nLocalnet runs TON nodes and supporting services in Docker. It supports administrative APIs, account imports, and cold snapshots, but starts more slowly and uses more CPU, memory, and disk space. Use `acton simulator` when startup speed, low resource use, forks, or deterministic network control matter more than validator fidelity",
+        after_help = detailed_help_pointer("localnet")
+    )]
+    Localnet {
         #[command(flatten)]
         args: commands::localnet::LocalnetArgs,
     },
@@ -1012,6 +1046,12 @@ enum Commands {
             conflicts_with_all = ["list", "check"]
         )]
         force: bool,
+        #[arg(
+            long,
+            help = "Roll back to the previous version from a local backup",
+            conflicts_with_all = ["version", "trunk", "stable", "force", "list", "check"]
+        )]
+        rollback: bool,
         #[arg(long, help = "List available versions", conflicts_with = "check")]
         list: bool,
         #[arg(long, hide = true, help = "Check for updates and return info as JSON")]
@@ -1084,13 +1124,10 @@ enum Commands {
 }
 
 #[derive(Subcommand, Clone)]
-pub enum SimulatedLocalnetCommand {
+pub enum SimulatorCommand {
     #[command(about = "Start Acton's simplified TON development environment")]
     Start {
-        #[arg(
-            long,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
-        )]
+        #[arg(long, help = "Simulator HTTP port (default: [localnet].port or 5411)")]
         port: Option<u16>,
         #[arg(
             long,
@@ -1106,7 +1143,7 @@ pub enum SimulatedLocalnetCommand {
         #[arg(
             long,
             value_delimiter = ',',
-            help = "Wallet names to auto-fund and deploy on startup (default: [localnet].accounts)",
+            help = "Project wallets to initialize and fund with 100 GRAM (default: [localnet].accounts)",
             value_name = "NAME[,NAME...]"
         )]
         accounts: Option<Vec<String>>,
@@ -1133,12 +1170,12 @@ pub enum SimulatedLocalnetCommand {
             long,
             value_name = "MS",
             value_parser = clap::value_parser!(u64).range(1..),
-            help = "Localnet block production interval, in milliseconds (default: [localnet].block-interval-ms or 500)"
+            help = "Target interval between automatic blocks, in milliseconds (default: [localnet].block-time-ms or 500)"
         )]
-        block_interval_ms: Option<u64>,
+        block_time_ms: Option<u64>,
         #[arg(
             long,
-            help = "Disable automatic block production; mine blocks manually with `acton simulated-localnet mine` (default: [localnet].no-mining)"
+            help = "Disable automatic block production; mine blocks manually with `acton simulator mine` (default: [localnet].no-mining)"
         )]
         no_mining: bool,
         #[arg(
@@ -1148,25 +1185,34 @@ pub enum SimulatedLocalnetCommand {
         mine_empty_blocks: bool,
         #[arg(
             long,
-            help = "Load Localnet state from JSON snapshot before startup",
-            conflicts_with = "db_path", // for now
-            value_name = "PATH"
+            value_name = "BITS",
+            requires = "cross_shard_delay",
+            value_parser = clap::value_parser!(u8).range(1..),
+            help = "Leading account_id bits that identify a virtual shard"
         )]
-        load_state: Option<String>,
+        shard_prefix_bits: Option<u8>,
         #[arg(
             long,
-            help = "Dump Localnet state to JSON snapshot on shutdown",
-            value_name = "PATH"
+            value_name = "BLOCKS",
+            requires = "shard_prefix_bits",
+            value_parser = clap::value_parser!(u32).range(1..),
+            help = "Blocks a cross-shard message waits before delivery"
         )]
-        dump_state: Option<String>,
+        cross_shard_delay: Option<u32>,
         #[arg(
             long,
-            help = "Require a token for all Localnet HTTP API, control, emulate, and streaming endpoints"
+            value_name = "PATH",
+            help = "Snapshot directory (defaults to a directory next to the database, or .acton/simulator/<port>/snapshots)"
+        )]
+        snapshots_dir: Option<PathBuf>,
+        #[arg(
+            long,
+            help = "Require a token for all localnet HTTP API, control, emulate, and streaming endpoints"
         )]
         require_auth: bool,
         #[arg(
             long,
-            help = "Start the LiteAPI server (default port: Localnet HTTP port + 1)"
+            help = "Start the LiteAPI server (default port: localnet HTTP port + 1)"
         )]
         liteapi: bool,
         #[arg(
@@ -1174,7 +1220,7 @@ pub enum SimulatedLocalnetCommand {
             requires = "liteapi",
             value_name = "PORT",
             value_parser = clap::value_parser!(u16).range(1..),
-            help = "LiteAPI server port (default: Localnet HTTP port + 1)"
+            help = "LiteAPI server port (default: localnet HTTP port + 1)"
         )]
         liteapi_port: Option<u16>,
     },
@@ -1193,7 +1239,7 @@ pub enum SimulatedLocalnetCommand {
         #[arg(
             long,
             short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
+            help = "Simulator HTTP port (default: [localnet].port or 5411)"
         )]
         port: Option<u16>,
         #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
@@ -1211,7 +1257,7 @@ pub enum SimulatedLocalnetCommand {
         #[arg(
             long,
             short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
+            help = "Simulator HTTP port (default: [localnet].port or 5411)"
         )]
         port: Option<u16>,
         #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
@@ -1228,7 +1274,7 @@ pub enum SimulatedLocalnetCommand {
         #[arg(
             long,
             short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
+            help = "Simulator HTTP port (default: [localnet].port or 5411)"
         )]
         port: Option<u16>,
         #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
@@ -1241,7 +1287,7 @@ pub enum SimulatedLocalnetCommand {
         #[arg(
             long,
             short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
+            help = "Simulator HTTP port (default: [localnet].port or 5411)"
         )]
         port: Option<u16>,
         #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
@@ -1257,7 +1303,7 @@ pub enum SimulatedLocalnetCommand {
         #[arg(
             long,
             short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
+            help = "Simulator HTTP port (default: [localnet].port or 5411)"
         )]
         port: Option<u16>,
         #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
@@ -1268,7 +1314,7 @@ pub enum SimulatedLocalnetCommand {
         #[arg(
             long,
             short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
+            help = "Simulator HTTP port (default: [localnet].port or 5411)"
         )]
         port: Option<u16>,
         #[arg(long, help = "Print machine-readable JSON")]
@@ -1276,152 +1322,25 @@ pub enum SimulatedLocalnetCommand {
         #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
         auth_token: Option<String>,
     },
-    #[command(about = "Dump or load the current localnet state")]
-    State {
+    #[command(about = "Manage persistent JSON snapshots")]
+    Snapshot {
         #[command(subcommand)]
-        command: SimulatedLocalnetStateCommand,
-    },
-    #[command(about = "Manage named in-memory localnet checkpoints")]
-    Checkpoint {
-        #[command(subcommand)]
-        command: SimulatedLocalnetCheckpointCommand,
-    },
-}
-
-#[derive(Subcommand, Clone)]
-pub enum SimulatedLocalnetStateCommand {
-    #[command(about = "Dump the current localnet state to a JSON file")]
-    Dump {
-        #[arg(help = "Output JSON file", value_name = "PATH")]
-        path: PathBuf,
-        #[arg(long, help = "Overwrite the output file if it already exists")]
-        force: bool,
+        command: commands::simulator::SnapshotCommand,
         #[arg(
             long,
             short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
+            global = true,
+            help = "Simulator HTTP port (default: [localnet].port or 5411)"
         )]
         port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
-        auth_token: Option<String>,
-    },
-    #[command(about = "Replace the current localnet state from a JSON file")]
-    Load {
-        #[arg(help = "State JSON file", value_name = "PATH")]
-        path: PathBuf,
         #[arg(
             long,
-            short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
+            global = true,
+            help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)"
         )]
-        port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
         auth_token: Option<String>,
-    },
-}
-
-#[derive(Subcommand, Clone)]
-pub enum SimulatedLocalnetCheckpointCommand {
-    #[command(about = "Create a named in-memory checkpoint")]
-    Create {
-        #[arg(help = "Checkpoint name", value_name = "NAME")]
-        name: String,
-        #[arg(long, help = "Overwrite an existing checkpoint with the same name")]
-        force: bool,
-        #[arg(
-            long,
-            short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
-        )]
-        port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
-        auth_token: Option<String>,
-    },
-    #[command(about = "List in-memory checkpoints")]
-    List {
-        #[arg(
-            long,
-            short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
-        )]
-        port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
-        auth_token: Option<String>,
-    },
-    #[command(about = "Restore localnet state from a checkpoint")]
-    Restore {
-        #[arg(help = "Checkpoint name", value_name = "NAME")]
-        name: String,
-        #[arg(
-            long,
-            short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
-        )]
-        port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
-        auth_token: Option<String>,
-    },
-    #[command(about = "Delete an in-memory checkpoint")]
-    Delete {
-        #[arg(help = "Checkpoint name", value_name = "NAME")]
-        name: String,
-        #[arg(
-            long,
-            short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
-        )]
-        port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
-        auth_token: Option<String>,
-    },
-    #[command(about = "Delete all in-memory checkpoints")]
-    Clear {
-        #[arg(
-            long,
-            short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
-        )]
-        port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
-        auth_token: Option<String>,
-    },
-    #[command(about = "Export a checkpoint to a JSON file")]
-    Export {
-        #[arg(help = "Checkpoint name", value_name = "NAME")]
-        name: String,
-        #[arg(long, help = "Output JSON file", value_name = "PATH")]
-        out: PathBuf,
-        #[arg(long, help = "Overwrite the output file if it already exists")]
-        force: bool,
-        #[arg(
-            long,
-            short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
-        )]
-        port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
-        auth_token: Option<String>,
-    },
-    #[command(about = "Import a JSON file as an in-memory checkpoint")]
-    Import {
-        #[arg(help = "Checkpoint JSON file to import", value_name = "PATH")]
-        path: PathBuf,
-        #[arg(
-            long,
-            help = "Checkpoint name (defaults to the file stem)",
-            value_name = "NAME"
-        )]
-        name: Option<String>,
-        #[arg(long, help = "Overwrite an existing checkpoint with the same name")]
-        force: bool,
-        #[arg(
-            long,
-            short,
-            help = "Simulated localnet HTTP port (default: [localnet].port or 5411)"
-        )]
-        port: Option<u16>,
-        #[arg(long, help = "Localnet API token (default: ACTON_LOCALNET_AUTH_TOKEN)")]
-        auth_token: Option<String>,
+        #[arg(long, global = true, help = "Print machine-readable JSON")]
+        json: bool,
     },
 }
 
@@ -1721,8 +1640,8 @@ fn root_help(show_global_options: bool) -> StyledStr {
         ("rpc", "<COMMAND>"),
         ("verify", "[CONTRACT_NAME]"),
         ("library", "<COMMAND>"),
-        ("simulated-localnet", "<COMMAND>"),
-        ("full-localnet", "<COMMAND>"),
+        ("simulator", "<COMMAND>"),
+        ("localnet", "<COMMAND>"),
         // ("studio", "<COMMAND>"),
         ("retrace", "<TX_HASH>"),
     ];
@@ -1758,10 +1677,7 @@ fn root_help(show_global_options: bool) -> StyledStr {
         .map(|subcommand| {
             (
                 subcommand.get_name().to_owned(),
-                subcommand
-                    .get_about()
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
+                subcommand.get_about().map_or_default(ToString::to_string),
             )
         })
         .collect::<HashMap<_, _>>();
@@ -1801,10 +1717,9 @@ fn root_help(show_global_options: bool) -> StyledStr {
             let hint = arg
                 .get_value_names()
                 .and_then(|value_names| value_names.first())
-                .map(|value_name| format!("<{value_name}>"))
-                .unwrap_or_default();
+                .map_or_default(|value_name| format!("<{value_name}>"));
 
-            let description = arg.get_help().map(ToString::to_string).unwrap_or_default();
+            let description = arg.get_help().map_or_default(ToString::to_string);
             if description.is_empty() {
                 return None;
             }
@@ -1842,8 +1757,7 @@ fn root_help(show_global_options: bool) -> StyledStr {
         for (name, hint) in entries {
             let description = command_descriptions
                 .get(*name)
-                .map(String::as_str)
-                .unwrap_or_default();
+                .map_or_default(String::as_str);
             let _ = write!(
                 writer,
                 "\n  {command_style}{name:<align_name$}{command_style:#}  "
@@ -2091,10 +2005,7 @@ fn load_project_dotenv(project_roots_configured: bool) {
 
 fn configure_studio_public_network_routing(command: &Commands, project_roots_configured: bool) {
     if !project_roots_configured
-        || matches!(
-            command,
-            Commands::Studio { .. } | Commands::FullLocalnet { .. }
-        )
+        || matches!(command, Commands::Studio { .. } | Commands::Localnet { .. })
         || !configured_manifest_path().is_file()
     {
         return;
@@ -2226,10 +2137,12 @@ fn main() {
             save_test_trace,
             mutate,
             mutate_overrides,
+            mutate_overrides_file,
             mutate_contract,
             mutation_rules_file,
             mutation_session_id,
             mutation_workers,
+            mutation_timeout,
             mutation_diff,
             mutation_diff_ref,
             mutation_levels,
@@ -2283,10 +2196,12 @@ fn main() {
                     save_test_trace,
                     mutate,
                     mutate_overrides,
+                    mutate_overrides_file,
                     mutate_contract,
                     mutation_rules_file,
                     mutation_session_id,
                     mutation_workers,
+                    mutation_timeout,
                     mutation_diff,
                     mutation_diff_ref,
                     mutation_levels,
@@ -2397,6 +2312,7 @@ fn main() {
             out_dir,
             gen_dir,
             output_abi,
+            output_boc,
             output_fift,
             output_sources,
             info,
@@ -2407,6 +2323,7 @@ fn main() {
             out_dir,
             gen_dir,
             output_abi,
+            output_boc,
             output_fift,
             output_sources,
             show_info: info,
@@ -2575,9 +2492,10 @@ fn main() {
             force,
             list,
             check,
+            rollback,
             yes: _,
         } => {
-            let result = up_cmd(version, trunk, stable, force, list, check);
+            let result = up_cmd(version, trunk, stable, force, list, check, rollback);
             if check {
                 report_error_as_json(result);
                 return;
@@ -2650,7 +2568,7 @@ fn main() {
                 .enable_all()
                 .build()
                 .expect("Failed to initialize tokio runtime for language server");
-            rt.block_on(ls_cmd(
+            let result = rt.block_on(ls_cmd(
                 port,
                 stdio,
                 log_file,
@@ -2658,10 +2576,15 @@ fn main() {
                 log_level,
                 stdlib_path,
                 profile,
-            ))
+            ));
+
+            // Tokio's blocking stdin read cannot be cancelled. The LSP session has
+            // finished, so process shutdown must not wait for the client to send EOF.
+            rt.shutdown_background();
+            result
         }
         Commands::InternalRegisterContract { path, id } => internal_register_contract(&path, id),
-        Commands::FullLocalnet { args } => commands::localnet::localnet_cmd(args),
+        Commands::Localnet { args } => commands::localnet::localnet_cmd(args),
         Commands::Studio {
             host,
             port,
@@ -2673,293 +2596,177 @@ fn main() {
                 .expect("Failed to initialize tokio runtime for Studio");
             rt.block_on(commands::studio::studio_start_cmd(host, port, !no_open))
         }
-        Commands::SimulatedLocalnet { command } => {
-            match command {
-                SimulatedLocalnetCommand::Start {
+        Commands::Simulator { command } => match command {
+            SimulatorCommand::Start {
+                port,
+                fork_net,
+                fork_block_number,
+                accounts,
+                db_path,
+                rate_limit,
+                response_delay_ms,
+                block_time_ms,
+                no_mining,
+                mine_empty_blocks,
+                shard_prefix_bits,
+                cross_shard_delay,
+                snapshots_dir,
+                require_auth,
+                liteapi,
+                liteapi_port,
+            } => {
+                let resolved_localnet = resolve_localnet_settings(
                     port,
+                    db_path,
                     fork_net,
                     fork_block_number,
                     accounts,
-                    db_path,
                     rate_limit,
                     response_delay_ms,
-                    block_interval_ms,
+                    block_time_ms,
                     no_mining,
                     mine_empty_blocks,
-                    load_state,
-                    dump_state,
-                    require_auth,
-                    liteapi,
-                    liteapi_port,
-                } => {
-                    let resolved_localnet = resolve_localnet_settings(
-                        port,
-                        db_path,
-                        fork_net,
-                        fork_block_number,
-                        accounts,
-                        rate_limit,
-                        response_delay_ms,
-                        block_interval_ms,
-                        no_mining,
-                        mine_empty_blocks,
-                    );
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    rt.block_on(async {
-                        commands::simulated_localnet::simulated_localnet_start_cmd(
-                            resolved_localnet.port,
-                            resolved_localnet.db_path,
-                            resolved_localnet.fork_net,
-                            resolved_localnet.fork_block_number,
-                            resolved_localnet.accounts,
-                            resolved_localnet.rate_limit,
-                            resolved_localnet.response_delay_ms,
-                            resolved_localnet.block_interval_ms,
-                            resolved_localnet.no_mining,
-                            resolved_localnet.mine_empty_blocks,
-                            load_state,
-                            dump_state,
-                            require_auth,
-                            liteapi,
-                            liteapi_port,
-                        )
+                );
+                let cross_shard_delay =
+                    shard_prefix_bits
+                        .zip(cross_shard_delay)
+                        .map(
+                            |(prefix_bits, delay_blocks)| ton_localnet::CrossShardDelay {
+                                prefix_bits,
+                                delay_blocks,
+                            },
+                        );
+                let rt = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to build tokio runtime");
+                rt.block_on(async {
+                    commands::simulator::simulator_start_cmd(
+                        resolved_localnet.port,
+                        resolved_localnet.db_path,
+                        resolved_localnet.fork_net,
+                        resolved_localnet.fork_block_number,
+                        resolved_localnet.accounts,
+                        resolved_localnet.rate_limit,
+                        resolved_localnet.response_delay_ms,
+                        resolved_localnet.block_time_ms,
+                        resolved_localnet.no_mining,
+                        resolved_localnet.mine_empty_blocks,
+                        cross_shard_delay,
+                        snapshots_dir,
+                        require_auth,
+                        liteapi,
+                        liteapi_port,
+                    )
+                    .await
+                })
+            }
+            SimulatorCommand::Airdrop {
+                address,
+                amount,
+                port,
+                auth_token,
+            } => {
+                let port = resolve_localnet_port(port);
+                let rt = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to build tokio runtime");
+                rt.block_on(async {
+                    commands::simulator::simulator_airdrop_cmd(&address, amount, port, auth_token)
                         .await
-                    })
-                }
-                SimulatedLocalnetCommand::Airdrop {
-                    address,
-                    amount,
-                    port,
-                    auth_token,
-                } => {
-                    let port = resolve_localnet_port(port);
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    rt.block_on(async {
-                        commands::simulated_localnet::simulated_localnet_airdrop_cmd(
-                            &address, amount, port, auth_token,
-                        )
+                })
+            }
+            SimulatorCommand::Mine {
+                blocks,
+                port,
+                auth_token,
+            } => {
+                let port = resolve_localnet_port(port);
+                let rt = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to build tokio runtime");
+                rt.block_on(async {
+                    commands::simulator::simulator_mine_cmd(blocks, port, auth_token).await
+                })
+            }
+            SimulatorCommand::IncreaseTime {
+                seconds,
+                port,
+                auth_token,
+            } => {
+                let port = resolve_localnet_port(port);
+                let rt = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to build tokio runtime");
+                rt.block_on(async {
+                    commands::simulator::simulator_increase_time_cmd(seconds, port, auth_token)
                         .await
-                    })
-                }
-                SimulatedLocalnetCommand::Mine {
-                    blocks,
-                    port,
-                    auth_token,
-                } => {
-                    let port = resolve_localnet_port(port);
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    rt.block_on(async {
-                        commands::simulated_localnet::simulated_localnet_mine_cmd(
-                            blocks, port, auth_token,
-                        )
-                        .await
-                    })
-                }
-                SimulatedLocalnetCommand::IncreaseTime {
-                    seconds,
-                    port,
-                    auth_token,
-                } => {
-                    let port = resolve_localnet_port(port);
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    rt.block_on(async {
-                        commands::simulated_localnet::simulated_localnet_increase_time_cmd(
-                            seconds, port, auth_token,
-                        )
-                        .await
-                    })
-                }
-                SimulatedLocalnetCommand::SetTime {
-                    timestamp,
-                    port,
-                    auth_token,
-                } => {
-                    let port = resolve_localnet_port(port);
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    rt.block_on(async {
-                        commands::simulated_localnet::simulated_localnet_set_time_cmd(
-                            timestamp, port, auth_token,
-                        )
-                        .await
-                    })
-                }
-                SimulatedLocalnetCommand::SetNextBlockTimestamp {
-                    timestamp,
-                    port,
-                    auth_token,
-                } => {
-                    let port = resolve_localnet_port(port);
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    rt.block_on(async {
-                    commands::simulated_localnet::simulated_localnet_set_next_block_timestamp_cmd(
+                })
+            }
+            SimulatorCommand::SetTime {
+                timestamp,
+                port,
+                auth_token,
+            } => {
+                let port = resolve_localnet_port(port);
+                let rt = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to build tokio runtime");
+                rt.block_on(async {
+                    commands::simulator::simulator_set_time_cmd(timestamp, port, auth_token).await
+                })
+            }
+            SimulatorCommand::SetNextBlockTimestamp {
+                timestamp,
+                port,
+                auth_token,
+            } => {
+                let port = resolve_localnet_port(port);
+                let rt = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to build tokio runtime");
+                rt.block_on(async {
+                    commands::simulator::simulator_set_next_block_timestamp_cmd(
                         timestamp, port, auth_token,
                     )
                     .await
                 })
-                }
-                SimulatedLocalnetCommand::Status {
-                    port,
-                    json,
-                    auth_token,
-                } => {
-                    let port = resolve_localnet_port(port);
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    rt.block_on(async {
-                        commands::simulated_localnet::simulated_localnet_status_cmd(
-                            port, json, auth_token,
-                        )
-                        .await
-                    })
-                }
-                SimulatedLocalnetCommand::State { command } => {
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    match command {
-                        SimulatedLocalnetStateCommand::Dump {
-                            path,
-                            force,
-                            port,
-                            auth_token,
-                        } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                                commands::simulated_localnet::simulated_localnet_state_dump_cmd(
-                                    path, force, port, auth_token,
-                                )
-                                .await
-                            })
-                        }
-                        SimulatedLocalnetStateCommand::Load {
-                            path,
-                            port,
-                            auth_token,
-                        } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                                commands::simulated_localnet::simulated_localnet_state_load_cmd(
-                                    path, port, auth_token,
-                                )
-                                .await
-                            })
-                        }
-                    }
-                }
-                SimulatedLocalnetCommand::Checkpoint { command } => {
-                    let rt = tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .build()
-                        .expect("Failed to build tokio runtime");
-                    match command {
-                        SimulatedLocalnetCheckpointCommand::Create {
-                            name,
-                            force,
-                            port,
-                            auth_token,
-                        } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                            commands::simulated_localnet::simulated_localnet_checkpoint_create_cmd(
-                                &name, force, port, auth_token,
-                            )
-                            .await
-                        })
-                        }
-                        SimulatedLocalnetCheckpointCommand::List { port, auth_token } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                            commands::simulated_localnet::simulated_localnet_checkpoint_list_cmd(port, auth_token).await
-                        })
-                        }
-                        SimulatedLocalnetCheckpointCommand::Restore {
-                            name,
-                            port,
-                            auth_token,
-                        } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                            commands::simulated_localnet::simulated_localnet_checkpoint_restore_cmd(
-                                &name, port, auth_token,
-                            )
-                            .await
-                        })
-                        }
-                        SimulatedLocalnetCheckpointCommand::Delete {
-                            name,
-                            port,
-                            auth_token,
-                        } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                            commands::simulated_localnet::simulated_localnet_checkpoint_delete_cmd(
-                                &name, port, auth_token,
-                            )
-                            .await
-                        })
-                        }
-                        SimulatedLocalnetCheckpointCommand::Clear { port, auth_token } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                            commands::simulated_localnet::simulated_localnet_checkpoint_clear_cmd(port, auth_token)
-                                .await
-                        })
-                        }
-                        SimulatedLocalnetCheckpointCommand::Export {
-                            name,
-                            out,
-                            force,
-                            port,
-                            auth_token,
-                        } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                            commands::simulated_localnet::simulated_localnet_checkpoint_export_cmd(
-                                &name, out, force, port, auth_token,
-                            )
-                            .await
-                        })
-                        }
-                        SimulatedLocalnetCheckpointCommand::Import {
-                            path,
-                            name,
-                            force,
-                            port,
-                            auth_token,
-                        } => {
-                            let port = resolve_localnet_port(port);
-                            rt.block_on(async {
-                            commands::simulated_localnet::simulated_localnet_checkpoint_import_cmd(
-                                path, name, force, port, auth_token,
-                            )
-                            .await
-                        })
-                        }
-                    }
-                }
             }
-        }
+            SimulatorCommand::Status {
+                port,
+                json,
+                auth_token,
+            } => {
+                let port = resolve_localnet_port(port);
+                let rt = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to build tokio runtime");
+                rt.block_on(async {
+                    commands::simulator::simulator_status_cmd(port, json, auth_token).await
+                })
+            }
+            SimulatorCommand::Snapshot {
+                command,
+                port,
+                auth_token,
+                json,
+            } => {
+                let port = resolve_localnet_port(port);
+                let rt = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("Failed to build tokio runtime");
+                rt.block_on(commands::simulator::simulator_snapshot_cmd(
+                    command, port, auth_token, json,
+                ))
+            }
+        },
     };
 
     if let Err(err) = result {
@@ -2988,7 +2795,7 @@ const fn command_checks_toolchain_version(command: &Commands) -> bool {
                 | Commands::Completions { .. }
                 | Commands::Doctor
                 | Commands::Studio { .. }
-                | Commands::FullLocalnet { .. }
+                | Commands::Localnet { .. }
                 | Commands::Wrapper(WrapperArgs {
                     catalog: Some(_),
                     ..
@@ -3072,7 +2879,7 @@ struct ResolvedLocalnetSettings {
     accounts: Vec<String>,
     rate_limit: Option<u32>,
     response_delay_ms: Option<u64>,
-    block_interval_ms: u64,
+    block_time_ms: u64,
     no_mining: bool,
     mine_empty_blocks: bool,
 }
@@ -3093,7 +2900,7 @@ fn resolve_localnet_settings(
     cli_accounts: Option<Vec<String>>,
     cli_rate_limit: Option<u32>,
     cli_response_delay_ms: Option<u64>,
-    cli_block_interval_ms: Option<u64>,
+    cli_block_time_ms: Option<u64>,
     cli_no_mining: bool,
     cli_mine_empty_blocks: bool,
 ) -> ResolvedLocalnetSettings {
@@ -3106,9 +2913,9 @@ fn resolve_localnet_settings(
         accounts: cli_accounts.or(config.accounts).unwrap_or_default(),
         rate_limit: cli_rate_limit.or(config.rate_limit),
         response_delay_ms: cli_response_delay_ms.or(config.response_delay_ms),
-        block_interval_ms: cli_block_interval_ms
-            .or(config.block_interval_ms)
-            .unwrap_or(ton_localnet::DEFAULT_BLOCK_INTERVAL_MS),
+        block_time_ms: cli_block_time_ms
+            .or(config.block_time_ms)
+            .unwrap_or(ton_localnet::DEFAULT_BLOCK_TIME_MS),
         no_mining: cli_no_mining || config.no_mining.unwrap_or(false),
         mine_empty_blocks: cli_mine_empty_blocks || config.mine_empty_blocks.unwrap_or(false),
     }
@@ -3248,7 +3055,7 @@ fn setup_logging() -> anyhow::Result<()> {
         .format(|out, message, record| {
             out.finish(format_args!(
                 "[{} {}] {}",
-                chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f"),
+                jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S%.3f"),
                 record.level(),
                 message
             ));
@@ -3293,10 +3100,12 @@ fn create_test_config(
     save_test_trace: Option<String>,
     mutate: bool,
     mutate_overrides: Option<String>,
+    mutate_overrides_file: Option<String>,
     mutate_contract: Option<String>,
     mutation_rules_file: Option<String>,
     mutation_session_id: Option<String>,
     mutation_workers: Option<usize>,
+    mutation_timeout: Option<std::num::NonZeroU64>,
     mutation_diff: Option<MutationDiffMode>,
     mutation_diff_ref: Option<String>,
     mutation_levels: Vec<MutationLevel>,
@@ -3310,6 +3119,10 @@ fn create_test_config(
     ui_port: Option<u16>,
 ) -> anyhow::Result<TestConfig> {
     let acton_config = ActonConfig::load();
+    let mutate_overrides = mutate_overrides_file
+        .map(fs::read_to_string)
+        .transpose()?
+        .or(mutate_overrides);
 
     if let Ok(acton_config) = &acton_config
         && let Some(test_settings) = &acton_config.test
@@ -3381,6 +3194,9 @@ fn create_test_config(
         }
         config.mutation_session_id = mutation_session_id;
         config.mutation_workers = mutation_workers;
+        if let Some(seconds) = mutation_timeout {
+            config.mutation_timeout = std::time::Duration::from_secs(seconds.get());
+        }
         if no_studio_reporting {
             config.studio_reporting = false;
         }
@@ -3424,6 +3240,10 @@ fn create_test_config(
         mutation_rules_file,
         mutation_session_id,
         mutation_workers,
+        mutation_timeout: mutation_timeout
+            .map_or(acton_config::test::DEFAULT_MUTATION_TIMEOUT, |seconds| {
+                std::time::Duration::from_secs(seconds.get())
+            }),
         mutation_diff,
         mutation_diff_ref,
         mutation_levels,

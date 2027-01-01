@@ -107,6 +107,12 @@ characters are removed.
 
 Import an existing mnemonic-based wallet.
 
+The mnemonic scheme defaults to `ton` (24 words). Select `bip39` for a 12- or
+24-word BIP39 phrase, or `rotation` for TG Wallet's anchor and signing halves.
+BIP39 keys use SLIP-0010 Ed25519 at `m/44'/607'/0'`.
+
+Available since trunk.
+
 #### Synopsis
 
 `acton wallet import` [_options_] [_mnemonics_...]
@@ -119,6 +125,18 @@ Import an existing mnemonic-based wallet.
 Mnemonic words for the wallet.
 
 If omitted, Acton prompts interactively.
+{{/option}}
+
+{{#option "`--mnemonic-scheme` _ton|bip39|rotation_" }}
+Select mnemonic validation and key derivation. Acton prompts when this flag is
+omitted in an interactive terminal; otherwise it uses `ton`.
+The choice is saved as `mnemonic-scheme` in the wallet entry.
+
+For `rotation`, use `--version tg-wallet`. Enter 12 words before the first
+rotation or 24 words afterward: the anchor half followed by the signing half.
+Each half is validated independently. The anchor fixes the account address.
+
+Available since trunk.
 {{/option}}
 
 {{#option "`--name` _name_" }}
@@ -288,6 +306,13 @@ secure store.
 - otherwise Acton prompts on a TTY; in non-interactive contexts, provide the
   wallet name explicitly
 
+Available since Acton 1.2.
+
+Wallet V5 derives its address from the selected network's `global-id`.
+Custom networks default to `-3`, matching testnet and localnet. For a custom
+endpoint that uses mainnet wallet addresses, set
+`networks.<name>.global-id = -239` in `Acton.toml`.
+
 ## New And Import Workflow
 
 `wallet new` and `wallet import` share the same storage choices and most of the
@@ -330,7 +355,7 @@ For `wallet airdrop`, the selected backend depends on `--net`.
 
 - `testnet` requests a PoW challenge from the faucet, solves it locally, and
   submits a claim
-- `localnet` sends a fixed faucet transfer through Localnet and waits until the
+- `localnet` sends a fixed faucet transfer through localnet and waits until the
   wallet balance includes the credited amount
 
 After a successful interactive testnet `wallet airdrop`, Acton briefly waits
@@ -362,8 +387,39 @@ Wallets can be stored:
   (`mnemonic-keyring`), environment variables (`mnemonic-env`), or external
   files (`mnemonic-file`) depending on configuration
 
-For local wallets, keyring IDs usually include a project prefix. For global
-wallets, the keyring ID usually matches the wallet name.
+The keyring service is `ton.acton.wallet`. Wallets in one scope share a JSON
+entry that maps wallet names to mnemonics.
+
+- Local wallets use `local:<hash>`, where `<hash>` comes from the project's
+  canonical path.
+- Global wallets use `global`.
+- If the wallet file already contains a keyring ID, Acton reuses that ID.
+
+On macOS, Acton uses the login keychain. Open **Keychain Access** and search
+for `ton.acton.wallet`. These generic password entries do not appear as website
+logins in **Passwords**.
+
+To show a mnemonic, run `acton wallet export-mnemonic <name>` from the project
+directory. The command requires an interactive terminal and asks you to confirm
+the wallet name.
+
+## Wallet ID
+
+Available since trunk.
+
+Set `wallet-id` in a wallet entry to use the same full 32-bit ID on all networks:
+
+```toml
+[wallets.deployer]
+kind = "v5r1"
+wallet-id = 0
+keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+```
+
+The allowed range is `0` to `4294967295`. For V5, an explicit ID is used directly,
+without combining it with the network's `global-id`. Omit the field to keep the
+default for the wallet version and network. Update or remove stale `expected`
+addresses after changing the ID.
 
 ## Security
 
@@ -421,6 +477,6 @@ wallets, the keyring ID usually matches the wallet name.
 
 ## See Also
 
-- `acton help full-localnet`
+- `acton help localnet`
 - [Wallet command guide](https://ton-blockchain.github.io/acton/docs/commands/wallet)
 - [Wallet management guide](https://ton-blockchain.github.io/acton/docs/wallets)

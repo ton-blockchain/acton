@@ -281,6 +281,7 @@ row item.
 
 - `children`: the inline content that owns the hover/focus area.
 - `actions`: one or more `InlineAction` buttons rendered to the right.
+- `actionsClassName`: styles the actions container for a component-specific overlay.
 - `visibility="hover"`: actions are hidden until hover or focus-within, and are
   always visible on coarse pointer devices.
 - `visibility="always"`: actions are always visible.
@@ -414,6 +415,10 @@ their original text.
   disabled state, long inputs and narrow screens
 
 ## MultiValueInput
+
+Suggestions use the same Base UI autocomplete portal as SearchInput so they stay visible above
+dialog footers and scrolling containers. Keep filtering, keyboard navigation, and popup positioning
+inside this component instead of changing dialog overflow or z-index in callers.
 
 Status: ready
 
@@ -641,6 +646,8 @@ owns shortening, copy feedback, focus behavior, and the compact chip visual.
 - `highlighted`: coordinates the chip with another hovered address or trace node.
 - `variant="plain"`: uses the standard text color, removes address hover styling,
   and keeps the copy action visible.
+- `variant="inline"`: keeps the accent color and aligns the address text with
+  other values in a parsed field grid while retaining symmetric hover padding.
 - `copied`: optional external copied state; the component also owns local feedback.
 - `onCopyAddress`: optional application copy handler. Native clipboard copying is
   used when omitted.
@@ -784,6 +791,7 @@ state while metadata lookup and navigation remain caller-owned.
 
 - Pass the already-resolved label and image URL; keep NFT metadata APIs outside
   `@acton/ui`.
+- Use the `image` slot when the caller controls loading, fallbacks, or image visibility.
 - Use `onImageError` when the caller owns a fallback image chain.
 - Use `onClick` for navigation instead of wrapping the chip in a link or button.
 - Do not add underlines or replace the positive asset color on hover.
@@ -824,13 +832,23 @@ address, boolean, null, void, array, object, and map nodes recursively.
 - Pass `fieldName` for isolated scalars when field-sensitive hex or coin display
   rules should apply.
 - Pass `rawValue` on a scalar to enable the shared compact copy action.
+- Use `typeName: "TonDnsDomain"` for a decoded full .ton name. Pass
+  `onDomainClick` from the host to resolve and open it in the current network;
+  without that callback, the name remains copyable text.
+- Use `typeName: "OffchainUrl"` for a decoded metadata URI. HTTP and HTTPS
+  values render as external links; other URI schemes remain copyable text.
 - For a scalar with `typeName: "Cell"` and `rawValue`, pass `onCellInspect` to
   add the shared Cell Inspector action. Keep routing and inspector ownership in
   the host application.
 - For a scalar with `typeName: "Cell"`, `rawValue`, and a field name containing
   `code` or `cell`, pass `renderCodeCellDetails` to add the shared code-inspector
   action. Keep BoC decoding, source lookup, and disassembly in domain code.
-- Reuse ContractChip metadata and `formatAddress` for address nodes.
+- Address nodes use a full, inline AddressChip by default. Set
+  `addressMode="contract"` when transaction details should show the contract
+  letter and name. Pass `formatAddress` for network-specific address formatting.
+- Pass `renderAddress` when the host has an address component with richer
+  metadata or network-specific tooltip variants; it applies recursively to
+  nested addresses in plain mode.
 - Arrays and maps with more than eight entries start collapsed and use a bounded
   component-owned scroll area when expanded. Objects keep their natural layout.
 - Do not duplicate the recursive array, object, or map layout in callers.
@@ -867,7 +885,8 @@ domain code.
 - Pass `{ name, value }` as `ParsedStorageValue`; richer decoded storage records
   are structurally compatible.
 - Build the diff once outside render when the before/after values are stable.
-- Pass ContractChip metadata and `formatAddress` for address leaves.
+- Address leaves follow ParsedValueView's `addressMode`; set it to `"contract"`
+  for transaction details that should show contract metadata.
 - Provide a `ParsedValueDiff` directly only when comparison already belongs to
   domain code.
 - Array and map diffs hide unchanged entries by default and expose them through

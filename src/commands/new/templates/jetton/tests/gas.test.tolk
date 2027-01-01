@@ -85,7 +85,7 @@ get fun `test gas: transfer with forward amount requires second forward fee`() {
     val minWithoutForward = calcMinimalTransferAmount(0, fwdFee) + MIN_EDGE_DELTA;
     val minMissingSecondFee = minWithoutForward + DEFAULT_FORWARD_TON_AMOUNT;
     val minWithForward = calcMinimalTransferAmount(DEFAULT_FORWARD_TON_AMOUNT, fwdFee) +
-    MIN_EDGE_DELTA;
+        MIN_EDGE_DELTA;
 
     expect(minWithForward).toEqual(minWithoutForward + DEFAULT_FORWARD_TON_AMOUNT + fwdFee);
 
@@ -106,12 +106,25 @@ get fun `test gas: transfer with forward amount requires second forward fee`() {
         body,
         bounce: false,
         dest: wallet.address,
-        value: minWithForward + fwdFee,
+        value: minWithForward,
     });
     val enoughRes = net.send(deployer.address, enoughMsg);
     expect(enoughRes).toHaveSuccessfulTx<AskToTransfer>({
         from: deployer.address,
         to: wallet.address,
+    });
+
+    val edgeFailMsg = createMessage({
+        body,
+        bounce: false,
+        dest: wallet.address,
+        value: minWithForward - MIN_EDGE_DELTA,
+    });
+    val edgeFailRes = net.send(deployer.address, edgeFailMsg);
+    expect(edgeFailRes).toHaveFailedTx<AskToTransfer>({
+        from: deployer.address,
+        to: wallet.address,
+        exitCode: Errors.NotEnoughGas,
     });
 }
 
@@ -130,7 +143,7 @@ get fun `test gas: transfer forward fees should follow config`() {
 
     val fwdFeeBefore = estimateBodyForwardFee(body);
     val minimalBefore = calcMinimalTransferAmount(DEFAULT_FORWARD_TON_AMOUNT, fwdFeeBefore) +
-    MIN_EDGE_DELTA;
+        MIN_EDGE_DELTA;
 
     var config = testing.getConfig();
     var msgPrices = config.getMsgForwardPrices(BASECHAIN);
@@ -141,7 +154,7 @@ get fun `test gas: transfer forward fees should follow config`() {
 
     val fwdFeeAfter = estimateBodyForwardFee(body);
     var minimalAfter = calcMinimalTransferAmount(DEFAULT_FORWARD_TON_AMOUNT, fwdFeeAfter) +
-    MIN_EDGE_DELTA;
+        MIN_EDGE_DELTA;
 
     expect(fwdFeeBefore).toBeLess(fwdFeeAfter);
     expect(minimalBefore).toBeLess(minimalAfter);
@@ -213,7 +226,7 @@ get fun `test gas: transfer gas fee should follow config`() {
 
     val fwdFee = estimateBodyForwardFee(body);
     val minimalBefore = calcMinimalTransferAmount(DEFAULT_FORWARD_TON_AMOUNT, fwdFee) +
-    MIN_EDGE_DELTA;
+        MIN_EDGE_DELTA;
 
     var config = testing.getConfig();
     var gasPrices = config.getGasPrices(BASECHAIN);
@@ -224,7 +237,7 @@ get fun `test gas: transfer gas fee should follow config`() {
     expect(testing.setConfig(config)).toEqual(true);
 
     val minimalAfter = calcMinimalTransferAmount(DEFAULT_FORWARD_TON_AMOUNT, fwdFee) +
-    MIN_EDGE_DELTA;
+        MIN_EDGE_DELTA;
     expect(minimalBefore).toBeLess(minimalAfter);
 
     val enough = createMessage({
@@ -268,7 +281,7 @@ get fun `test gas: transfer storage fee should follow config`() {
 
     val fwdFee = estimateBodyForwardFee(body);
     val minimalBefore = calcMinimalTransferAmount(DEFAULT_FORWARD_TON_AMOUNT, fwdFee) +
-    MIN_EDGE_DELTA;
+        MIN_EDGE_DELTA;
 
     var config = testing.getConfig();
     var storagePrices = config.getStoragePrices();
@@ -280,7 +293,7 @@ get fun `test gas: transfer storage fee should follow config`() {
     expect(testing.setConfig(config)).toEqual(true);
 
     val minimalAfter = calcMinimalTransferAmount(DEFAULT_FORWARD_TON_AMOUNT, fwdFee) +
-    MIN_EDGE_DELTA;
+        MIN_EDGE_DELTA;
     expect(minimalBefore).toBeLess(minimalAfter);
 
     val enough = createMessage({
@@ -299,7 +312,7 @@ get fun `test gas: transfer storage fee should follow config`() {
         body,
         bounce: false,
         dest: wallet.address,
-        value: minimalBefore,
+        value: minimalBefore - MIN_EDGE_DELTA,
     });
     val failRes = net.send(deployer.address, fail);
     expect(failRes).toHaveFailedTx<AskToTransfer>({

@@ -15,11 +15,27 @@ pub(super) fn render_compose(image: &str, config: &NetworkConfig, nodes: &[Node]
     let ports = config.ports();
 
     COMPOSE_TEMPLATE
+        .replace(
+            "__LOCALTON_GENESIS__",
+            &config.genesis.as_ref().map_or_else(String::new, |genesis| {
+                let json = serde_json::to_string(genesis)
+                    .expect("genesis contains serializable scalar values");
+                // JSON strings are valid YAML scalars, including their escaping.
+                format!(
+                    "LOCALTON_GENESIS_JSON: {}",
+                    serde_json::to_string(&json).expect("JSON string")
+                )
+            }),
+        )
         .replace("__LOCALTON_IMAGE__", image)
         .replace("__LOCALTON_V2_PORT__", &ports.api_v2.to_string())
         .replace("__LOCALTON_V3_PORT__", &ports.api_v3.to_string())
         .replace("__LOCALTON_ADMIN_PORT__", &ports.admin.to_string())
         .replace("__LOCALTON_CONFIG_PORT__", &ports.config.to_string())
+        .replace(
+            "__LOCALTON_LITESERVER_PORT__",
+            &ports.liteserver.to_string(),
+        )
         .replace(
             "__LOCALTON_OBSERVABILITY_PORT__",
             &ports.observability.to_string(),
@@ -42,7 +58,14 @@ pub(super) fn render_compose(image: &str, config: &NetworkConfig, nodes: &[Node]
         )
         .replace(
             "__LOCALTON_IMPORTED_ACCOUNTS__",
-            &render_imported_account_args(&config.imported_account_bocs),
+            &render_imported_account_args(
+                config.imported_account_bocs.iter().chain(
+                    config
+                        .startup_wallets
+                        .iter()
+                        .map(|wallet| &wallet.shard_account_boc_hex),
+                ),
+            ),
         )
         .replace("__LOCALTON_JOIN_VOLUMES__", &render_join_volumes(nodes))
         .replace("__LOCALTON_JOIN_NODES__", &render_join_nodes(image, nodes))
@@ -84,10 +107,101 @@ fn render_join_volumes(nodes: &[Node]) -> String {
         .join("\n  ")
 }
 
-fn render_imported_account_args(imported_account_bocs: &[String]) -> String {
+fn render_imported_account_args<'a>(
+    imported_account_bocs: impl Iterator<Item = &'a String>,
+) -> String {
     imported_account_bocs
-        .iter()
         .flat_map(|boc| ["- --add-account".to_owned(), format!("- \"{boc}\"")])
         .collect::<Vec<_>>()
         .join("\n      ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::StartupWallet;
+
+    #[test]
+    fn genesis_contains_imports_and_startup_wallets_after_reload() {
+        let config = NetworkConfig {
+            genesis: None,
+            port_base: 19000,
+            ports: None,
+            block_time_ms: None,
+            election_time_seconds: None,
+            imported_account_bocs: vec!["aabb".into()],
+            startup_wallets: vec![StartupWallet {
+                name: "deployer".into(),
+                shard_account_boc_hex: "ccdd".into(),
+            }],
+        };
+        let saved = serde_json::to_string(&config).unwrap();
+        let restored = serde_json::from_str(&saved).unwrap();
+        let compose = render_compose("localton", &restored, &[]);
+        let accounts = compose
+            .lines()
+            .skip_while(|line| !line.contains("--add-account"))
+            .take(4)
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join("\n");
+        expect_test::expect![[r#"
+            - --add-account
+            - "aabb"
+            - --add-account
+            - "ccdd""#]]
+        .assert_eq(&accounts);
+    }
+
+    #[test]
+    fn publishes_liteserver_with_matching_host_config_port() {
+        let mut config = NetworkConfig {
+            genesis: None,
+            port_base: 19000,
+            ports: None,
+            block_time_ms: None,
+            election_time_seconds: None,
+            imported_account_bocs: Vec::new(),
+            startup_wallets: Vec::new(),
+        };
+        let mut samples = Vec::new();
+        for custom_port in [None, Some(23456)] {
+            let mut ports = config.ports();
+            if let Some(port) = custom_port {
+                ports.liteserver = port;
+            }
+            config.ports = Some(ports);
+            let saved = serde_json::to_string(&config).unwrap();
+            let restored = serde_json::from_str(&saved).unwrap();
+            let compose = render_compose("localton", &restored, &[]);
+            samples.push(
+                compose
+                    .lines()
+                    .filter(|line| {
+                        line.contains("LOCALTON_HOST_LITESERVER_PORT:")
+                            || line.trim_start().starts_with("- \"127.0.0.1:")
+                    })
+                    .map(str::trim)
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
+        }
+        expect_test::expect![[r#"
+            LOCALTON_HOST_LITESERVER_PORT: "19005"
+            - "127.0.0.1:19000:18000"
+            - "127.0.0.1:19001:18001"
+            - "127.0.0.1:19002:18002"
+            - "127.0.0.1:19004:18007"
+            - "127.0.0.1:19005:18004"
+            - "127.0.0.1:19003:18003"
+
+            LOCALTON_HOST_LITESERVER_PORT: "23456"
+            - "127.0.0.1:19000:18000"
+            - "127.0.0.1:19001:18001"
+            - "127.0.0.1:19002:18002"
+            - "127.0.0.1:19004:18007"
+            - "127.0.0.1:23456:18004"
+            - "127.0.0.1:19003:18003""#]]
+        .assert_eq(&samples.join("\n\n"));
+    }
 }

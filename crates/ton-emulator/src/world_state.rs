@@ -7,7 +7,13 @@
 use acton_config::config::{ActonConfig, project_root as configured_project_root};
 use anyhow::{Context, anyhow};
 use base64::Engine;
-use num_traits::cast::ToPrimitive;
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, CellFamily, HashBytes, Lazy, Store};
+use rston::dict;
+use rston::models::{
+    Account, AccountState, CurrencyCollection, IntAddr, OptionalAccount, ShardAccount, StateInit,
+    StdAddr, StdAddrFormat, StorageInfo,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -22,13 +28,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ton_api::TonApiClient;
 use ton_executor::{DEFAULT_CONFIG, DEFAULT_CONFIG_CELL, DEFAULT_CONFIG_DICT};
 use ton_networks::Network;
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, CellFamily, HashBytes, Lazy, Store};
-use tycho_types::dict;
-use tycho_types::models::{
-    Account, AccountState, CurrencyCollection, IntAddr, OptionalAccount, ShardAccount, StateInit,
-    StdAddr, StdAddrFormat, StorageInfo,
-};
 
 const WORLD_STATE_SNAPSHOT_VERSION: u32 = 1;
 const FORK_ACCOUNT_CACHE_SCHEMA_VERSION: u32 = 1;
@@ -519,9 +518,8 @@ impl RemoteAccountState {
 
         let balance = info
             .balance
-            .to_bigint()?
-            .to_u128()
-            .ok_or_else(|| anyhow!("Failed to convert balance to u128"))?;
+            .parse::<u128>()
+            .context("Failed to convert balance to u128")?;
 
         let account_state = match info.state.as_str() {
             "active" => AccountState::Active(StateInit {
@@ -573,8 +571,7 @@ impl RemoteAccountState {
         if self.api_client.get().is_none() {
             let custom_networks = ActonConfig::load()
                 .ok()
-                .map(|config| config.custom_networks())
-                .unwrap_or_default();
+                .map_or_default(|config| config.custom_networks());
             let client = TonApiClient::new(self.fork_net.clone(), custom_networks)?;
             let _ = self.api_client.set(client);
         }

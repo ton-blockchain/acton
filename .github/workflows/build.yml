@@ -47,7 +47,7 @@ jobs:
 
     steps:
       - name: Check out Acton repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -73,7 +73,7 @@ jobs:
           echo "packages_only=${packages_only}" >> "${GITHUB_OUTPUT}"
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -82,13 +82,13 @@ jobs:
         run: rustup toolchain install
 
       - name: Installing additional Rust components
-        uses: taiki-e/install-action@84f5ac3124727fb3d284d4d22ee9ab3654fd09a6 # v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0,nextest@0.9.143
           fallback: none
 
       - name: Set up Go for wrapper integration tests
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        uses: actions/setup-go@v6.5.0
         with:
           go-version: "1.26.3"
 
@@ -115,11 +115,11 @@ jobs:
           rm llvm.sh
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        uses: oven-sh/setup-bun@v2.2.0
 
       - name: Restore Bun cache
         id: bun-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: &linux-build-ui-bun-cache-path |
             ~/.bun/install/cache
@@ -129,7 +129,7 @@ jobs:
 
       - name: Restore Playwright cache
         id: ui-e2e-playwright-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: &linux-ui-e2e-playwright-cache-path |
             ~/.cache/ms-playwright
@@ -170,9 +170,9 @@ jobs:
 
       - name: Upload Test UI E2E artifacts
         if: failure() && steps.test-ui-e2e.outcome == 'failure'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
-          name: test-ui-e2e-results
+          name: test-ui-e2e-results-${{ matrix.arch }}
           path: test-results/acton-test-ui-e2e
           retention-days: 1
           if-no-files-found: ignore
@@ -187,9 +187,9 @@ jobs:
 
       - name: Upload Explorer UI E2E artifacts
         if: failure() && steps.explorer-ui-e2e.outcome == 'failure'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
-          name: explorer-ui-e2e-results
+          name: explorer-ui-e2e-results-${{ matrix.arch }}
           path: test-results/acton-ui-e2e
           retention-days: 1
           if-no-files-found: ignore
@@ -201,14 +201,14 @@ jobs:
 
       - name: Save Bun cache
         if: github.ref == 'refs/heads/master' && steps.bun-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@v6.1.0
         with:
           path: *linux-build-ui-bun-cache-path
           key: ${{ steps.bun-cache.outputs.cache-primary-key }}
 
       - name: Save Playwright cache
         if: github.ref == 'refs/heads/master' && steps.ui-e2e-playwright-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@v6.1.0
         with:
           path: *linux-ui-e2e-playwright-cache-path
           key: ${{ steps.ui-e2e-playwright-cache.outputs.cache-primary-key }}
@@ -220,7 +220,7 @@ jobs:
 
       - name: Upload trunk archive artifact
         if: github.ref == 'refs/heads/master' && github.repository == 'ton-blockchain/acton'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: artifacts-${{ env.TARGET_NAME }}
           path: |
@@ -250,12 +250,12 @@ jobs:
 
     steps:
       - name: Check out Acton repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -264,7 +264,7 @@ jobs:
         run: rustup toolchain install
 
       - name: Installing additional Rust components
-        uses: taiki-e/install-action@84f5ac3124727fb3d284d4d22ee9ab3654fd09a6 # v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0,cargo-shear@1.13.4,typos@1.49.0
           fallback: none
@@ -305,7 +305,7 @@ jobs:
 
     steps:
       - name: Check out Acton repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -331,7 +331,7 @@ jobs:
           echo "packages_only=${packages_only}" >> "${GITHUB_OUTPUT}"
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -340,13 +340,13 @@ jobs:
         run: rustup toolchain install
 
       - name: Installing additional Rust components
-        uses: taiki-e/install-action@84f5ac3124727fb3d284d4d22ee9ab3654fd09a6 # v2.87.7
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just@1.58.0,nextest@0.9.143
           fallback: none
 
       - name: Set up Go for wrapper integration tests
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        uses: actions/setup-go@v6.5.0
         with:
           go-version: "1.26.3"
 
@@ -364,11 +364,11 @@ jobs:
           tar -C objs -xzf "${RUNNER_TEMP}/${ARCHIVE_NAME}"
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        uses: oven-sh/setup-bun@v2.2.0
 
       - name: Restore Bun cache
         id: bun-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: &macos-build-ui-bun-cache-path |
             ~/.bun/install/cache
@@ -405,7 +405,7 @@ jobs:
 
       - name: Save Bun cache
         if: github.ref == 'refs/heads/master' && steps.bun-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@v6.1.0
         with:
           path: *macos-build-ui-bun-cache-path
           key: ${{ steps.bun-cache.outputs.cache-primary-key }}
@@ -417,7 +417,7 @@ jobs:
 
       - name: Upload trunk archive artifact
         if: github.ref == 'refs/heads/master' && github.repository == 'ton-blockchain/acton'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: artifacts-${{ env.TARGET_NAME }}
           path: |
@@ -446,7 +446,7 @@ jobs:
 
     steps:
       - name: Download trunk archives
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: artifacts-*
           path: artifacts

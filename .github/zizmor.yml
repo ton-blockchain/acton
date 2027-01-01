@@ -8,7 +8,6 @@ rules:
   template-injection:
     ignore:
       - release.yml
-  secrets-outside-env:
+  cache-poisoning:
     ignore:
-      - build.yml # secrets.ACTON_PUBLIC
-      - release-objs.yml # secrets.ACTON_PUBLIC
+      - build-localton-docker-image.yml

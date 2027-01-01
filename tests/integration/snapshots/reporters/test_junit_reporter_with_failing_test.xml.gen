@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="test-results" tests="2" failures="2" errors="0">
-    <testsuite name="counter.test.tolk" tests="2" disabled="0" errors="0" failures="2" timestamp="[DATE]" [TIME]>
+<testsuites name="test-results" tests="2" skipped="0" failures="2" errors="0">
+    <testsuite name="counter.test.tolk" tests="2" skipped="0" errors="0" failures="2" timestamp="[DATE]" [TIME]>
         <properties>
             <property name="file.path" value="[ROOT]/tests/counter.test.tolk"/>
         </properties>

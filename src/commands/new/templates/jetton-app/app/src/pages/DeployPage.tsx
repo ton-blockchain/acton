@@ -72,8 +72,8 @@ export function DeployPage({ network }: Props) {
       return;
     }
 
-    const dec = parseInt(decimals);
-    if (isNaN(dec) || dec < 0 || dec > 18) {
+    const dec = parseInt(decimals, 10);
+    if (Number.isNaN(dec) || dec < 0 || dec > 18) {
       setStatus({
         type: 'error',
         message: 'Decimals must be between 0 and 18',
@@ -82,7 +82,7 @@ export function DeployPage({ network }: Props) {
     }
 
     const mintAmountParsed = parseFloat(mintAmount);
-    if (isNaN(mintAmountParsed) || mintAmountParsed <= 0) {
+    if (Number.isNaN(mintAmountParsed) || mintAmountParsed <= 0) {
       setStatus({ type: 'error', message: 'Enter a valid mint amount' });
       return;
     }
@@ -395,9 +395,9 @@ function TokenPreview({
   const [imgError, setImgError] = useState(false);
   const initial = symbol.charAt(0).toUpperCase();
 
-  const dec = parseInt(decimals) || 9;
+  const dec = parseInt(decimals, 10) || 9;
   const supplyNum = parseFloat(supply);
-  const formattedSupply = !isNaN(supplyNum)
+  const formattedSupply = !Number.isNaN(supplyNum)
     ? supplyNum.toLocaleString('en-US', { maximumFractionDigits: 0 })
     : '0';
 

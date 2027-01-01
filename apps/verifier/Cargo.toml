@@ -2,6 +2,7 @@
 name = "verifier"
 description = "TON smart contract source verification service"
 version = { workspace = true }
+default-run = "verifier"
 publish = false
 authors = { workspace = true }
 edition = { workspace = true }
@@ -9,13 +10,21 @@ rust-version = { workspace = true }
 repository = { workspace = true }
 license = { workspace = true }
 
+[[bin]]
+name = "verifier-cli"
+path = "verifier-cli/main.rs"
+
+[[bin]]
+name = "github-app-credential"
+path = "github-app-credential/main.rs"
+
 [workspace]
 
 [workspace.package]
 version = "0.1.0"
 authors = ["TON Core"]
 edition = "2024"
-rust-version = "1.97.1"
+rust-version = "1.100.0"
 repository = "https://github.com/ton-blockchain/acton"
 license = "MIT OR Apache-2.0"
 
@@ -56,29 +65,38 @@ cognitive_complexity = "allow"
 too_many_lines = "allow"
 
 [dependencies]
-async-trait = "0.1"
+async-trait = "0.1.92"
 axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
+clap = { version = "4.5", features = ["derive", "env"] }
 dunce = "1.0.5"
+form_urlencoded = "1"
 hex = "0.4"
+httpdate = "1"
 include_dir = "0.7"
+inquire = { version = "0.9.1", default-features = false, features = ["crossterm"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-rusqlite = { version = "0.37", features = ["bundled"] }
+ring = "0.17.14"
+rston = { path = "../../libs/rston" }
+rustls-pki-types = "1.14"
+rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "time"] }
+tokio = { version = "1.53.3", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
 toml = "0.9"
 tower-http = { version = "0.6", features = ["compression-br", "compression-gzip"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
-tycho-types = "0.3.0"
 utoipa = { version = "5.5", features = ["axum_extras", "macros"] }
+zeroize = "1.9"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 
 [build-dependencies]
-chrono = "0.4"
+time = "0.3"

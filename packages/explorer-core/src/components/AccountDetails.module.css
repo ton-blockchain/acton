@@ -64,7 +64,7 @@
 }
 
 .table th:first-child {
-  padding-left: var(--acton-space-5);
+  padding-left: var(--acton-space-4);
 }
 
 .table th:last-child {
@@ -82,8 +82,8 @@
 }
 
 .historyContent tbody > tr > td {
-  padding-top: 12px !important;
-  padding-bottom: 12px !important;
+  padding-top: 9px !important;
+  padding-bottom: 9px !important;
 }
 
 .addressWrapper {
@@ -130,6 +130,7 @@
 }
 
 .primaryTabs {
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -153,6 +154,7 @@
 }
 
 .tab {
+  position: relative;
   min-height: 34px;
   padding: 0 10px;
   color: var(--acton-color-text-muted);
@@ -188,8 +190,11 @@
 }
 
 .tab:hover {
-  background: var(--acton-color-surface-hover);
   color: var(--acton-color-text);
+}
+
+.tabActions .tab:hover {
+  background: var(--acton-color-surface-hover);
 }
 
 .tab:hover .tabIcon {
@@ -198,6 +203,18 @@
 
 .tabActive {
   color: var(--acton-color-text);
+}
+
+.primaryTabs .tab:focus-visible {
+  outline: 1px solid var(--acton-color-text-muted);
+  outline-offset: -2px;
+}
+
+.tabHighlight {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background: var(--acton-color-surface-active);
 }
 
@@ -301,6 +318,7 @@
 }
 
 .segmentedControl {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 3px;
@@ -310,6 +328,8 @@
 }
 
 .segmentedOption {
+  position: relative;
+  z-index: 1;
   min-height: 34px;
   border: 0;
   border-radius: 9px;
@@ -329,11 +349,21 @@
 }
 
 .segmentedOptionActive {
-  background: var(--acton-color-surface-active);
   color: var(--acton-color-text);
 }
 
+.segmentedHighlight {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  z-index: 0;
+  width: calc((100% - 6px) / 2);
+  border-radius: 9px;
+  background: var(--acton-color-surface-active);
+  pointer-events: none;
+}
+
 .timeFormatGrid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
@@ -343,8 +373,26 @@
   background: color-mix(in srgb, var(--acton-color-canvas) 72%, transparent);
 }
 
+.timeFormatHighlight,
+.timeFormatHighlightMobile {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  box-sizing: border-box;
+  width: calc(100% / 3);
+  border: 2px solid var(--acton-color-accent);
+  border-radius: 13px;
+  background: var(--acton-color-surface-active);
+  pointer-events: none;
+}
+
+.timeFormatHighlightMobile {
+  display: none;
+}
+
 .timeFormatOption {
   position: relative;
+  z-index: 1;
   min-width: 0;
   min-height: 72px;
   padding: 9px 8px;
@@ -366,7 +414,7 @@
     color var(--acton-duration-fast);
 }
 
-.timeFormatOption:first-child {
+.timeFormatOption:first-of-type {
   border-left: 0;
 }
 
@@ -375,19 +423,8 @@
 }
 
 .timeFormatOptionActive {
-  background: var(--acton-color-surface-active);
+  border-left-color: transparent;
   color: var(--acton-color-text);
-  z-index: 1;
-  box-shadow: none;
-}
-
-.timeFormatOptionActive::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--acton-color-accent);
-  border-radius: 13px;
-  pointer-events: none;
 }
 
 .timeFormatOptionActive + .timeFormatOption {
@@ -518,6 +555,22 @@
 @media (prefers-reduced-motion: reduce) {
   .newTransactionRow {
     animation: none;
+  }
+}
+
+@keyframes historyRowAppear {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .historyContent tbody > tr.row {
+    animation: historyRowAppear 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
 
@@ -709,6 +762,14 @@
   max-width: 100%;
 }
 
+.actionFailed {
+  color: var(--acton-color-danger-text);
+}
+
+:global(.dark-theme) .actionFailed {
+  color: #ed7466;
+}
+
 .actionIcon {
   width: 16px;
   height: 16px;
@@ -812,6 +873,27 @@ th.valueContainer {
   font-size: var(--acton-font-size-sm);
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
+}
+
+.historyNftValue {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.historyValue .historyNftChip {
+  gap: 6px;
+  padding: 1px 7px 1px 2px;
+  border-radius: 6px;
+}
+
+.historyValue .historyNftChipWithoutImage {
+  padding-left: 7px;
+}
+
+.historyNftChip > span:first-child:not(:last-child) {
+  width: 18px;
+  height: 18px;
 }
 
 .swapValue {
@@ -1066,10 +1148,13 @@ th.valueContainer {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "action value"
-      "address address"
-      "technical time";
+      "address time";
     gap: 8px 12px;
     padding: 14px 16px;
+  }
+
+  .historyContent tbody > tr:first-child {
+    border-top: 0 !important;
   }
 
   .historyContent tbody > tr > td {
@@ -1082,6 +1167,7 @@ th.valueContainer {
 
   .historyContent tbody > tr > .actionColumn {
     grid-area: action;
+    align-self: start;
   }
 
   .historyContent tbody > tr > td:nth-child(3) {
@@ -1089,7 +1175,8 @@ th.valueContainer {
   }
 
   .historyContent tbody > tr > .technicalColumn {
-    grid-area: technical;
+    grid-row: 3;
+    grid-column: 1 / -1;
     align-self: center;
   }
 
@@ -1106,22 +1193,43 @@ th.valueContainer {
 
   .historyContent tbody > tr > .valueContainer {
     grid-area: value;
-    align-self: center;
+    align-self: start;
+    justify-self: end;
     width: auto;
     min-width: 0;
+  }
+
+  .historyContent tbody > tr:has(.swapValue) {
+    grid-template-areas:
+      "action action"
+      "address address"
+      "value value"
+      "technical time";
+  }
+
+  .historyContent tbody > tr:has(.swapValue) > .technicalColumn {
+    grid-area: technical;
   }
 
   .historyContent .addressWrapper {
     overflow: hidden;
   }
 
+  .historyContent .actionText,
+  .mobileCardTable .actionText {
+    white-space: normal;
+  }
+
   .historyContent .technicalLabel {
     max-width: min(100%, 19rem);
   }
 
-  .historyContent .emptyRow,
-  .historyContent .skeletonRow {
+  .historyContent .emptyRow {
     grid-template-areas: none;
+  }
+
+  .historyContent .skeletonRow > .technicalColumn {
+    display: none;
   }
 
   .historyContent .emptyCell {
@@ -1150,8 +1258,7 @@ th.valueContainer {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "action value"
-      "address address"
-      "technical time";
+      "address time";
     gap: 8px 12px;
     padding: 14px 16px;
     border-top: 1px solid var(--acton-color-border);
@@ -1172,13 +1279,23 @@ th.valueContainer {
 
   .mobileCardTable [data-mobile-area="action"] {
     grid-area: action;
+    align-self: start;
   }
 
   .mobileCardTable [data-mobile-area="value"] {
     grid-area: value;
-    align-self: center;
+    align-self: start;
+    justify-self: end;
     width: auto;
     min-width: 0;
+  }
+
+  .mobileCardTable tbody > tr:has(.swapValue) {
+    grid-template-areas:
+      "action action"
+      "address address"
+      "value value"
+      "technical time";
   }
 
   .mobileCardTable [data-mobile-area="address"] {
@@ -1186,8 +1303,13 @@ th.valueContainer {
   }
 
   .mobileCardTable [data-mobile-area="technical"] {
-    grid-area: technical;
+    grid-row: 3;
+    grid-column: 1 / -1;
     align-self: center;
+  }
+
+  .mobileCardTable tbody > tr:has(.swapValue) > [data-mobile-area="technical"] {
+    grid-area: technical;
   }
 
   .mobileCardTable [data-mobile-area="technical"]:empty {
@@ -1233,6 +1355,17 @@ th.valueContainer {
 
   .timeFormatGrid {
     grid-template-columns: 1fr;
+    grid-template-rows: repeat(3, minmax(56px, 1fr));
+  }
+
+  .timeFormatHighlight {
+    display: none;
+  }
+
+  .timeFormatHighlightMobile {
+    display: block;
+    width: 100%;
+    height: calc(100% / 3);
   }
 
   .timeFormatOption {
@@ -1241,7 +1374,29 @@ th.valueContainer {
     border-top: 1px solid var(--acton-color-border);
   }
 
-  .timeFormatOption:first-child {
+  .timeFormatOption:first-of-type {
     border-top: 0;
   }
+
+  .timeFormatOptionActive,
+  .timeFormatOptionActive + .timeFormatOption {
+    border-top-color: transparent;
+  }
+}
+
+@media (max-width: 360px) {
+  .historyContent tbody > tr:has(.swapValue) > .valueContainer,
+  .mobileCardTable tbody > tr:has(.swapValue) > [data-mobile-area="value"] {
+    width: 100%;
+  }
+
+  .historyContent .swapValue,
+  .mobileCardTable .swapValue {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
+.blurredNftImage {
+  filter: blur(6px);
+  transform: scale(1.35);
 }

@@ -1,6 +1,12 @@
+use std::time::{Duration, UNIX_EPOCH};
+
 use axum::{
     Json,
     extract::{Query, State},
+    http::{
+        HeaderMap, HeaderValue,
+        header::{CONTENT_TYPE, LAST_MODIFIED},
+    },
     response::IntoResponse,
 };
 use serde::{Deserialize, Serialize};
@@ -8,7 +14,7 @@ use serde_json::Value;
 use utoipa::ToSchema;
 
 use crate::{
-    blockchain::normalize_code_hash,
+    compilation_queue::CompilationStatus,
     error::ApiError,
     registry::{
         AbiContractsRequest, LastVerifiedRequest, VerificationStatisticsHistoryReceipt,
@@ -24,6 +30,8 @@ use crate::{
     verification::VerificationTarget,
 };
 
+use super::validation;
+
 const DEFAULT_PAGE_LIMIT: usize = 50;
 const MAX_PAGE_LIMIT: usize = 100;
 
@@ -31,13 +39,15 @@ const MAX_PAGE_LIMIT: usize = 100;
     get,
     path = "/api/v1/verification/status",
     params(
+        ("User-Agent" = Option<String>, Header, description = "Optional client identifier. Blueprint versions below 0.47.1 are rejected"),
         ("address" = Option<String>, Query, description = "TON address to resolve to the current code hash"),
         ("code_hash" = Option<String>, Query, description = "Code hash to check directly")
     ),
     responses(
         (status = 200, description = "Verification status for the resolved code hash", body = VerificationStatusResponse),
-        (status = 400, description = "Invalid or missing verification target", body = crate::error::ErrorResponse),
+        (status = 400, description = "Invalid or missing verification target, or unsupported Blueprint version", body = crate::error::ErrorResponse),
         (status = 404, description = "Current code hash was not found for the requested address", body = crate::error::ErrorResponse),
+        (status = 409, description = "The address exists on both TON networks", body = crate::error::ErrorResponse),
         (status = 502, description = "Blockchain or registry lookup failure", body = crate::error::ErrorResponse)
     ),
     tag = "verification"
@@ -48,7 +58,7 @@ pub async fn status_handler(
 ) -> Result<impl IntoResponse, ApiError> {
     let resolved_target = state
         .verification_service()
-        .resolve_target(query.into_target())
+        .resolve_target(query.into_target()?)
         .await?;
     let status = state
         .verification_registry()
@@ -56,10 +66,12 @@ pub async fn status_handler(
             code_hash: resolved_target.code_hash.clone(),
         })
         .await?;
+    let compilation_status = state.compilation_status(&resolved_target.code_hash);
 
     Ok(Json(VerificationStatusResponse::new(
         resolved_target.code_hash,
         &status,
+        compilation_status,
     )))
 }
 
@@ -73,7 +85,8 @@ pub async fn status_handler(
     responses(
         (status = 200, description = "Verified source bundle for the resolved code hash", body = VerificationSourceResponse),
         (status = 400, description = "Invalid or missing verification target", body = crate::error::ErrorResponse),
-        (status = 404, description = "Current code hash or verified source bundle was not found", body = crate::error::ErrorResponse),
+        (status = 404, description = "Code hash blocked by server configuration or current code hash or verified source bundle was not found", body = crate::error::ErrorResponse),
+        (status = 409, description = "The address exists on both TON networks", body = crate::error::ErrorResponse),
         (status = 502, description = "Blockchain, registry, or source lookup failure", body = crate::error::ErrorResponse)
     ),
     tag = "verification"
@@ -84,7 +97,7 @@ pub async fn source_handler(
 ) -> Result<impl IntoResponse, ApiError> {
     let resolved_target = state
         .verification_service()
-        .resolve_target(query.into_target())
+        .resolve_target(query.into_target()?)
         .await?;
     let receipt = state
         .verification_registry()
@@ -114,7 +127,11 @@ pub async fn source_handler(
         ("offset" = Option<usize>, Query, description = "Number of records to skip for pagination.")
     ),
     responses(
-        (status = 200, description = "Latest verified source bundles", body = LastVerifiedResponse),
+        (status = 200, description = "Latest verified source bundles", body = LastVerifiedResponse,
+            headers(
+                ("Last-Modified" = String, description = "Verification time of the most recently added source bundle, formatted as an HTTP date")
+            )
+        ),
         (status = 502, description = "Registry lookup failure", body = crate::error::ErrorResponse)
     ),
     tag = "verification"
@@ -130,15 +147,51 @@ pub async fn last_verified_handler(
             offset: query.offset.unwrap_or(0),
         })
         .await?;
+    let headers = collection_headers(receipt.last_modified)?;
 
-    Ok(Json(LastVerifiedResponse {
-        items: receipt
-            .items
-            .into_iter()
-            .map(LastVerifiedItemResponse::from)
-            .collect(),
-        total: receipt.total,
-    }))
+    Ok((
+        headers,
+        Json(LastVerifiedResponse {
+            items: receipt
+                .items
+                .into_iter()
+                .map(LastVerifiedItemResponse::from)
+                .collect(),
+            total: receipt.total,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    head,
+    path = "/api/v1/last_verified",
+    params(
+        ("limit" = Option<usize>, Query, description = "Accepted for parity with GET; does not affect collection metadata."),
+        ("offset" = Option<usize>, Query, description = "Accepted for parity with GET; does not affect collection metadata.")
+    ),
+    responses(
+        (status = 200, description = "Latest verified source bundle metadata",
+            headers(
+                ("Last-Modified" = String, description = "Verification time of the most recently added source bundle, formatted as an HTTP date")
+            )
+        ),
+        (status = 502, description = "Registry lookup failure", body = crate::error::ErrorResponse)
+    ),
+    tag = "verification"
+)]
+pub async fn last_verified_head_handler(
+    State(state): State<AppState>,
+    Query(_query): Query<PaginationQuery>,
+) -> Result<impl IntoResponse, ApiError> {
+    let receipt = state
+        .verification_registry()
+        .last_verified(LastVerifiedRequest {
+            limit: 0,
+            offset: 0,
+        })
+        .await?;
+
+    Ok((collection_headers(receipt.last_modified)?, ()))
 }
 
 #[utoipa::path(
@@ -184,8 +237,13 @@ pub async fn statistics_history_handler(
         ("offset" = Option<usize>, Query, description = "Number of records to skip for pagination.")
     ),
     responses(
-        (status = 200, description = "Tolk ABI records indexed from verified contracts", body = AbiContractsResponse),
-        (status = 404, description = "ABI was not found for the requested code hash", body = crate::error::ErrorResponse),
+        (status = 200, description = "Tolk ABI records indexed from verified contracts", body = AbiContractsResponse,
+            headers(
+                ("Last-Modified" = String, description = "Verification time of the most recently added matching ABI, formatted as an HTTP date")
+            )
+        ),
+        (status = 400, description = "Invalid code hash", body = crate::error::ErrorResponse),
+        (status = 404, description = "Code hash blocked by server configuration or ABI was not found for the requested code hash", body = crate::error::ErrorResponse),
         (status = 502, description = "Registry lookup failure", body = crate::error::ErrorResponse)
     ),
     tag = "verification"
@@ -194,7 +252,7 @@ pub async fn abi_handler(
     State(state): State<AppState>,
     Query(query): Query<AbiQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let code_hash = non_empty_code_hash(query.code_hash);
+    let code_hash = validation::optional_code_hash(query.code_hash)?;
     let receipt = state
         .verification_registry()
         .abi_contracts(AbiContractsRequest {
@@ -204,7 +262,63 @@ pub async fn abi_handler(
         })
         .await?;
 
-    if receipt.items.is_empty()
+    if receipt.total == 0
+        && let Some(code_hash) = code_hash
+    {
+        return Err(ApiError::not_found(format!(
+            "ABI was not found for code_hash {code_hash}"
+        )));
+    }
+    let headers = collection_headers(receipt.last_modified)?;
+
+    Ok((
+        headers,
+        Json(AbiContractsResponse {
+            items: receipt
+                .items
+                .into_iter()
+                .map(AbiContractResponse::from)
+                .collect(),
+            total: receipt.total,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    head,
+    path = "/api/v1/abi",
+    params(
+        ("code_hash" = Option<String>, Query, description = "Optional code hash filter."),
+        ("limit" = Option<usize>, Query, description = "Accepted for parity with GET; does not affect collection metadata."),
+        ("offset" = Option<usize>, Query, description = "Accepted for parity with GET; does not affect collection metadata.")
+    ),
+    responses(
+        (status = 200, description = "ABI collection metadata",
+            headers(
+                ("Last-Modified" = String, description = "Verification time of the most recently added matching ABI, formatted as an HTTP date")
+            )
+        ),
+        (status = 400, description = "Invalid code hash", body = crate::error::ErrorResponse),
+        (status = 404, description = "Code hash blocked by server configuration or ABI was not found for the requested code hash", body = crate::error::ErrorResponse),
+        (status = 502, description = "Registry lookup failure", body = crate::error::ErrorResponse)
+    ),
+    tag = "verification"
+)]
+pub async fn abi_head_handler(
+    State(state): State<AppState>,
+    Query(query): Query<AbiQuery>,
+) -> Result<impl IntoResponse, ApiError> {
+    let code_hash = validation::optional_code_hash(query.code_hash)?;
+    let receipt = state
+        .verification_registry()
+        .abi_contracts(AbiContractsRequest {
+            code_hash: code_hash.clone(),
+            limit: 0,
+            offset: 0,
+        })
+        .await?;
+
+    if receipt.total == 0
         && let Some(code_hash) = code_hash
     {
         return Err(ApiError::not_found(format!(
@@ -212,13 +326,27 @@ pub async fn abi_handler(
         )));
     }
 
-    Ok(Json(AbiContractsResponse {
-        items: receipt
-            .items
-            .into_iter()
-            .map(AbiContractResponse::from)
-            .collect(),
-    }))
+    Ok((collection_headers(receipt.last_modified)?, ()))
+}
+
+fn collection_headers(last_modified: Option<u64>) -> Result<HeaderMap, ApiError> {
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+
+    if let Some(last_modified) = last_modified {
+        let timestamp = UNIX_EPOCH
+            .checked_add(Duration::from_secs(last_modified))
+            .ok_or_else(|| {
+                ApiError::internal("collection Last-Modified timestamp is too large".to_owned())
+            })?;
+        let value =
+            HeaderValue::from_str(&httpdate::fmt_http_date(timestamp)).map_err(|error| {
+                ApiError::internal(format!("invalid collection Last-Modified header: {error}"))
+            })?;
+        headers.insert(LAST_MODIFIED, value);
+    }
+
+    Ok(headers)
 }
 
 #[derive(Debug, Deserialize)]
@@ -241,20 +369,12 @@ pub(super) struct AbiQuery {
 }
 
 impl VerificationQuery {
-    fn into_target(self) -> VerificationTarget {
-        VerificationTarget {
-            address: non_empty_text(self.address),
-            code_hash: non_empty_text(self.code_hash),
-        }
+    fn into_target(self) -> Result<VerificationTarget, ApiError> {
+        Ok(VerificationTarget {
+            address: validation::optional_address(self.address)?,
+            code_hash: validation::optional_code_hash(self.code_hash)?,
+        })
     }
-}
-
-fn non_empty_text(value: Option<String>) -> Option<String> {
-    value.filter(|value| !value.trim().is_empty())
-}
-
-fn non_empty_code_hash(value: Option<String>) -> Option<String> {
-    non_empty_text(value).map(|value| normalize_code_hash(value.trim()))
 }
 
 fn page_limit(limit: Option<usize>) -> usize {
@@ -265,13 +385,41 @@ fn page_limit(limit: Option<usize>) -> usize {
 pub(super) struct VerificationStatusResponse {
     code_hash: String,
     verified: bool,
+    status: VerificationStatus,
 }
 
 impl VerificationStatusResponse {
-    const fn new(code_hash: String, status: &VerificationStatusReceipt) -> Self {
+    fn new(
+        code_hash: String,
+        status: &VerificationStatusReceipt,
+        compilation_status: Option<CompilationStatus>,
+    ) -> Self {
         Self {
             code_hash,
             verified: status.verified,
+            status: if status.verified {
+                VerificationStatus::Verified
+            } else {
+                compilation_status.map_or(VerificationStatus::Unverified, VerificationStatus::from)
+            },
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum VerificationStatus {
+    Unverified,
+    Queued,
+    Compiling,
+    Verified,
+}
+
+impl From<CompilationStatus> for VerificationStatus {
+    fn from(status: CompilationStatus) -> Self {
+        match status {
+            CompilationStatus::Queued => Self::Queued,
+            CompilationStatus::Compiling => Self::Compiling,
         }
     }
 }
@@ -490,6 +638,7 @@ impl From<IndexedVerificationStatisticsHistoryItem> for VerificationStatisticsHi
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub(super) struct AbiContractsResponse {
     items: Vec<AbiContractResponse>,
+    total: usize,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]

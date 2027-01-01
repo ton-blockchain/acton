@@ -11,9 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
-use ton_api::toncenter::v2::StringOrNumber;
-use ton_api::toncenter::v2::requests::JsonRpcRequest;
-use ton_api::toncenter::v2::responses::JsonRpcResponse;
+use toncenter::v2::TonlibResponse;
 
 const DEFAULT_READY_TIMEOUT: Duration = Duration::from_secs(45);
 const STOP_TIMEOUT: Duration = Duration::from_secs(3);
@@ -107,12 +105,12 @@ impl<'a> LocalnetBuilder<'a> {
         } = self;
 
         let mut cmd = Command::new(acton_exe());
-        cmd.arg("simulated-localnet")
+        cmd.arg("simulator")
             .arg("start")
             .arg("--port")
             .arg(port.to_string());
-        if !args.iter().any(|arg| arg == "--block-interval-ms") {
-            cmd.arg("--block-interval-ms").arg("50");
+        if !args.iter().any(|arg| arg == "--block-time-ms") {
+            cmd.arg("--block-time-ms").arg("50");
         }
         cmd.args(&args)
             .current_dir(&current_dir)
@@ -127,7 +125,7 @@ impl<'a> LocalnetBuilder<'a> {
 
         let port_locks = release_port_reservation(port_reservation);
         let child = cmd.spawn().unwrap_or_else(|e| {
-            panic!("Failed to start `acton simulated-localnet start --port {port}`: {e}")
+            panic!("Failed to start `acton simulator start --port {port}`: {e}")
         });
 
         let mut handle = LocalnetHandle {
@@ -174,7 +172,7 @@ struct PortLock {
 
 impl PortLocks {
     fn try_acquire(ports: &[u16]) -> Option<Self> {
-        let dir = PathBuf::from("/tmp/acton-simulated-localnet-test-ports");
+        let dir = PathBuf::from("/tmp/acton-simulator-test-ports");
         fs::create_dir_all(&dir).expect("Failed to create localnet test port lock directory");
 
         let mut locks = Vec::with_capacity(ports.len());
@@ -418,10 +416,10 @@ impl LocalnetHandle {
     pub(crate) fn post_v2_json_rpc<T, P>(
         &self,
         path: &str,
-        id: StringOrNumber,
+        id: Value,
         method: impl Into<String>,
         params: P,
-    ) -> JsonRpcResponse<T>
+    ) -> TonlibResponse<T>
     where
         T: DeserializeOwned,
         P: Serialize,
@@ -433,7 +431,7 @@ impl LocalnetHandle {
     pub(crate) fn post_v2_json_rpc_with_status<T, P>(
         &self,
         path: &str,
-        id: StringOrNumber,
+        id: Value,
         method: impl Into<String>,
         params: P,
     ) -> (u16, T)
@@ -475,7 +473,7 @@ impl LocalnetHandle {
             if let Some(status) = self
                 .child_mut()
                 .try_wait()
-                .map_err(|e| format!("Failed to poll Localnet process: {e}"))?
+                .map_err(|e| format!("Failed to poll localnet process: {e}"))?
             {
                 return Err(format!("Localnet exited before ready with status {status}"));
             }
@@ -558,17 +556,16 @@ impl LocalnetHandle {
     }
 }
 
-pub(crate) fn v2_json_rpc_request<P>(
-    id: StringOrNumber,
-    method: impl Into<String>,
-    params: P,
-) -> JsonRpcRequest<P> {
-    JsonRpcRequest {
-        jsonrpc: "2.0".to_owned(),
-        id,
-        method: method.into(),
-        params,
-    }
+pub(crate) fn v2_json_rpc_request<P>(id: Value, method: impl Into<String>, params: P) -> Value
+where
+    P: Serialize,
+{
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": method.into(),
+        "params": params,
+    })
 }
 
 pub(crate) fn pretty_json_for_snapshot(value: &Value, project_path: &Path) -> String {

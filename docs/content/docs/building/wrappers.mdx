@@ -5,6 +5,10 @@ description: "Learn how to generate Tolk wrappers and use them in tests and scri
 
 [`acton wrapper`](/docs/commands/wrapper) generates a typed Tolk wrapper from a contract's compiler ABI. The wrapper exposes methods to create, deploy, send messages to, and call get methods on the contract — the same API works in both tests and scripts.
 
+<Callout type="tip" title="Available since: Acton 1.2">
+  Reuse generated wrappers through the [Studio workflow](/docs/studio): local emulator tests, scripts connected to a [simulator network](/docs/environments/how-to/connect), then testnet and mainnet. The `--net` option selects the destination network.
+</Callout>
+
 ## Generate a Tolk wrapper
 
 Run `acton wrapper` with the contract name from `Acton.toml`:
@@ -23,8 +27,9 @@ acton wrapper --all
 
 When generating all wrappers, use `--output-dir` to choose a directory. `--output` is only for a single contract because it names one file.
 
-Precompiled `.boc` contracts can also have wrappers when their contract section
-points `types` to a Tolk interface file:
+<AvailabilityBadge since="Acton 1.1" />
+
+Precompiled `.boc` contracts can also have wrappers when their contract section points `types` to a Tolk interface file:
 
 ```acton-toml title="Acton.toml"
 [contracts.Precompiled]
@@ -32,11 +37,7 @@ src = "contracts/Precompiled.boc"
 types = "contracts/Precompiled.types.tolk"
 ```
 
-Acton reads deployable code from the BoC and reads the ABI from
-`Precompiled.types.tolk`. A BoC contract without `types` is skipped by
-`acton wrapper --all`, and `acton wrapper Precompiled` reports that `types` is
-required. See [Precompiled BoC contracts](/docs/building/precompiled-boc) for
-the build and wrapper workflow.
+Acton reads deployable code from the BoC and reads the ABI from `Precompiled.types.tolk`. A BoC contract without `types` is skipped by `acton wrapper --all`, and `acton wrapper Precompiled` reports that `types` is required. See [Precompiled BoC contracts](/docs/building/precompiled-boc) for the build and wrapper workflow.
 
 Pass `--test` to also emit a runnable test stub alongside the wrapper:
 
@@ -58,16 +59,32 @@ The generated file provides:
 - `counter.sendAnyExternal(body)` — sends a custom external-in body when the contract declares external incoming messages.
 - `counter.{getMethodName}()` — one method per declared get method.
 
-In local emulation, `ExternalSendResult.isAccepted()` reports whether the
-contract accepted the external-in message. After a network broadcast, use
-`waitForFirstTransaction()` or `waitForTrace()` instead: successful submission
-does not prove contract acceptance, so `isAccepted()` exits with an error.
+In local emulation, `ExternalSendResult.isAccepted()` reports whether the contract accepted the external-in message.
+
+<AvailabilityBadge since="Acton 1.2" />
+
+After a network broadcast, use `waitForFirstTransaction()` or `waitForTrace()` instead: successful submission does not prove contract acceptance, so `isAccepted()` exits with an error.
 
 Fine tune wrapper generation with the `contract { ... }` header in the contract entrypoint file:
 
 - `storage: ...` enables the typed `fromStorage()` initializer; without it, the initializer falls back to an untyped form.
 - `incomingMessages: ...` enables typed `send{MessageName}` helpers; without it, only the generic `sendAny()` internal-message helper is generated.
 - `incomingExternal: ...` enables `sendExternal{MessageName}` helpers and `sendAnyExternal()`.
+
+### Storage aliases and workchains
+
+<AvailabilityBadge since="Acton 1.2" />
+
+Tolk wrappers accept union aliases as storage types. Generated test stubs use the
+corresponding storage types and imports.
+
+`fromStorage(storage, toShard, workchain)` accepts an optional workchain after
+`toShard`, defaulting to `BASECHAIN`. For masterchain deployment, use
+`Counter.fromStorage(storage, null, MASTERCHAIN)`. Deployments preserve the selected
+workchain and shard settings.
+
+Wrapper names and default filenames use the PascalCase contract ID from `Acton.toml`,
+independent of the source filename and `display-name`.
 
 ### Use a wrapper in a Tolk test
 
@@ -151,8 +168,10 @@ See the [dApps development guide](/docs/dapps) for working with TypeScript wrapp
 
 ## Generate Go codecs
 
-Acton includes its own Go generator. With a [Go toolchain](https://go.dev/dl/)
-on PATH, run:
+<AvailabilityBadge since="trunk" />
+
+Install [Go 1.26.3 or later](https://go.dev/dl/) and put `go` on your `PATH`.
+Choose a single contract, all project contracts, or an existing ABI catalog.
 
 ```bash
 acton wrapper Counter --go
@@ -168,14 +187,14 @@ It does not generate deployment clients or Tolk test stubs. The default output i
 `--all --go` compiles all eligible ABIs into one temporary catalog and generates a
 single package. `--catalog FILE --go` skips compilation and works without
 `Acton.toml`. Do not combine multiple contracts by repeatedly generating single
-contracts into the same output directory; use `--all` or a catalog instead.
+contracts into the same output directory. Use `--all` or a catalog instead.
 
 The generator is fetched from the pinned published module
 `github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.1.0` on first use and
 runs from an empty temporary directory with `go run -mod=readonly -trimpath`,
 `CGO_ENABLED=0`, and `GOWORK=off`. Caller `GOFLAGS` and saved build-flag defaults are
 ignored. Your `go.mod` and workspace are not read or modified. Standard Go caches are
-reused; first use downloads the generator and pinned dependencies such as
+reused. The first run downloads the generator and pinned dependencies such as
 `tonutils-go`.
 
 Generated files use the public, CGO-free
@@ -201,8 +220,9 @@ output-dir = "wrappers-go"
 package = "wrappers"
 ```
 
-Override any of these fields for one contract by nesting the same tables under
-its contract entry:
+<AvailabilityBadge since="Acton 1.2" />
+
+Override any of these fields for one contract by nesting the same tables under its contract entry:
 
 ```acton-toml title="Acton.toml"
 [contracts.Counter.wrappers.tolk]
@@ -213,12 +233,11 @@ generate-test = false
 output-dir = "app/src/wrappers/counter"
 ```
 
-Acton resolves each field independently, so omitted per-contract fields inherit
-the project defaults. CLI output and test options still have the highest
-priority. `acton wrapper --all` applies the resulting settings separately to
-each contract for Tolk and TypeScript. `--all --go` generates one package using
-project-level Go settings and CLI overrides; per-contract Go settings apply only
-to single-contract generation.
+Acton resolves each field independently. Omitted per-contract fields inherit the project defaults. CLI output and test options take precedence. For Tolk and TypeScript, `acton wrapper --all` applies these settings separately to each contract.
+
+<AvailabilityBadge since="trunk" />
+
+Per-contract Go settings apply only to single-contract generation. `--all --go` generates one package using project defaults and CLI overrides.
 
 See the [build reference](/docs/building/reference#wrappers-section) for all available fields.
 

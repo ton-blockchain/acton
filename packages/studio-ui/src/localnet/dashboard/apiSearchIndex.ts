@@ -40,8 +40,8 @@ const apiReferenceSpecs: readonly ApiReferenceSpec[] = [
     capability: "controlApi",
     label: "Control API",
     path: "/api-reference/control",
-    specUrl: "/openapi/acton-simulated-localnet-control.openapi.json",
-    fallbackTag: "Localnet Control",
+    specUrl: "/openapi/acton-simulator-control.openapi.json",
+    fallbackTag: "Localnet control",
   },
 ]
 

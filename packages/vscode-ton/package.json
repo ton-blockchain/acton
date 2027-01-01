@@ -626,7 +626,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-icons": "^5.5.0",
-    "smol-toml": "^1.6.1",
+    "smol-toml": "^1.9.0",
     "vscode-languageclient": "^10.1.0"
   },
   "devDependencies": {
@@ -636,14 +636,14 @@
     "@types/vscode": "^1.88.0",
     "@vitejs/plugin-react": "^6.0.2",
     "@vscode/test-electron": "^2.4.1",
-    "@vscode/vsce": "^3.6.0",
+    "@vscode/vsce": "^4.0.0",
     "esbuild": "^0.28.1",
     "typescript": "^7.0.2",
-    "vite": "^8.2.0",
-    "vitest": "^4.1.0"
+    "vite": "^8.3.7",
+    "vitest": "^4.1.12"
   },
   "engines": {
-    "vscode": "^1.88.0"
+    "vscode": "^1.91.0"
   },
   "icon": "dist/logo.png"
 }

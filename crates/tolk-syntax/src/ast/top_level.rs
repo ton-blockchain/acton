@@ -268,16 +268,14 @@ impl<'tree> AsmBody<'tree> {
         self.0
             .child_by_field_name("rearrange")
             .and_then(|rearrange| rearrange.child_by_field_name("params"))
-            .map(AstChildren::new)
-            .unwrap_or_default()
+            .map_or_default(AstChildren::new)
     }
 
     pub fn return_values(&self) -> AstChildren<'tree, NumberLit<'tree>> {
         self.0
             .child_by_field_name("rearrange")
             .and_then(|rearrange| rearrange.child_by_field_name("return"))
-            .map(AstChildren::new)
-            .unwrap_or_default()
+            .map_or_default(AstChildren::new)
     }
 
     #[must_use]
@@ -790,8 +788,7 @@ impl<'tree> Func<'tree> {
 
     pub fn parameters(self) -> AstChildren<'tree, Parameter<'tree>> {
         self.parameter_list()
-            .map(ParameterList::parameters)
-            .unwrap_or_default()
+            .map_or_default(ParameterList::parameters)
     }
 }
 
@@ -820,8 +817,7 @@ impl<'tree> FunctionLike<'tree> for Func<'tree> {
 
     fn parameters(&self) -> AstChildren<'tree, Parameter<'tree>> {
         self.parameter_list()
-            .map(ParameterList::parameters)
-            .unwrap_or_default()
+            .map_or_default(ParameterList::parameters)
     }
 }
 
@@ -884,8 +880,7 @@ impl<'tree> Method<'tree> {
 
     pub fn parameters(&self) -> AstChildren<'tree, Parameter<'tree>> {
         self.parameter_list()
-            .map(ParameterList::parameters)
-            .unwrap_or_default()
+            .map_or_default(ParameterList::parameters)
     }
 
     pub fn parameters_ext(
@@ -959,8 +954,7 @@ impl<'tree> FunctionLike<'tree> for Method<'tree> {
 
     fn parameters(&self) -> AstChildren<'tree, Parameter<'tree>> {
         self.parameter_list()
-            .map(ParameterList::parameters)
-            .unwrap_or_default()
+            .map_or_default(ParameterList::parameters)
     }
 }
 
@@ -1021,8 +1015,7 @@ impl<'tree> GetMethod<'tree> {
 
     pub fn parameters(self) -> AstChildren<'tree, Parameter<'tree>> {
         self.parameter_list()
-            .map(ParameterList::parameters)
-            .unwrap_or_default()
+            .map_or_default(ParameterList::parameters)
     }
 
     #[must_use]
@@ -1062,8 +1055,7 @@ impl<'tree> FunctionLike<'tree> for GetMethod<'tree> {
 
     fn parameters(&self) -> AstChildren<'tree, Parameter<'tree>> {
         self.parameter_list()
-            .map(ParameterList::parameters)
-            .unwrap_or_default()
+            .map_or_default(ParameterList::parameters)
     }
 }
 

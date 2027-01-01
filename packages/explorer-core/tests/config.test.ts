@@ -386,7 +386,7 @@ describe("network configuration parser", () => {
     config.set(36, beginCell().store(storeValidatorSet(nextValidatorSet)).endCell())
 
     const sizeLimits: SizeLimitsConfig = {
-      kind: "SizeLimitsConfig_size_limits_config_v2",
+      kind: "SizeLimitsConfig_size_limits_config_v3",
       max_msg_bits: 2_097_152,
       max_msg_cells: 8192,
       max_library_cells: 200,
@@ -401,6 +401,10 @@ describe("network configuration parser", () => {
       max_acc_fixed_prefix_length: 8,
       acc_state_cells_for_storage_dict: 26,
       max_transaction_library_loads: {kind: "Maybe_just", value: 3},
+      max_total_msg_bits: 5_242_880,
+      max_total_msg_cells: 20_480,
+      out_msg_queue_size_hard_limit: 18_000,
+      out_msg_queue_size_soft_limit: 12_000,
     }
     config.set(43, beginCell().store(storeSizeLimitsConfig(sizeLimits)).endCell())
 
@@ -426,10 +430,10 @@ describe("network configuration parser", () => {
       beginCell().store(storePrecompiledContractsConfig(precompiledContractsConfig)).endCell(),
     )
     const validatorRegistry: ValRegistryConfig = {
-      kind: "ValRegistryConfig",
+      kind: "ValRegistryConfig_val_registry_config_old",
       contract_address: Buffer.alloc(32, 0xe1),
       max_collators_per_validator: 8,
-      new_code_hash: {kind: "Maybe_just", value: 0xe2n},
+      new_code_hash: {kind: "Maybe_just", value: Buffer.from(`${"00".repeat(31)}e2`, "hex")},
     }
     config.set(46, beginCell().store(storeValRegistryConfig(validatorRegistry)).endCell())
     const oracleEntries = Dictionary.empty<bigint, bigint>()

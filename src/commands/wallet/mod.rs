@@ -10,20 +10,20 @@ use clap::Subcommand;
 use inquire::{Confirm, Select, Text};
 use log::error;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use rston::Wallet;
+use rston::boc::Boc;
+use rston::cell::Cell;
+use rston::models::{Base64StdAddrFlags, DisplayBase64StdAddr, StdAddr, StdAddrFormat};
+use rston::wallet::{Mnemonic, WalletVersion};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::io::{IsTerminal, Read, Write, stdin, stdout};
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use toml_edit::{DocumentMut, Item, Table, value};
-use ton::ton_core::cell::TonCell;
-use ton::ton_core::traits::tlb::TLB;
-use ton::ton_core::types::TonAddress;
-use ton::ton_wallet::{Mnemonic, TonWallet, WalletVersion};
 use ton_api::{Network, TonApiClient};
 
 #[derive(clap::ValueEnum, Debug, Copy, Clone, PartialEq, Eq)]
@@ -44,6 +44,8 @@ pub enum WalletVersionArg {
     HighloadV2,
     HighloadV2R1,
     HighloadV2R2,
+    #[value(name = "tg-wallet")]
+    TgWallet,
 }
 
 #[derive(clap::ValueEnum, Debug, Copy, Clone, PartialEq, Eq)]
@@ -51,12 +53,6 @@ pub enum WalletVersionArg {
 pub enum WalletAirdropNetworkArg {
     Testnet,
     Localnet,
-}
-
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-enum SignMessageFormat {
-    Hex,
-    Base64,
 }
 
 #[derive(serde::Deserialize)]
@@ -90,8 +86,14 @@ struct ResolvedAirdropWallet {
 }
 
 enum AirdropTarget {
-    Testnet { faucet_url: String },
-    Localnet { port: u16, amount_grams: f64 },
+    Testnet {
+        faucet_url: String,
+    },
+    Localnet {
+        api_v2_url: reqwest::Url,
+        faucet_url: reqwest::Url,
+        amount_grams: f64,
+    },
 }
 
 impl AirdropTarget {
@@ -109,22 +111,12 @@ const DEFAULT_POW_MAX_SOLVE_TTL_SECONDS: u64 = 60;
 const DEFAULT_POW_MAX_NONCE_ATTEMPTS: u64 = 1_000_000_000;
 const CHALLENGE_VERSION: [u32; 1] = [1];
 const DEFAULT_FAUCET_URL: &str = "https://faucet.ton.org/";
-const DEFAULT_LOCALNET_PORT: u16 = 5411;
 const LOCALNET_WALLET_AIRDROP_AMOUNT_GRAMS: f64 = 100.0;
 const AIRDROP_BALANCE_WAIT_ATTEMPTS: usize = 10;
 const AIRDROP_BALANCE_WAIT_INTERVAL: Duration = Duration::from_secs(2);
 const TEST_WALLET_KEYRING_SUPPORTED_ENV: &str = "ACTON_TEST_WALLET_KEYRING_SUPPORTED"; // integration tests only
 const WALLET_DEVICE_UID_HEADER: &str = "x-device-uid";
 const AIRDROP_TYPE_TON: u32 = 1;
-
-impl SignMessageFormat {
-    const fn as_str(self) -> &'static str {
-        match self {
-            SignMessageFormat::Hex => "hex",
-            SignMessageFormat::Base64 => "base64",
-        }
-    }
-}
 
 impl From<WalletVersionArg> for WalletVersion {
     fn from(arg: WalletVersionArg) -> Self {
@@ -139,6 +131,7 @@ impl From<WalletVersionArg> for WalletVersion {
             WalletVersionArg::V4R1 => WalletVersion::V4R1,
             WalletVersionArg::V4R2 => WalletVersion::V4R2,
             WalletVersionArg::V5R1 => WalletVersion::V5R1,
+            WalletVersionArg::TgWallet => WalletVersion::TgWallet,
             WalletVersionArg::HighloadV1R1 => WalletVersion::HLV1R1,
             WalletVersionArg::HighloadV1R2 => WalletVersion::HLV1R2,
             WalletVersionArg::HighloadV2 => WalletVersion::HLV2,
@@ -190,6 +183,12 @@ pub enum WalletCommand {
         name: Option<String>,
         #[arg(help = "Mnemonic words of the wallet")]
         mnemonics: Vec<String>,
+        #[arg(
+            long,
+            value_enum,
+            help = "Mnemonic scheme (prompts interactively, defaults to ton)"
+        )]
+        mnemonic_scheme: Option<config::MnemonicScheme>,
         #[arg(long, help = "Version of the wallet (prompts if not provided)")]
         version: Option<WalletVersionArg>,
         #[arg(long, help = "Save wallet to global.wallets.toml")]
@@ -290,12 +289,22 @@ pub fn wallet_cmd(command: WalletCommand) -> anyhow::Result<()> {
         WalletCommand::Import {
             name,
             mnemonics,
+            mnemonic_scheme,
             version,
             global,
             local,
             secure,
             json,
-        } => import_wallet(name, mnemonics, version, global, local, secure, json),
+        } => import_wallet(
+            name,
+            mnemonics,
+            mnemonic_scheme,
+            version,
+            global,
+            local,
+            secure,
+            json,
+        ),
         WalletCommand::List { balance, json } => list_wallets(balance, json),
         WalletCommand::ExportMnemonic { name } => export_mnemonic(name),
         WalletCommand::Sign { name, body, json } => sign_wallet_external_body(name, body, json),
@@ -421,9 +430,11 @@ fn perform_airdrop_for_wallet(
         AirdropTarget::Testnet { faucet_url } => {
             perform_testnet_airdrop(wallet.address, faucet_url, json)
         }
-        AirdropTarget::Localnet { port, amount_grams } => {
-            perform_localnet_airdrop(wallet.address, amount_grams, port)
-        }
+        AirdropTarget::Localnet {
+            api_v2_url,
+            faucet_url,
+            amount_grams,
+        } => perform_localnet_airdrop(wallet.address, amount_grams, &api_v2_url, &faucet_url),
     }
 }
 
@@ -439,18 +450,49 @@ fn resolve_airdrop_target(
             if faucet_url.is_some() {
                 anyhow::bail!("--faucet-url can only be used with --net testnet");
             }
-            let port = ActonConfig::load()
-                .ok()
-                .and_then(|config| config.localnet)
-                .and_then(|localnet| localnet.port)
-                .unwrap_or(DEFAULT_LOCALNET_PORT);
+
+            let config = ActonConfig::load()?;
+            let (api_v2_url, faucet_url) = localnet_airdrop_urls(&config)?;
 
             Ok(AirdropTarget::Localnet {
-                port,
+                api_v2_url,
+                faucet_url,
                 amount_grams: LOCALNET_WALLET_AIRDROP_AMOUNT_GRAMS,
             })
         }
     }
+}
+
+/// Resolves both localnet requests from the configured V2 endpoint.
+///
+/// Studio exposes every environment through one `/rpc` prefix, so removing the
+/// terminal `/api/v2` selects that environment's control API for both
+/// simulator networks and localnets. Direct simulator URLs follow the same layout.
+fn localnet_airdrop_urls(config: &ActonConfig) -> anyhow::Result<(reqwest::Url, reqwest::Url)> {
+    let networks = config.custom_networks();
+    let api_v2 = networks
+        .get("localnet")
+        .context("Localnet API v2 URL is unavailable")?
+        .v2_url
+        .as_ref();
+    let mut api_v2_url = reqwest::Url::parse(api_v2)
+        .with_context(|| format!("Invalid localnet API v2 URL: {api_v2}"))?;
+    if !matches!(api_v2_url.scheme(), "http" | "https") {
+        anyhow::bail!("Localnet API v2 URL scheme must be http or https");
+    }
+    if api_v2_url.query().is_some() || api_v2_url.fragment().is_some() {
+        anyhow::bail!("Localnet API v2 URL must not contain query parameters or fragments");
+    }
+
+    let api_path = api_v2_url.path().trim_end_matches('/').to_owned();
+    let control_path = api_path
+        .strip_suffix("/api/v2")
+        .with_context(|| format!("Localnet API v2 URL must end with /api/v2: {api_v2_url}"))?;
+    let mut faucet_url = api_v2_url.clone();
+    faucet_url.set_path(&format!("{control_path}/acton_fundAccount"));
+    api_v2_url.set_path(&api_path);
+
+    Ok((api_v2_url, faucet_url))
 }
 
 fn perform_testnet_airdrop(
@@ -588,7 +630,8 @@ fn perform_testnet_airdrop(
 fn perform_localnet_airdrop(
     address: String,
     amount_grams: f64,
-    port: u16,
+    api_v2_url: &reqwest::Url,
+    faucet_url: &reqwest::Url,
 ) -> anyhow::Result<AirdropResult> {
     let client = crate::http::blocking_client_builder()
         .connect_timeout(Duration::from_secs(10))
@@ -597,19 +640,17 @@ fn perform_localnet_airdrop(
         .build()
         .context("Failed to build HTTP client")?;
     let amount_nanograms = (amount_grams * 1_000_000_000.0) as u128;
-    let auth_token = commands::simulated_localnet::resolve_localnet_auth_token(None);
+    let auth_token = commands::simulator::resolve_localnet_auth_token(None);
     let initial_balance =
-        fetch_localnet_account_balance(&client, port, &address, auth_token.as_deref());
-    let request = client
-        .post(format!("http://127.0.0.1:{port}/acton_fundAccount"))
-        .json(&serde_json::json!({
-            "address": address,
-            "amount": amount_nanograms,
-        }));
+        fetch_localnet_account_balance(&client, api_v2_url, &address, auth_token.as_deref());
+    let request = client.post(faucet_url.clone()).json(&serde_json::json!({
+        "address": address,
+        "amount": amount_nanograms,
+    }));
     let response = with_localnet_blocking_auth(request, auth_token.as_deref())
         .send()
         .context(
-            "Failed to send request to localnet faucet. Make sure `acton simulated-localnet start` is running",
+            "Failed to send request to the configured localnet faucet. Make sure the localnet environment is running",
         )?;
 
     if response.status().is_success() {
@@ -630,7 +671,7 @@ fn perform_localnet_airdrop(
                 .saturating_add(amount_nanograms);
             wait_for_localnet_airdrop_balance(
                 &client,
-                port,
+                api_v2_url,
                 &address,
                 expected_balance,
                 auth_token.as_deref(),
@@ -659,15 +700,16 @@ fn perform_localnet_airdrop(
 
 fn fetch_localnet_account_balance(
     client: &reqwest::blocking::Client,
-    port: u16,
+    api_v2_url: &reqwest::Url,
     address: &str,
     auth_token: Option<&str>,
 ) -> anyhow::Result<u128> {
-    let request = client
-        .get(format!(
-            "http://127.0.0.1:{port}/api/v2/getAddressInformation"
-        ))
-        .query(&[("address", address)]);
+    let mut balance_url = api_v2_url.clone();
+    balance_url.set_path(&format!(
+        "{}/getAddressInformation",
+        api_v2_url.path().trim_end_matches('/')
+    ));
+    let request = client.get(balance_url).query(&[("address", address)]);
     let response: serde_json::Value = with_localnet_blocking_auth(request, auth_token)
         .send()
         .context("Failed to query localnet account balance")?
@@ -684,14 +726,15 @@ fn fetch_localnet_account_balance(
 
 fn wait_for_localnet_airdrop_balance(
     client: &reqwest::blocking::Client,
-    port: u16,
+    api_v2_url: &reqwest::Url,
     address: &str,
     expected_balance: u128,
     auth_token: Option<&str>,
 ) -> anyhow::Result<()> {
     let deadline = Instant::now() + Duration::from_secs(12);
     loop {
-        if fetch_localnet_account_balance(client, port, address, auth_token).unwrap_or_default()
+        if fetch_localnet_account_balance(client, api_v2_url, address, auth_token)
+            .unwrap_or_default()
             >= expected_balance
         {
             return Ok(());
@@ -930,22 +973,23 @@ fn sign_wallet_external_body(
         .ok_or_else(|| anyhow!(error_fmt::wallet_not_found(&config, &name)))?;
 
     let body = read_sign_body(body)?;
-    let (external_body, input) = decode_sign_input(&body)?;
+    let external_body = decode_sign_input(&body)?;
 
     let mnemonic_str = wallets::load_mnemonic(&name, wallet)?;
-    let mnemonic = Mnemonic::from_str(&mnemonic_str, None)?;
-    let key_pair = mnemonic.to_key_pair()?;
+    let mnemonic = wallets::parse_mnemonic(&mnemonic_str, wallet.mnemonic_scheme)?;
     let version = parse_wallet_version(&wallet.kind)?;
-    let wallet_id = wallets::wallet_id(version, &Network::Testnet);
-    let ton_wallet =
-        TonWallet::new_with_params(version, key_pair, wallet.workchain.unwrap_or(0), wallet_id)?;
+    let wallet_id = wallet.wallet_id.map_or_else(
+        || wallets::wallet_id(version, &Network::Testnet),
+        |id| id as i32,
+    );
+
+    let workchain = wallet.workchain.unwrap_or(0);
+    let ton_wallet = Wallet::new_with_mnemonic(version, &mnemonic, workchain, wallet_id)?;
 
     let signed_body = ton_wallet
         .sign_ext_in_body(&external_body)
         .context("Failed to sign external body")?;
-    let signed_body_hex = signed_body
-        .to_boc_hex()
-        .context("Failed to encode signed body to hex BoC")?;
+    let signed_body_hex = Boc::encode_hex(signed_body);
 
     if json {
         println!(
@@ -953,7 +997,6 @@ fn sign_wallet_external_body(
             serde_json::to_string_pretty(&serde_json::json!({
                 "success": true,
                 "wallet": name,
-                "input": input.as_str(),
                 "output": "hex",
                 "signed_body": signed_body_hex,
             }))?
@@ -986,31 +1029,25 @@ fn read_sign_body_from_reader(reader: &mut impl Read) -> anyhow::Result<String> 
     Ok(body)
 }
 
-fn decode_sign_input(body: &str) -> anyhow::Result<(TonCell, SignMessageFormat)> {
+fn decode_sign_input(body: &str) -> anyhow::Result<Cell> {
     let body = body.trim();
     if body.is_empty() {
         anyhow::bail!("Body cannot be empty");
     }
 
-    if is_hex_payload(body)
-        && let Ok(cell) = TonCell::from_boc_hex(body)
-    {
-        return Ok((cell, SignMessageFormat::Hex));
-    }
-
-    if let Ok(cell) = TonCell::from_boc_base64(body) {
-        return Ok((cell, SignMessageFormat::Base64));
-    }
-
-    anyhow::bail!("Body must be a valid BoC encoded as hex or base64")
+    Boc::decode_any(body).map_err(|_| anyhow!("Body must be a valid BoC encoded as hex or base64"))
 }
 
-fn is_hex_payload(value: &str) -> bool {
-    value.len().is_multiple_of(2) && value.as_bytes().iter().all(u8::is_ascii_hexdigit)
-}
-
-fn format_testnet_wallet_address(address: &TonAddress) -> String {
-    address.to_base64(false, true, true)
+fn format_testnet_wallet_address(address: &StdAddr) -> String {
+    DisplayBase64StdAddr {
+        addr: address,
+        flags: Base64StdAddrFlags {
+            testnet: true,
+            bounceable: true,
+            base64_url: true,
+        },
+    }
+    .to_string()
 }
 
 fn remove_wallet(name: Option<String>, yes: bool, json: bool) -> anyhow::Result<()> {
@@ -1136,8 +1173,7 @@ fn list_wallets(balance: bool, json: bool) -> anyhow::Result<()> {
         let wallets: WalletsFile = toml::from_str(&content)?;
         wallets
             .wallets
-            .map(|w| w.wallets.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|w| w.wallets.keys().cloned().collect())
     } else {
         Default::default()
     };
@@ -1192,7 +1228,8 @@ fn list_wallets(balance: bool, json: bool) -> anyhow::Result<()> {
                 for state in states {
                     if let Some(b) = state.balance
                         && let Ok(b_int) = b.parse::<i128>()
-                        && let Ok(address) = TonAddress::from_str(&state.address)
+                        && let Ok((address, _)) =
+                            StdAddr::from_str_ext(&state.address, StdAddrFormat::any())
                     {
                         balances.insert(format_testnet_wallet_address(&address), b_int);
                     }
@@ -1261,24 +1298,24 @@ fn get_wallet_address(
     wallet: &config::WalletConfig,
     network: Network,
 ) -> anyhow::Result<String> {
-    if let Some(expected) = &wallet.expected
+    if wallet.wallet_id.is_none()
+        && wallet.mnemonic_scheme == config::MnemonicScheme::Ton
+        && let Some(expected) = &wallet.expected
         && let Some(addr) = &expected.address_testnet
     {
-        let addr = TonAddress::from_str(addr)?;
+        let (addr, _) = StdAddr::from_str_ext(addr, StdAddrFormat::any())?;
         return Ok(format_testnet_wallet_address(&addr));
     }
 
     let mnemonic_str = wallets::load_mnemonic(wallet_name, wallet)?;
 
-    let mnemonic = Mnemonic::from_str(&mnemonic_str, None)?;
+    let mnemonic = wallets::parse_mnemonic(&mnemonic_str, wallet.mnemonic_scheme)?;
     let version = parse_wallet_version(&wallet.kind)?;
-    let wallet_id = wallets::wallet_id(version, &network);
-    let ton_wallet = TonWallet::new_with_params(
-        version,
-        mnemonic.to_key_pair()?,
-        wallet.workchain.unwrap_or(0),
-        wallet_id,
-    )?;
+    let wallet_id = wallet
+        .wallet_id
+        .map_or_else(|| wallets::wallet_id(version, &network), |id| id as i32);
+    let ton_wallet =
+        Wallet::new_with_mnemonic(version, &mnemonic, wallet.workchain.unwrap_or(0), wallet_id)?;
     Ok(format_testnet_wallet_address(&ton_wallet.address))
 }
 
@@ -1326,6 +1363,7 @@ fn wallet_version_to_string(v: WalletVersion) -> String {
         WalletVersion::V4R1 => "v4r1",
         WalletVersion::V4R2 => "v4r2",
         WalletVersion::V5R1 => "v5r1",
+        WalletVersion::TgWallet => "tg-wallet",
         WalletVersion::HLV1R1 => "highloadv1r1",
         WalletVersion::HLV1R2 => "highloadv1r2",
         WalletVersion::HLV2 => "highloadv2",
@@ -1649,6 +1687,7 @@ fn get_or_prompt_version(version: Option<WalletVersionArg>) -> anyhow::Result<Wa
             WalletVersion::HLV2,
             WalletVersion::HLV1R2,
             WalletVersion::HLV1R1,
+            WalletVersion::TgWallet,
         ];
 
         let versions_str: Vec<String> = versions
@@ -1662,10 +1701,12 @@ fn get_or_prompt_version(version: Option<WalletVersionArg>) -> anyhow::Result<Wa
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn save_wallet_to_config(
     config_path: &Path,
     name: &str,
     version: WalletVersion,
+    mnemonic_scheme: config::MnemonicScheme,
     mnemonic_str: Option<String>,
     mnemonic_keyring: Option<String>,
     wallet_address: &str,
@@ -1699,6 +1740,9 @@ fn save_wallet_to_config(
 
     wallet["kind"] = value(wallet_version_to_string(version));
     wallet["workchain"] = value(0i64);
+    if mnemonic_scheme != config::MnemonicScheme::Ton {
+        wallet["mnemonic-scheme"] = value(mnemonic_scheme.as_str());
+    }
 
     let mut keys = toml_edit::InlineTable::new();
     if let Some(m) = mnemonic_str {
@@ -1766,7 +1810,7 @@ fn new_wallet(
     let key_pair = mnemonic.to_key_pair()?;
 
     let wallet_id = wallets::wallet_id(version, &Network::Testnet);
-    let wallet = TonWallet::new_with_params(version, key_pair, 0, wallet_id)?;
+    let wallet = Wallet::new_with_params(version, key_pair, 0, wallet_id)?;
 
     let wallet_address = format_testnet_wallet_address(&wallet.address);
 
@@ -1784,6 +1828,7 @@ fn new_wallet(
         &config_path,
         &name,
         version,
+        config::MnemonicScheme::Ton,
         mnemonic_str_opt,
         mnemonic_keyring_opt,
         &wallet_address,
@@ -1962,9 +2007,11 @@ fn existing_keyring_id(config_path: &Path) -> anyhow::Result<Option<String>> {
     }))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn import_wallet(
     name: Option<String>,
     mnemonics: Vec<String>,
+    mnemonic_scheme: Option<config::MnemonicScheme>,
     version: Option<WalletVersionArg>,
     global_flag: bool,
     local_flag: bool,
@@ -1975,20 +2022,40 @@ fn import_wallet(
     let is_global = get_is_global(global_flag, local_flag)?;
     let config_path = get_config_path(&name, is_global)?;
 
+    let mnemonic_scheme = match mnemonic_scheme {
+        Some(scheme) => scheme,
+        None if stdin().is_terminal() && stdout().is_terminal() => Select::new(
+            "Mnemonic scheme:",
+            vec![
+                config::MnemonicScheme::Ton,
+                config::MnemonicScheme::Bip39,
+                config::MnemonicScheme::Rotation,
+            ],
+        )
+        .with_starting_cursor(0)
+        .prompt()?,
+        None => config::MnemonicScheme::Ton,
+    };
+
     let mnemonic_str = if mnemonics.is_empty() {
-        Text::new("Enter mnemonic (24 words):").prompt()?
+        let prompt = match mnemonic_scheme {
+            config::MnemonicScheme::Ton => "Enter mnemonic (24 words):",
+            config::MnemonicScheme::Bip39 | config::MnemonicScheme::Rotation => {
+                "Enter mnemonic (12 or 24 words):"
+            }
+        };
+        Text::new(prompt).prompt()?
     } else {
         mnemonics.join(" ")
     };
 
-    let mnemonic =
-        Mnemonic::from_str(mnemonic_str.trim(), None).context("Invalid mnemonic phrase")?;
-    let key_pair = mnemonic.to_key_pair()?;
+    let mnemonic = wallets::parse_mnemonic(mnemonic_str.trim(), mnemonic_scheme)
+        .context("Invalid mnemonic phrase")?;
 
     let version = get_or_prompt_version(version)?;
 
     let wallet_id = wallets::wallet_id(version, &Network::Testnet);
-    let wallet = TonWallet::new_with_params(version, key_pair, 0, wallet_id)?;
+    let wallet = Wallet::new_with_mnemonic(version, &mnemonic, 0, wallet_id)?;
 
     let wallet_address = format_testnet_wallet_address(&wallet.address);
 
@@ -2006,6 +2073,7 @@ fn import_wallet(
         &config_path,
         &name,
         version,
+        mnemonic_scheme,
         mnemonic_str_opt,
         mnemonic_keyring_opt,
         &wallet_address,
@@ -2123,6 +2191,7 @@ fn parse_wallet_version(kind: &str) -> anyhow::Result<WalletVersion> {
         "v4r1" => Ok(WalletVersion::V4R1),
         "v4r2" => Ok(WalletVersion::V4R2),
         "v5r1" => Ok(WalletVersion::V5R1),
+        "tg-wallet" => Ok(WalletVersion::TgWallet),
         "highloadv1r1" => Ok(WalletVersion::HLV1R1),
         "highloadv1r2" => Ok(WalletVersion::HLV1R2),
         "highloadv2" => Ok(WalletVersion::HLV2),
@@ -2164,30 +2233,27 @@ mod wallet_name_tests {
 
     #[test]
     fn test_decode_sign_input_hex() {
-        let cell = TonCell::empty().clone();
-        let body_hex = cell.to_boc_hex().expect("must encode hex boc");
-        let (decoded, format) = decode_sign_input(&body_hex).expect("must decode hex");
+        let cell = Cell::default();
+        let body_hex = Boc::encode_hex(&cell);
+        let decoded = decode_sign_input(&body_hex).expect("must decode hex");
         assert_eq!(decoded, cell);
-        assert_eq!(format, SignMessageFormat::Hex);
     }
 
     #[test]
     fn test_decode_sign_input_base64() {
-        let cell = TonCell::empty().clone();
-        let body_b64 = cell.to_boc_base64().expect("must encode base64 boc");
-        let (decoded, format) = decode_sign_input(&body_b64).expect("must decode base64");
+        let cell = Cell::default();
+        let body_b64 = Boc::encode_base64(&cell);
+        let decoded = decode_sign_input(&body_b64).expect("must decode base64");
         assert_eq!(decoded, cell);
-        assert_eq!(format, SignMessageFormat::Base64);
     }
 
     #[test]
     fn test_decode_sign_input_trims_surrounding_whitespace() {
-        let cell = TonCell::empty().clone();
-        let body_b64 = cell.to_boc_base64().expect("must encode base64 boc");
+        let cell = Cell::default();
+        let body_b64 = Boc::encode_base64(&cell);
         let padded = format!(" \n{body_b64}\t");
-        let (decoded, format) = decode_sign_input(&padded).expect("must decode trimmed input");
+        let decoded = decode_sign_input(&padded).expect("must decode trimmed input");
         assert_eq!(decoded, cell);
-        assert_eq!(format, SignMessageFormat::Base64);
     }
 
     #[test]
@@ -2224,6 +2290,8 @@ mod wallet_name_tests {
         let wallet = config::WalletConfig {
             kind: "v5r1".to_string(),
             workchain: Some(0),
+            wallet_id: None,
+            mnemonic_scheme: config::MnemonicScheme::Ton,
             keys: config::WalletKeys {
                 mnemonic_env: None,
                 mnemonic_file: None,
@@ -2244,8 +2312,8 @@ mod wallet_name_tests {
         let key_pair = mnemonic.to_key_pair().expect("keypair from mnemonic");
         let version = WalletVersion::V5R1;
         let wallet_id = wallets::wallet_id(version, &Network::Testnet);
-        let expected_wallet = TonWallet::new_with_params(version, key_pair, 0, wallet_id)
-            .expect("wallet from mnemonic");
+        let expected_wallet =
+            Wallet::new_with_params(version, key_pair, 0, wallet_id).expect("wallet from mnemonic");
         let expected = format_testnet_wallet_address(&expected_wallet.address);
 
         assert_eq!(actual, expected);

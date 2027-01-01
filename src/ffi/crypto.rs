@@ -3,11 +3,11 @@ use crate::wallets::new_mnemonic;
 use ed25519_dalek::{Signer, SigningKey};
 use num_bigint::{BigInt, Sign};
 use rand::RngCore;
-use ton::ton_wallet::Mnemonic;
+use rston::cell::{Cell, CellBuilder};
+use rston::mnemonic::{Mnemonic, MnemonicScheme};
+use rston::models::vm::{Tuple, TupleItem};
 use ton_emulator::{extension, register_ext_methods};
 use ton_executor::BaseExecutor;
-use tvm_ffi::stack::{Tuple, TupleItem};
-use tycho_types::cell::{Cell, CellBuilder};
 
 extension!(get_secure_random_bytes in (Context) with (bytes_num: BigInt) using get_secure_random_bytes_impl);
 fn get_secure_random_bytes_impl(
@@ -54,13 +54,18 @@ fn mnemonic_to_key_pair_impl(
     stack: &mut Tuple,
     words: Vec<String>,
 ) -> anyhow::Result<()> {
+    // The Tolk helper accepts 12-word BIP39 or 24-word TON phrases.
+    let scheme = if words.len() == 12 {
+        MnemonicScheme::Bip39
+    } else {
+        MnemonicScheme::Ton
+    };
     let words = words.iter().map(String::as_str).collect();
 
-    let mnemonic = Mnemonic::new(words, None)?;
+    let mnemonic = Mnemonic::new_with_scheme(words, None, scheme)?;
     let key_pair = mnemonic.to_key_pair()?;
 
-    // Return KeyPair { privateKey: bytes32, publicKey: bytes32 }
-    // privateKey is the 32-byte seed (first 32 bytes of the 64-byte nacl secret key)
+    // Return KeyPair { privateKey: int, publicKey: int }
     // privateKey is the 32-byte seed (first 32 bytes of the 64-byte nacl secret key)
     let private_key = BigInt::from_bytes_be(Sign::Plus, &key_pair.secret_key[..32]);
     let public_key = BigInt::from_bytes_be(Sign::Plus, &key_pair.public_key);

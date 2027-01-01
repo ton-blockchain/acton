@@ -18,6 +18,23 @@ DESCRIPTION
        Use --all to generate wrappers for every contract defined in Acton.toml
        without picking a single one.
 
+       Available since Acton 1.2.
+
+       For Tolk and TypeScript, the wrapper type and default file name use the
+       contract ID from Acton.toml. Acton converts the ID to PascalCase,
+       treating spaces, underscores, and hyphens as word separators. Neither
+       display-name nor the source file name affects the generated names. For
+       example, [contracts.first_wallet] with display-name = "Friendly Wallet"
+       produces FirstWallet.gen.tolk with a FirstWallet structure, or
+       FirstWallet.gen.ts with a FirstWallet class. The resulting name must
+       start with an ASCII letter and contain only ASCII letters and digits.
+       Acton reports an error if the name is invalid.
+
+       With --all, Acton checks for conflicting wrapper names before writing
+       any files. Names must remain distinct after PascalCase conversion,
+       ignoring letter case. This also prevents overwrites on case-insensitive
+       filesystems.
+
        Wrapper generation uses ABI emitted by the Tolk compiler from the
        contract source or from a configured types interface file. In practice,
        the contract header is the source of truth for typed storage accessors,
@@ -26,6 +43,8 @@ DESCRIPTION
        The command can also generate a Tolk stub test file, a TypeScript
        wrapper for frontend integrations, or Go types, cell codecs, and getter
        stack codecs.
+
+       Available since trunk.
 
        With --catalog FILE --go, the command reads an existing ABI catalog
        without compiling contract sources. This mode does not require
@@ -91,6 +110,8 @@ OPTIONS
            Conflicts with --go and test stub generation.
 
    Go Options
+       Available since trunk.
+
        --go
            Generate Go types, cell codecs, and getter codecs using Acton’s
            published generator module. Requires a Go toolchain on PATH; no
@@ -136,11 +157,14 @@ ABI REQUIREMENTS
 
        o  incomingMessages: ... enables send{Message} helpers
 
+       o  incomingExternal: ... enables sendExternal{Message} and
+          sendAnyExternal helpers
+
        o  declared get methods are emitted as wrapper methods
 
-       If incomingMessages is missing, message-sending helpers are not
-       generated. If storage is missing, storage helpers fall back to an
-       untyped initializer.
+       If incomingMessages is missing, only the generic sendAny
+       internal-message helper is generated. If storage is missing, storage
+       helpers fall back to an untyped initializer.
 
 TYPESCRIPT GENERATION
        acton wrapper --ts shells out to npx @ton/tolk-abi-to-typescript@0.5.0.
@@ -166,6 +190,8 @@ CONFIGURATION
            output-dir = "wrappers-go"
            package = "wrappers"
 
+       Available since Acton 1.2.
+
        Each contract can override the same settings without changing the
        defaults for other contracts:
 
@@ -190,6 +216,8 @@ CONFIGURATION
        --output-dir and --catalog paths are relative to the original current
        working directory.
 
+       Available since Acton 1.1.
+
        For a precompiled .boc contract, configure types next to src so wrapper
        generation can read ABI from the Tolk interface file:
 
@@ -202,13 +230,10 @@ CONFIGURATION
        that needs the BoC code.
 
 GO GENERATION
-       Acton runs the generator from the pinned published module
-       github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.1.0.
-       Install Go from https://go.dev/dl/ and ensure go is on PATH. Use a Go
-       version meeting the pinned module’s go.mod requirement; an execution
-       failure reports the required version. No separate helper installation is
-       needed: Go fetches the module itself on first use, the same way npx
-       fetches the TypeScript generator.
+       Available since trunk.
+
+       Install Go 1.26.3 or later from https://go.dev/dl/ and ensure go is on
+       PATH. Go downloads the pinned generator module on first use.
 
        For each invocation, Acton runs go run -mod=readonly -trimpath
        github.com/ton-blockchain/tolk-abi-to-go/cmd/tolk-abi-to-go@v0.1.0 from

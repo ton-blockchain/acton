@@ -5,6 +5,10 @@ description: "Reference map for transaction predicates, map expectations, and ou
 
 Before writing custom matchers, check the built-in ones first. Acton already ships a useful set of helpers for transaction search, map assertions, and out-action inspection.
 
+<Callout type="tip" title="Available since: Acton 1.2">
+  Use [Acton Studio](/docs/studio) to review local test traces and inspect emulator test results.
+</Callout>
+
 ## Transaction search matchers
 
 Use these functions to find or assert on transactions from `net.send(...)`:
@@ -38,19 +42,42 @@ Important matcher semantics:
 - Bounced-message opcode matching should be done with `toHaveBouncedTx()` or an explicit `bounced: true` filter.
 - Predicate functions can be useful for custom diagnostics, but runtime errors inside those predicates surface back to the test output.
 
+<AvailabilityBadge since="Acton 1.1" />
+
+The `sendMode` field filters child transactions by the parent send action's mode.
+It accepts an exact value or a predicate, like the other `SearchParams` fields.
+
 Go deeper in:
 
 - [SearchParams](/docs/standard_library/emulation/network#searchparams)
 - [Transaction matchers](/docs/standard_library/emulation/network#expectationsendresultlisttohavesuccessfultx)
 - [Reading Transaction Chains](/docs/testing/reading-transaction-chains)
 
+## Numeric and list matchers
+
+<AvailabilityBadge since="Acton 1.2" />
+
+`toBeInRange(min, max)` includes both bounds. `lisp_list<T>` supports
+`toContain`, `toNotContain`, `toBeEmpty`, `toBeNonEmpty`, and `toHaveLength`.
+
+`toBeApproxEqRel(expected, maxDelta, maxDeltaDenominator)` accepts a
+custom denominator. Its default is `100`; use `1_000_000` for millionths.
+See the [matcher reference](/docs/standard_library/testing/expect).
+
+## Get-method execution metadata
+
+<AvailabilityBadge since="Acton 1.2" />
+
+[`net.runGetMethodExt<Ret>()`](/docs/standard_library/emulation/network#netrungetmethodext)
+returns the saved stack with `meta.gasUsed` and `meta.exitCode`, including VM failures.
+`isSuccess()` accepts exit codes `0` and `1`; `unwrap()` checks success and decodes
+as `Ret`. `expect(result).toHaveExitCode(code)` checks the exit code without decoding.
+
 ## External message matchers
 
-`net.sendExternal(...)` returns an `ExternalSendResult`. When the external-in
-message is accepted, `result.transactions` contains the produced transaction
-trace. When the contract rejects the message before acceptance, the trace is
-`null` and `result.error` contains emulator metadata such as
-`externalNotAccepted`, `message` and `vmExitCode`.
+<AvailabilityBadge since="Acton 1.1" />
+
+`net.sendExternal(...)` returns an `ExternalSendResult`. When the external-in message is accepted, `result.transactions` contains the produced transaction trace. When the contract rejects the message before acceptance, the trace is `null` and `result.error` contains emulator metadata such as `externalNotAccepted`, `message` and `vmExitCode`.
 
 ```tolk
 val result = net.sendExternal(msg);
@@ -66,29 +93,21 @@ result.giveName("external vote");
 
 Available helpers:
 
-- `isAccepted()` returns whether the external-in message produced a trace.
-- `unwrap()` returns the produced `SendResultList` or fails with the same
-  external diagnostics as `toBeAccepted()`.
+- `isAccepted()` reports acceptance during local emulation. After a network broadcast, use `waitForFirstTransaction()` or `waitForTrace()` instead.
+- `unwrap()` returns the produced `SendResultList` or fails with the same external diagnostics as `toBeAccepted()`.
 - `at(index)` unwraps the trace and returns one `SendResult`.
 - `giveName(name)` names the external trace for the Test UI and gas/fee reports.
-- `waitForFirstTransaction()` waits for the root on-chain transaction, or
-  returns `null` when the external message was not accepted.
-- `waitForTrace()` waits for the full on-chain trace, or returns `null` when the
-  external message was not accepted.
-- `findExternalOutMessage<T>()` searches external-out messages in the accepted
-  trace, or returns `null` for rejected external-in messages.
+- `waitForFirstTransaction()` waits for the root on-chain transaction, or returns `null` when the external message was not accepted.
+- `waitForTrace()` waits for the full on-chain trace, or returns `null` when the external message was not accepted.
+- `findExternalOutMessage<T>()` searches external-out messages in the accepted trace, or returns `null` for rejected external-in messages.
 
 Available matchers:
 
 - `toBeAccepted()` expects an accepted external-in message and a produced trace.
 - `toBeNotAccepted()` expects rejection before acceptance.
-- `toHaveExternalVmExitCode(exitCode)` checks the VM exit code reported for a
-  rejected external-in message. For accepted messages, use transaction matchers
-  on `result.unwrap()`.
+- `toHaveExternalVmExitCode(exitCode)` checks the VM exit code reported for a rejected external-in message. For accepted messages, use transaction matchers on `result.unwrap()`.
 
-Failed `toBeAccepted()` checks include the external status, emulator reason, VM
-exit code when available, known exit-code description or ABI error name, source
-location, and full backtrace when the test is run with `--backtrace full`.
+Failed `toBeAccepted()` checks include the external status, emulator reason, VM exit code when available, known exit-code description or ABI error name, source location, and full backtrace when the test is run with `--backtrace full`.
 
 ```tolk
 val result = net.sendExternal(invalidMsg);
@@ -97,8 +116,13 @@ expect(result).toBeNotAccepted();
 expect(result).toHaveExternalVmExitCode(10);
 ```
 
-Rejected external-in diagnostics include the matcher location and, with
-`--backtrace full`, the contract-side `onExternalMessage` backtrace.
+Rejected external-in diagnostics include the matcher location and, with `--backtrace full`, the contract-side `onExternalMessage` backtrace.
+
+<AvailabilityBadge since="Acton 1.2" />
+
+`acceptanceKnown` indicates whether acceptance is known. After a real-network
+broadcast, `isAccepted()` reports an error because submission alone does not
+prove acceptance. Use `waitForFirstTransaction()` or `waitForTrace()` to inspect execution.
 
 Go deeper in:
 

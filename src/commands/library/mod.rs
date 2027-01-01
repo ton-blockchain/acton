@@ -9,8 +9,15 @@ use acton_config::config::{
     ActonConfig, LibrariesFile, LibraryConfig, global_libraries_path, project_root,
 };
 use anyhow::{Context, anyhow};
-use chrono::{DateTime, Local};
 use inquire::{Select, Text};
+use jiff::{Timestamp, ZonedDateTime};
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, CellImpl, CellSliceParts, HashBytes};
+use rston::models::{
+    Base64StdAddrFlags, CurrencyCollection, DisplayBase64StdAddr, IntAddr, IntMsgInfo, MsgInfo,
+    OwnedMessage, StateInit, StdAddr, StdAddrFormat,
+};
+use rston::wallet::{SendMsgFlags, WalletMessage};
 use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
@@ -21,15 +28,7 @@ use tasm_core::printer::FormatOptions;
 use tempfile::TempDir;
 use tolk_compiler::CompilerResult;
 use toml_edit::{DocumentMut, Item, Table, value};
-use ton::ton_core::cell::TonCell;
-use ton::ton_core::traits::tlb::TLB;
 use ton_api::{Network, TonApiClient};
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, CellImpl, CellSliceParts, HashBytes};
-use tycho_types::models::{
-    Base64StdAddrFlags, CurrencyCollection, DisplayBase64StdAddr, IntAddr, IntMsgInfo, MsgInfo,
-    OwnedMessage, StateInit, StdAddr, StdAddrFormat,
-};
 
 #[allow(clippy::too_many_arguments)]
 pub fn publish_cmd(
@@ -50,13 +49,8 @@ pub fn publish_cmd(
     validate_tonconnect_options(tonconnect, wallet_name.as_deref(), &network)?;
 
     let library_code_cell = if let Some(code_str) = code_arg {
-        if let Ok(cell) = Boc::decode_base64(&code_str) {
-            cell
-        } else if let Ok(cell) = Boc::decode_hex(&code_str) {
-            cell
-        } else {
-            anyhow::bail!("Failed to decode BoC data as hex or base64");
-        }
+        Boc::decode_any(&code_str)
+            .map_err(|_| anyhow!("Failed to decode BoC data as hex or base64"))?
     } else {
         let contract_key = select_contract(contract_id.clone(), &config)?;
         let contract = config
@@ -72,7 +66,7 @@ pub fn publish_cmd(
 
         println!("  {} Compiling contract", "→".blue().bold());
         let mappings = config.mappings();
-        let compiler = tolk_compiler::Compiler::new(2).with_mappings(&mappings);
+        let compiler = tolk_compiler::Compiler::new().with_mappings(&mappings);
         let compilation_result = compiler.compile(Path::new(&contract_path), false);
 
         match compilation_result {
@@ -206,7 +200,7 @@ pub fn publish_cmd(
         src: IntAddr::Std(sender.address()),
         dst: IntAddr::Std(publisher_address.clone()),
         value: CurrencyCollection::new(amount_to_send_nanogram),
-        ihr_fee: Default::default(),
+        extra_flags: Default::default(),
         fwd_fee: Default::default(),
         created_at: 0,
         created_lt: 0,
@@ -467,15 +461,18 @@ impl LibrarySender {
                 let (seqno, need_state_init) = wallet.seqno(api_client)?;
                 let expire_at = wallet_message_expire_at(network)?;
 
-                let message_cell = TonCell::from_boc(Boc::encode(message.clone()))?;
+                let wallet_message = WalletMessage {
+                    mode: SendMsgFlags::PAY_FEE_SEPARATELY | SendMsgFlags::IGNORE_ERROR,
+                    msg: message.clone(),
+                };
                 let external = wallet.wallet.create_ext_in_msg(
-                    vec![message_cell],
+                    vec![wallet_message],
                     seqno,
                     expire_at,
                     need_state_init,
                 )?;
 
-                let boc = external.to_boc_base64()?;
+                let boc = Boc::encode_base64(external);
                 let network_name = network.to_string();
                 let context = SendBocContext::wallet(wallet, &network_name, seqno, need_state_init);
                 api_client
@@ -872,7 +869,7 @@ fn topup_library_entry(
         src: IntAddr::Std(sender.address()),
         dst: IntAddr::Std(dest_address),
         value: CurrencyCollection::new(amount_to_send_nanogram),
-        ihr_fee: Default::default(),
+        extra_flags: Default::default(),
         fwd_fee: Default::default(),
         created_at: 0,
         created_lt: 0,
@@ -895,7 +892,7 @@ fn topup_library_entry(
         "✓".green().bold()
     );
 
-    let last_topup_timestamp = Local::now().to_rfc3339();
+    let last_topup_timestamp = ZonedDateTime::now().strftime("%FT%T%.f%:z").to_string();
     if let Some(metadata_path) = metadata_path {
         let updated = update_library_last_topup_timestamp_in_file(
             metadata_path,
@@ -966,42 +963,36 @@ fn format_duration(seconds: u64) -> String {
 }
 
 fn format_relative_time(timestamp_str: &str) -> String {
-    let Ok(dt) = DateTime::parse_from_rfc3339(timestamp_str) else {
+    let Some(seconds) = elapsed_seconds_since(timestamp_str) else {
         return timestamp_str.to_string();
     };
-    let now = Local::now();
-    let duration = now.signed_duration_since(dt);
 
-    if duration.num_seconds() < 60 {
+    if seconds < 60 {
         return "just now".to_string();
     }
-    if duration.num_minutes() < 60 {
-        return format!("{} min ago", duration.num_minutes());
+    if seconds < 3600 {
+        return format!("{} min ago", seconds / 60);
     }
-    if duration.num_hours() < 24 {
-        return format!("{} hours ago", duration.num_hours());
+    if seconds < 86_400 {
+        return format!("{} hours ago", seconds / 3600);
     }
-    if duration.num_days() < 30 {
-        return format!("{} days ago", duration.num_days());
+
+    let days = seconds / 86_400;
+    if days < 30 {
+        return format!("{days} days ago");
     }
-    if duration.num_days() < 365 {
-        let months = duration.num_days() / 30;
+    if days < 365 {
+        let months = days / 30;
         return format!("{} month{} ago", months, if months > 1 { "s" } else { "" });
     }
-    let years = duration.num_days() / 365;
+    let years = days / 365;
     format!("{} year{} ago", years, if years > 1 { "s" } else { "" })
 }
 
 fn elapsed_seconds_since(timestamp_str: &str) -> Option<u128> {
-    let dt = DateTime::parse_from_rfc3339(timestamp_str).ok()?;
-    let now = Local::now();
-    let duration = now.signed_duration_since(dt);
-
-    if duration.num_seconds() <= 0 {
-        return Some(0);
-    }
-
-    Some(duration.num_seconds() as u128)
+    let timestamp = timestamp_str.parse::<Timestamp>().ok()?;
+    let seconds = Timestamp::now().duration_since(timestamp).as_secs();
+    Some(u128::try_from(seconds).unwrap_or_default())
 }
 
 #[must_use]
@@ -1112,7 +1103,7 @@ fn save_library(
     }
 
     let mut lib_table = Table::new();
-    let now = Local::now().to_rfc3339();
+    let now = ZonedDateTime::now().strftime("%FT%T%.f%:z").to_string();
     lib_table.insert("name", value(contract_name));
     lib_table.insert("hash", value(hash));
     lib_table.insert("code", value(code));
@@ -1233,7 +1224,7 @@ fn compile_librarian_with_duration(duration: u64) -> anyhow::Result<Cell> {
     tmp_file.write_all(content.as_bytes())?;
 
     let acton_config = ActonConfig::load();
-    let mut compiler = tolk_compiler::Compiler::new(2);
+    let mut compiler = tolk_compiler::Compiler::new();
     if let Ok(config) = &acton_config {
         let mappings = config.mappings();
         compiler = compiler.with_mappings(&mappings);
@@ -1263,7 +1254,7 @@ fn format_std_address(address: &StdAddr, network: &Network) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Duration;
+    use jiff::SignedDuration;
     use std::path::PathBuf;
     use std::sync::{LazyLock, Mutex};
     use tempfile::tempdir;
@@ -1381,10 +1372,10 @@ mod tests {
     fn elapsed_seconds_since_handles_invalid_future_and_past_values() {
         assert_eq!(elapsed_seconds_since("not-a-timestamp"), None);
 
-        let future = (Local::now() + Duration::minutes(5)).to_rfc3339();
+        let future = (Timestamp::now() + SignedDuration::from_mins(5)).to_string();
         assert_eq!(elapsed_seconds_since(&future), Some(0));
 
-        let past = (Local::now() - Duration::minutes(2)).to_rfc3339();
+        let past = (Timestamp::now() - SignedDuration::from_mins(2)).to_string();
         let elapsed = elapsed_seconds_since(&past).expect("must parse and compute elapsed");
         assert!(
             elapsed >= 60,

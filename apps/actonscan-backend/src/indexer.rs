@@ -2,12 +2,16 @@ use std::time::Duration;
 
 use anyhow::Result;
 use async_trait::async_trait;
-use ton_indexer_core::{Batch, IndexPipeline, RunOutcome, Sink};
-use ton_indexer_liteserver::{CanonicalBlockSource, TonutilsLiteClient};
+use ton_indexer_core::{
+    Batch, BlockSource, CanonicalBlockSource, CheckpointStore, IndexPipeline, RunOutcome, Sink,
+};
+use ton_indexer_liteserver::LiteClient;
+use ton_indexer_p2p::{P2pBlockSource, start};
+use ton_p2p::{Client, ClientOptions, NetworkConfig, NetworkOptions, load_identity};
 
 use crate::{
     SqliteStorage,
-    config::IndexerConfig,
+    config::{IndexerConfig, SourceKind},
     opcodes::{OpcodeBatchStats, OpcodeStats},
     stats::TpsStats,
 };
@@ -31,7 +35,13 @@ async fn run(
 ) {
     loop {
         if let Err(error) = run_connection(&config, &tps_stats, &opcode_stats, &storage).await {
-            tracing::error!(%error, "Actonscan indexer disconnected");
+            tracing::error!(
+                operation = "indexer",
+                target = ?config.source,
+                error = %format!("{error:#}"),
+                outcome = "reconnect",
+                "Actonscan indexer disconnected",
+            );
             tokio::time::sleep(RECONNECT_DELAY).await;
         }
     }
@@ -43,11 +53,45 @@ async fn run_connection(
     opcode_stats: &OpcodeStats,
     storage: &SqliteStorage,
 ) -> Result<()> {
-    let mut client = TonutilsLiteClient::connect_path_with_parallelism(
-        &config.global_config_path,
-        config.parallelism,
-    )
-    .await?;
+    if config.source == SourceKind::P2p {
+        let mut network = NetworkConfig::load(&config.global_config_path)?;
+        let timeout = Duration::from_secs(config.p2p.timeout_seconds);
+
+        // A fresh P2P cache must resume the existing index, even when the user
+        // enabled a recent start. Jumping to a newer ID would lose statistics.
+        if let Some(checkpoint) = storage.load().await? {
+            network.set_initial_block(checkpoint.try_into()?)?;
+        } else if config.p2p.from_latest {
+            start::use_latest_block(
+                &mut network,
+                &config.global_config_path,
+                &config.p2p.data_dir,
+                timeout,
+            )
+            .await?;
+        }
+
+        let client = Client::open(
+            &network,
+            ClientOptions {
+                network: NetworkOptions {
+                    address: config.p2p.address,
+                    secret_key: load_identity(&config.p2p.data_dir)?,
+                    timeout,
+                },
+                data_dir: config.p2p.data_dir.clone(),
+                peers_file: config.p2p.peers_file.clone(),
+                parallelism: config.p2p.parallelism,
+            },
+        )?;
+        let source = P2pBlockSource::new(client)?;
+        tps_stats.follow_recent_blocks().await;
+        return run_pipeline(source, config, tps_stats, opcode_stats, storage).await;
+    }
+
+    let mut client =
+        LiteClient::connect_path_with_parallelism(&config.global_config_path, config.parallelism)
+            .await?;
     let tip = client.latest().await?;
     tps_stats.set_startup_tip(tip.seqno).await;
     let start_seqno = tip
@@ -57,10 +101,20 @@ async fn run_connection(
         tip_seqno = tip.seqno,
         start_seqno,
         parallelism = client.exact_block_parallelism(),
-        "connected Actonscan indexer to LiteServer"
+        "connected Actonscan indexer to LiteServer",
     );
 
     let source = CanonicalBlockSource::new(client, start_seqno);
+    run_pipeline(source, config, tps_stats, opcode_stats, storage).await
+}
+
+async fn run_pipeline(
+    source: impl BlockSource,
+    config: &IndexerConfig,
+    tps_stats: &TpsStats,
+    opcode_stats: &OpcodeStats,
+    storage: &SqliteStorage,
+) -> Result<()> {
     let sink = StatsSink {
         tps_stats: tps_stats.clone(),
         opcode_stats: opcode_stats.clone(),
@@ -71,7 +125,12 @@ async fn run_connection(
         match pipeline.run_once().await? {
             RunOutcome::Idle => tokio::time::sleep(config.poll_interval).await,
             RunOutcome::Committed(checkpoint) => {
-                tracing::debug!(seqno = checkpoint.seqno, "indexed Actonscan batch");
+                tracing::debug!(
+                    operation = "indexer",
+                    seqno = checkpoint.seqno,
+                    outcome = "committed",
+                    "indexed Actonscan batch",
+                );
             }
         }
     }
@@ -92,6 +151,7 @@ impl Sink for StatsSink {
         self.storage
             .record_batch_stats(tps_sample, &opcode_batch)
             .map_err(ton_indexer_core::Error::sink)?;
+
         self.tps_stats.record_sample(tps_sample).await;
         self.opcode_stats.record_batch(&opcode_batch).await;
         Ok(())

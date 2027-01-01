@@ -10,9 +10,16 @@ use crate::formatter::FormatterContext;
 use acton_config::color::OwoColorize;
 use acton_config::config::ActonConfig;
 use anyhow::{Context, anyhow};
-use chrono::{TimeZone, Utc};
+use jiff::Timestamp;
 use log::warn;
 use num_bigint::BigInt;
+use rston::boc::Boc;
+use rston::cell::{HashBytes, Lazy};
+use rston::models::vm::TupleItem;
+use rston::models::{
+    Account, AccountState as TychoAccountState, CurrencyCollection, IntAddr, OptionalAccount,
+    ShardAccount, StateInit, StdAddr, StdAddrFormat, StorageInfo,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -20,14 +27,8 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
 use tolk_compiler::SourceMap;
-use ton_api::{Network, TonApiClient, toncenter::v3};
-use tvm_ffi::stack::TupleItem;
-use tycho_types::boc::Boc;
-use tycho_types::cell::{HashBytes, Lazy};
-use tycho_types::models::{
-    Account, AccountState as TychoAccountState, CurrencyCollection, IntAddr, OptionalAccount,
-    ShardAccount, StateInit, StdAddr, StdAddrFormat, StorageInfo,
-};
+use ton_api::{Network, TonApiClient};
+use toncenter::v3;
 
 pub(super) fn rpc_trace_cmd(
     hash: &str,
@@ -322,11 +323,13 @@ fn extract_message_opcode(message: &v3::Message) -> u32 {
     let Ok(body) = Boc::decode_base64(body_boc64) else {
         return 0;
     };
-    let mut parser = body.as_slice_allow_exotic();
-    if message.bounced.unwrap_or(false) {
-        parser.load_u32().unwrap_or(0);
-    }
-    parser.load_u32().unwrap_or(0)
+    body.as_slice()
+        .ok()
+        .and_then(|body| {
+            tvm_ffi::message::original_message_body(body, message.bounced.unwrap_or(false))
+        })
+        .and_then(|mut body| body.load_u32().ok())
+        .unwrap_or(0)
 }
 
 fn format_message_value(message: &v3::Message) -> String {
@@ -371,11 +374,10 @@ fn format_trace_time_range(trace: &v3::Trace) -> String {
 }
 
 fn format_trace_time(timestamp: u64) -> String {
-    Utc.timestamp_opt(timestamp as i64, 0)
-        .single()
+    Timestamp::from_second(timestamp as i64)
         .map_or_else(
-            || timestamp.to_string(),
-            |datetime| datetime.format("%Y-%m-%d %H:%M:%S UTC").to_string(),
+            |_| timestamp.to_string(),
+            |datetime| datetime.strftime("%Y-%m-%d %H:%M:%S UTC").to_string(),
         )
         .white()
         .to_string()
@@ -598,7 +600,7 @@ fn add_fallback_abi_matches(
     }
 }
 
-fn trace_account_code(account: &ShardAccount) -> Option<tycho_types::cell::Cell> {
+fn trace_account_code(account: &ShardAccount) -> Option<rston::cell::Cell> {
     let state = account.account.load().ok()?.0.map(|account| account.state);
     let Some(TychoAccountState::Active(state)) = state else {
         return None;

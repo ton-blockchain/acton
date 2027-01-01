@@ -1,0 +1,46 @@
+[package]
+name = "ton-state"
+description = "Persistent TON P2P state synchronization and HTTP API"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+clap.workspace = true
+crc.workspace = true
+futures.workspace = true
+num-bigint.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tolk-source-map = { path = "../tolk-source-map" }
+toncenter = { workspace = true, features = ["openapi"] }
+ton-executor.workspace = true
+ton-emulator.workspace = true
+ton-indexer-core = { path = "../ton-indexer-core" }
+ton-indexer-p2p = { path = "../ton-indexer-p2p" }
+ton-node-db = { path = "../ton-node-db" }
+ton-p2p = { path = "../ton-p2p" }
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rston.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+rocksdb = "0.25.0"
+tempfile.workspace = true
+tower.workspace = true
+http-body-util = "0.1"
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

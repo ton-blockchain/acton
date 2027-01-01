@@ -26,13 +26,12 @@ impl CompletionProvider<TolkCompletionProviderContext<'_>> for ContractFieldComp
         let existing = context
             .syntax
             .ancestor_as::<ContractBody>()
-            .map(|body| {
+            .map_or_default(|body| {
                 body.fields()
                     .filter_map(|field| field.name())
                     .map(|name| context.syntax.text_of(name).to_owned())
                     .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+            });
         for field in CONTRACT_FIELDS {
             let label = field.name;
             if existing.iter().any(|field| field == label) {

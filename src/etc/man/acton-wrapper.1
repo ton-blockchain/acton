@@ -18,6 +18,22 @@ Generate a wrapper for the contract identified by \fB_contract\-name_\fR from
 Use \fB\-\-all\fR to generate wrappers for every contract defined in \fBActon.toml\fR
 without picking a single one.
 .sp
+Available since Acton 1.2.
+.sp
+For Tolk and TypeScript, the wrapper type and default file name use the contract ID from \fBActon.toml\fR\&.
+Acton converts the ID to PascalCase, treating spaces, underscores, and hyphens
+as word separators. Neither \fBdisplay\-name\fR nor the source file name affects
+the generated names.
+For example, \fB[contracts.first_wallet]\fR with \fBdisplay\-name = "Friendly Wallet"\fR
+produces \fBFirstWallet.gen.tolk\fR with a \fBFirstWallet\fR structure, or
+\fBFirstWallet.gen.ts\fR with a \fBFirstWallet\fR class.
+The resulting name must start with an ASCII letter and contain only ASCII letters
+and digits. Acton reports an error if the name is invalid.
+.sp
+With \fB\-\-all\fR, Acton checks for conflicting wrapper names before writing any files.
+Names must remain distinct after PascalCase conversion, ignoring letter case.
+This also prevents overwrites on case\-insensitive filesystems.
+.sp
 Wrapper generation uses ABI emitted by the Tolk compiler from the contract source
 or from a configured \fBtypes\fR interface file. In practice, the contract header is
 the source of truth for typed storage accessors, incoming message helpers, and
@@ -25,6 +41,8 @@ generated get\-method bindings.
 .sp
 The command can also generate a Tolk stub test file, a TypeScript wrapper for
 frontend integrations, or Go types, cell codecs, and getter stack codecs.
+.sp
+Available since trunk.
 .sp
 With \fB\-\-catalog FILE \-\-go\fR, the command reads an existing ABI catalog without
 compiling contract sources. This mode does not require \fBActon.toml\fR or Tolk compilation.
@@ -100,6 +118,7 @@ Generate a TypeScript wrapper through \fB@ton/tolk\-abi\-to\-typescript@0.5.0\fR
 Conflicts with \fB\-\-go\fR and test stub generation.
 .RE
 .SS "Go Options"
+Available since trunk.
 .sp
 \fB\-\-go\fR
 .RS 4
@@ -161,10 +180,15 @@ rather than deployment or RPC clients.
 .RE
 .sp
 .RS 4
+\h'-04'\(bu\h'+03'\fBincomingExternal: ...\fR enables \fBsendExternal{Message}\fR and \fBsendAnyExternal\fR helpers
+.RE
+.sp
+.RS 4
 \h'-04'\(bu\h'+03'declared get methods are emitted as wrapper methods
 .RE
 .sp
-If \fBincomingMessages\fR is missing, message\-sending helpers are not generated. If
+If \fBincomingMessages\fR is missing, only the generic \fBsendAny\fR internal\-message
+helper is generated. If
 \fBstorage\fR is missing, storage helpers fall back to an untyped initializer.
 .SH "TYPESCRIPT GENERATION"
 \fBacton wrapper \-\-ts\fR shells out to \fBnpx @ton/tolk\-abi\-to\-typescript@0.5.0\fR\&.
@@ -199,6 +223,8 @@ package = "wrappers"
 .fi
 .RE
 .sp
+Available since Acton 1.2.
+.sp
 Each contract can override the same settings without changing the defaults for
 other contracts:
 .sp
@@ -225,6 +251,8 @@ Single\-contract Go runs also honor \fB[contracts.<name>.wrappers.go]\fR overrid
 Configured Go output directories are project\-root\-relative. CLI \fB\-\-output\-dir\fR
 and \fB\-\-catalog\fR paths are relative to the original current working directory.
 .sp
+Available since Acton 1.1.
+.sp
 For a precompiled \fB\&.boc\fR contract, configure \fBtypes\fR next to \fBsrc\fR so wrapper
 generation can read ABI from the Tolk interface file:
 .sp
@@ -240,12 +268,10 @@ Do not put dependencies on the BoC contract itself: it is already compiled.
 Instead, put \fBdepends = ["Precompiled"]\fR on the \fB\&.tolk\fR contract that needs the
 BoC code.
 .SH "GO GENERATION"
-Acton runs the generator from the pinned published module
-\fBgithub.com/ton\-blockchain/tolk\-abi\-to\-go/cmd/tolk\-abi\-to\-go@v0.1.0\fR\&. Install Go
-from https://go.dev/dl/ and ensure \fBgo\fR is on \fBPATH\fR\&. Use a Go version meeting the
-pinned module\[cq]s \fBgo.mod\fR requirement; an execution failure reports the required
-version. No separate helper installation is needed: Go fetches the module itself on
-first use, the same way \fBnpx\fR fetches the TypeScript generator.
+Available since trunk.
+.sp
+Install Go 1.26.3 or later from https://go.dev/dl/ and ensure \fBgo\fR is on \fBPATH\fR\&.
+Go downloads the pinned generator module on first use.
 .sp
 For each invocation, Acton runs
 \fBgo run \-mod=readonly \-trimpath github.com/ton\-blockchain/tolk\-abi\-to\-go/cmd/tolk\-abi\-to\-go@v0.1.0\fR

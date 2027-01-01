@@ -821,8 +821,6 @@ address-testnet = "kQBBSo2ccLuHuGiTn1z9Lei17LfBVOPewQmFR8pA2dAv2ixT"
 #[cfg(unix)]
 #[test]
 fn test_library_publish_interactive_cancel_confirmation() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-interactive-cancel").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
 
@@ -851,12 +849,11 @@ address-testnet = "kQBBSo2ccLuHuGiTn1z9Lei17LfBVOPewQmFR8pA2dAv2ixT"
         .arg("--amount")
         .arg("1")
         .arg("--local")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Send 1 GRAM to publish library? Note that any extra GRAM will be refunded.");
     session.send_line("No", "failed to send cancellation response");
-    session.expect(Eof);
+    session.expect_eof();
 
     assert!(
         !project.path().join("libraries.toml").exists(),
@@ -867,8 +864,6 @@ address-testnet = "kQBBSo2ccLuHuGiTn1z9Lei17LfBVOPewQmFR8pA2dAv2ixT"
 #[cfg(unix)]
 #[test]
 fn test_library_publish_prompts_to_topup_tracked_exact_match() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-topup-tracked-exact-match").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
     write_deployer_wallets(project.path());
@@ -893,15 +888,14 @@ fn test_library_publish_prompts_to_topup_tracked_exact_match() {
         .with_net("testnet")
         .arg("--amount")
         .arg("1")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Library with this hash is already tracked on testnet:");
     session.expect("Top up an existing tracked library instead of publishing a new one?");
     session.send_line("Yes", "failed to choose tracked library top-up");
     session.expect("Send 1 GRAM to top-up library?");
     session.send_line("No", "failed to cancel tracked library top-up");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "libraries.toml",
         "integration/snapshots/library/test_library_publish_prompts_to_topup_tracked_exact_match.libraries.toml",
@@ -911,8 +905,6 @@ fn test_library_publish_prompts_to_topup_tracked_exact_match() {
 #[cfg(unix)]
 #[test]
 fn test_library_publish_prompts_to_topup_tracked_exact_match_from_global_libraries() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-topup-global-exact-match").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
     write_deployer_wallets(project.path());
@@ -943,8 +935,7 @@ fn test_library_publish_prompts_to_topup_tracked_exact_match_from_global_librari
         .with_net("testnet")
         .arg("--amount")
         .arg("1")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Library with this hash is already tracked on testnet:");
     session.expect("global-tracked-lib in global.libraries.toml");
@@ -952,7 +943,7 @@ fn test_library_publish_prompts_to_topup_tracked_exact_match_from_global_librari
     session.send_line("Yes", "failed to choose tracked library top-up");
     session.expect("Send 1 GRAM to top-up library?");
     session.send_line("No", "failed to cancel tracked library top-up");
-    session.expect(Eof);
+    session.expect_eof();
 
     fs::copy(&global_path, project.path().join("global.libraries.toml"))
         .expect("failed to copy global libraries file for snapshot assertion");
@@ -966,8 +957,6 @@ fn test_library_publish_prompts_to_topup_tracked_exact_match_from_global_librari
 #[cfg(unix)]
 #[test]
 fn test_library_publish_selects_specific_tracked_match_and_updates_global_topup_timestamp() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-topup-selects-global-match").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
     write_deployer_wallets(project.path());
@@ -1014,8 +1003,7 @@ fn test_library_publish_selects_specific_tracked_match_and_updates_global_topup_
         .arg("custom:mock-v2")
         .arg("--amount")
         .arg("1")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Library with this hash is already tracked on mock-v2:");
     session.expect("local-tracked-lib in local libraries.toml");
@@ -1030,7 +1018,7 @@ fn test_library_publish_selects_specific_tracked_match_and_updates_global_topup_
     session.expect("Send 1 GRAM to top-up library?");
     session.send_line("Yes", "failed to confirm selected tracked library top-up");
     session.expect("Top-up transaction sent successfully");
-    session.expect(Eof);
+    session.expect_eof();
 
     let after_local = read_library_entry(&local_path, "local-tracked-lib");
     let after_global = read_library_entry(&global_path, "global-tracked-lib");
@@ -1054,8 +1042,6 @@ fn test_library_publish_selects_specific_tracked_match_and_updates_global_topup_
 #[cfg(unix)]
 #[test]
 fn test_library_publish_declines_tracked_topup_and_continues_publish() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-decline-tracked-topup").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
     write_deployer_wallets(project.path());
@@ -1089,8 +1075,7 @@ fn test_library_publish_declines_tracked_topup_and_continues_publish() {
         .arg("--amount")
         .arg("1")
         .arg("--local")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Top up an existing tracked library instead of publishing a new one?");
     session.send_line("No", "failed to decline tracked library top-up");
@@ -1098,7 +1083,7 @@ fn test_library_publish_declines_tracked_topup_and_continues_publish() {
     session.send_line("Yes", "failed to confirm publish after declining top-up");
     session.expect("Transaction sent successfully");
     session.expect("Library info saved");
-    session.expect(Eof);
+    session.expect_eof();
 
     let content = fs::read_to_string(&libraries_path).expect("failed to read libraries.toml");
     assert!(
@@ -1174,8 +1159,6 @@ fn test_library_publish_yes_with_tracked_match_warns_and_continues_publish() {
 #[cfg(unix)]
 #[test]
 fn test_library_publish_warns_on_onchain_match_and_continues_publish() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-onchain-match-warning").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
     write_deployer_wallets(project.path());
@@ -1202,15 +1185,14 @@ fn test_library_publish_warns_on_onchain_match_and_continues_publish() {
         .arg("--amount")
         .arg("1")
         .arg("--local")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Send 1 GRAM to publish library? Note that any extra GRAM will be refunded.");
     session.send_line("Yes", "failed to confirm publish");
     session.expect("Library code with this hash is already available on-chain on mock-v2.");
     session.expect("Transaction sent successfully");
     session.expect("Library info saved");
-    session.expect(Eof);
+    session.expect_eof();
 
     mock_handle.join().expect("mock toncenter v2 must finish");
     let captured = captured
@@ -1273,8 +1255,6 @@ fn test_library_publish_yes_warns_on_onchain_match_and_continues_publish() {
 #[cfg(unix)]
 #[test]
 fn test_library_publish_ignores_onchain_check_error_and_continues_publish() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-onchain-check-error-ignored").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
     write_deployer_wallets(project.path());
@@ -1303,14 +1283,13 @@ fn test_library_publish_ignores_onchain_check_error_and_continues_publish() {
         .arg("--amount")
         .arg("1")
         .arg("--local")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Send 1 GRAM to publish library? Note that any extra GRAM will be refunded.");
     session.send_line("Yes", "failed to confirm publish");
     session.expect("Transaction sent successfully");
     session.expect("Library info saved");
-    session.expect(Eof);
+    session.expect_eof();
 
     mock_handle.join().expect("mock toncenter v2 must finish");
     let captured = captured
@@ -1326,8 +1305,6 @@ fn test_library_publish_ignores_onchain_check_error_and_continues_publish() {
 #[cfg(unix)]
 #[test]
 fn test_library_publish_same_hash_different_network_does_not_prompt_to_topup() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-same-hash-different-network").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
     write_deployer_wallets(project.path());
@@ -1352,22 +1329,19 @@ fn test_library_publish_same_hash_different_network_does_not_prompt_to_topup() {
         .with_net("testnet")
         .arg("--amount")
         .arg("1")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Send 1 GRAM to publish library? Note that any extra GRAM will be refunded.");
     session.send_line(
         "No",
         "failed to cancel publish after skipping top-up prompt",
     );
-    session.expect(Eof);
+    session.expect_eof();
 }
 
 #[cfg(unix)]
 #[test]
 fn test_library_topup_interactive_cancel_confirmation() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-topup-interactive-cancel").build();
 
     let home_temp = tempfile::TempDir::new().unwrap();
@@ -1404,12 +1378,11 @@ address-testnet = "kQBBSo2ccLuHuGiTn1z9Lei17LfBVOPewQmFR8pA2dAv2ixT"
         .wallet("wallet")
         .arg("--amount")
         .arg("1")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(20)));
+        .spawn_pty(Duration::from_secs(20));
 
     session.expect("Send 1 GRAM to top-up library?");
     session.send_line("No", "failed to send cancellation response");
-    session.expect(Eof);
+    session.expect_eof();
     session.assert_file_snapshot_matches(
         "libraries.toml",
         "integration/snapshots/library/test_library_topup_interactive_cancel.libraries.toml",
@@ -1524,8 +1497,6 @@ fn test_library_publish_happy_path_localnet_saves_global_metadata_with_flag() {
 #[cfg(unix)]
 #[test]
 fn test_library_publish_interactive_save_location_defaults_to_local_localnet() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-localnet-interactive-save")
         .contract("library_contract", LOCALNET_LIBRARY_CONTRACT)
         .build();
@@ -1551,12 +1522,11 @@ fn test_library_publish_interactive_save_location_defaults_to_local_localnet() {
         .arg("--amount")
         .arg("5")
         .arg("--yes")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Save library info to:");
     session.send_line("", "failed to select default local storage");
-    session.expect(Eof);
+    session.expect_eof();
 
     assert!(
         project.path().join("libraries.toml").exists(),
@@ -1898,8 +1868,6 @@ api = { v3 = "http://127.0.0.1:1/api/v3" }
 #[cfg(unix)]
 #[test]
 fn test_library_publish_interactive_selects_global_storage() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-localnet-interactive-global")
         .contract("library_contract", LOCALNET_LIBRARY_CONTRACT)
         .build();
@@ -1925,12 +1893,11 @@ fn test_library_publish_interactive_selects_global_storage() {
         .arg("--amount")
         .arg("5")
         .arg("--yes")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Save library info to:");
     session.send_line("Global", "failed to select global storage");
-    session.expect(Eof);
+    session.expect_eof();
 
     assert!(
         !project.path().join("libraries.toml").exists(),
@@ -2024,8 +1991,6 @@ fn test_library_topup_reports_metadata_update_failure_after_successful_send() {
 #[cfg(unix)]
 #[test]
 fn test_library_info_interactive_library_select() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-info-interactive-select")
         .contract("library_contract", LOCALNET_LIBRARY_CONTRACT)
         .build();
@@ -2056,14 +2021,13 @@ fn test_library_info_interactive_library_select() {
         .acton()
         .library()
         .arg("info")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Select library:");
     session.send_line("", "failed to select default library");
     session.expect("Library:");
     session.expect("library_contract");
-    session.expect(Eof);
+    session.expect_eof();
 
     node.stop();
 }
@@ -2071,8 +2035,6 @@ fn test_library_info_interactive_library_select() {
 #[cfg(unix)]
 #[test]
 fn test_library_topup_interactive_library_and_wallet_select() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-topup-interactive-library-wallet-select")
         .contract("library_contract", LOCALNET_LIBRARY_CONTRACT)
         .build();
@@ -2106,15 +2068,14 @@ fn test_library_topup_interactive_library_and_wallet_select() {
         .arg("--amount")
         .arg("1")
         .arg("--yes")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Select library to top up:");
     session.send_line("", "failed to select default library");
     session.expect("Multiple wallets configured. Please select which wallet to use:");
     session.send_line("", "failed to select default wallet");
     session.expect("Top-up transaction sent successfully");
-    session.expect(Eof);
+    session.expect_eof();
 
     node.stop();
 }
@@ -2266,8 +2227,6 @@ fn test_library_topup_updates_global_metadata_when_local_missing() {
 #[cfg(unix)]
 #[test]
 fn test_library_topup_happy_path_with_duration_and_prompted_amount() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-topup-duration-success").build();
     write_deployer_wallets(project.path());
 
@@ -2296,13 +2255,12 @@ fn test_library_topup_happy_path_with_duration_and_prompted_amount() {
         .arg("--duration")
         .arg("1d")
         .arg("--yes")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Enter amount in GRAM");
     session.send_line("1", "failed to provide amount for duration-based topup");
     session.expect("Top-up transaction sent successfully");
-    session.expect(Eof);
+    session.expect_eof();
 
     let (_, after_topup) = read_first_library_entry(&libraries_path);
     assert_ne!(
@@ -2650,8 +2608,6 @@ fn test_library_publish_rejects_local_and_global_flags_together() {
 #[cfg(unix)]
 #[test]
 fn test_library_publish_interactive_empty_amount_exits_without_metadata_changes() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-empty-amount-interactive").build();
     write_deployer_wallets(project.path());
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
@@ -2669,15 +2625,14 @@ fn test_library_publish_interactive_empty_amount_exits_without_metadata_changes(
         .wallet("deployer")
         .arg("--net")
         .arg("custom:unused")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(30)));
+        .spawn_pty(Duration::from_secs(30));
 
     session.expect("Enter amount in GRAM");
     session.send_line(
         "   ",
         "failed to submit whitespace amount input that should trim to empty",
     );
-    session.expect(Eof);
+    session.expect_eof();
 
     assert!(
         !project.path().join("libraries.toml").exists(),
@@ -3077,8 +3032,6 @@ fn test_library_info_balance_transport_failure_keeps_base_output_without_balance
 #[cfg(unix)]
 #[test]
 fn test_library_publish_fully_interactive_happy_path_without_flags() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-publish-fully-interactive-happy").build();
     let home_temp = tempfile::TempDir::new().expect("failed to create home temp dir");
     write_deployer_wallets(project.path());
@@ -3102,8 +3055,7 @@ fn test_library_publish_fully_interactive_happy_path_without_flags() {
         .wallet("deployer")
         .arg("--net")
         .arg("custom:mock-v2")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(40)));
+        .spawn_pty(Duration::from_secs(40));
 
     session.expect("Enter duration");
     session.send_line("1d", "failed to send duration for interactive publish");
@@ -3114,7 +3066,7 @@ fn test_library_publish_fully_interactive_happy_path_without_flags() {
     session.expect("Save library info to:");
     session.send_line("", "failed to select default local storage");
     session.expect("Library info saved");
-    session.expect(Eof);
+    session.expect_eof();
 
     assert!(
         project.path().join("libraries.toml").exists(),
@@ -3136,8 +3088,6 @@ fn test_library_publish_fully_interactive_happy_path_without_flags() {
 #[cfg(unix)]
 #[test]
 fn test_library_topup_fully_interactive_happy_path_without_duration_or_amount_flags() {
-    use expectrl::Eof;
-
     let project = ProjectBuilder::new("library-topup-fully-interactive-happy").build();
     write_two_wallets(project.path());
     let libraries_path = project.path().join("libraries.toml");
@@ -3160,8 +3110,7 @@ fn test_library_topup_fully_interactive_happy_path_without_duration_or_amount_fl
         .library()
         .arg("topup")
         .arg("--yes")
-        .spawn_pty()
-        .set_expect_timeout(Some(Duration::from_secs(40)));
+        .spawn_pty(Duration::from_secs(40));
 
     session.expect("Select library to top up:");
     session.send_line("", "failed to select default library");
@@ -3172,7 +3121,7 @@ fn test_library_topup_fully_interactive_happy_path_without_duration_or_amount_fl
     session.expect("Enter amount in GRAM");
     session.send_line("1", "failed to send amount for interactive topup");
     session.expect("Top-up transaction sent successfully");
-    session.expect(Eof);
+    session.expect_eof();
 
     let (_, after_topup) = read_first_library_entry(&libraries_path);
     assert_ne!(
@@ -3383,7 +3332,7 @@ fn toncenter_v2_seqno_ok_response() -> ToncenterV2MockResponse {
             "@extra": "0",
             "result": {
                 "@type": "smc.runResult",
-                "gas_used": "0",
+                "gas_used": 0,
                 "stack": [["num", "0x0"]],
                 "exit_code": 0,
                 "block_id": {

@@ -2,7 +2,7 @@ import {describe, expect, test} from "bun:test"
 import {readFileSync} from "node:fs"
 import {Address, beginCell} from "@ton/core"
 
-import {parseNetworkConfig} from "../src/api/config"
+import {parseConfigParameter, parseNetworkConfig} from "../src/api/config"
 import {
   decodeParameter,
   encodeParameter,
@@ -86,6 +86,43 @@ describe("network configuration editor", () => {
     expect(decodeParameter(10, encodeParameter(10, draft))).toMatchSnapshot()
     draft.critical_params.push({key: "0", value: {kind: "True"}})
     expect(() => encodeParameter(10, draft)).toThrow("Duplicate entry")
+  })
+
+  test("round-trips registry voting prices in GRAM and role thresholds in percent", () => {
+    const registry = {
+      kind: "ValRegistryConfig_val_registry_config",
+      contract_address: `-1:${"ab".repeat(32)}`,
+      new_code_hash: null,
+      roles: [
+        {
+          key: "3",
+          value: {
+            kind: "ValRegistryRoleConfig",
+            threshold_add: "66.67",
+            threshold_remove: "0.01",
+            max_nodes: "5",
+          },
+        },
+      ],
+      voting_timeout: "3600",
+      voting_price: "9007199.254740993",
+      node_update_period: "60",
+    }
+    const cell = encodeParameter(46, {anon0: registry})
+    expect(parseConfigParameter(46, cell).validatorRegistry).toEqual({
+      contractAddress: registry.contract_address,
+      roles: [{id: 3, thresholdAdd: 6667, thresholdRemove: 1, maxNodes: 5}],
+      votingTimeout: 3600,
+      votingPrice: 9_007_199_254_740_993n,
+      nodeUpdatePeriod: 60,
+    })
+    expect(objectDraft(decodeParameter(46, cell)).anon0).toEqual(registry)
+
+    const empty = encodeParameter(46, {anon0: {...registry, roles: [], voting_price: "0"}})
+    expect(parseConfigParameter(46, empty).validatorRegistry).toMatchObject({
+      roles: [],
+      votingPrice: 0n,
+    })
   })
 
   test("accepts arbitrary extension cells while rejecting multiple roots and broken BoCs", () => {

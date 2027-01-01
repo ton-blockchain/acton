@@ -3,11 +3,11 @@ use crate::file_build_cache::FileBuildCache;
 use acton_config::color::OwoColorize;
 use acton_config::config::{ActonConfig, ContractConfig};
 use anyhow::anyhow;
+use rston::boc::Boc;
+use rston::cell::HashBytes;
 use std::path::Path;
 use tolk_compiler::abi::ContractABI;
 use tolk_compiler::{CompilerResult, SourceMap};
-use tycho_types::boc::Boc;
-use tycho_types::cell::HashBytes;
 
 pub(crate) struct ContractInterface {
     pub abi: ContractABI,
@@ -140,7 +140,7 @@ fn compile_contract_interface(
     let mut file_cache = file_cache;
     let cached = file_cache
         .as_mut()
-        .and_then(|cache| cache.get(&types_path_key, false, false, 2, "1.4+allow-no-entrypoint"));
+        .and_then(|cache| cache.get(&types_path_key, false, false, true));
 
     if let Some(cached) = cached {
         let abi = cached.abi.ok_or_else(|| {
@@ -162,8 +162,9 @@ fn compile_contract_interface(
     }
 
     let mappings = config.mappings();
-    let compiler = tolk_compiler::Compiler::new(2)
+    let compiler = tolk_compiler::Compiler::new()
         .with_allow_no_entrypoint(true)
+        .with_allow_empty_get_fun(true)
         .with_mappings(&mappings);
 
     match compiler.compile(types_path, false) {
@@ -184,14 +185,7 @@ fn compile_contract_interface(
             })?;
 
             if let Some(cache) = file_cache.as_mut() {
-                let _ = cache.put(
-                    &types_path_key,
-                    &result,
-                    false,
-                    false,
-                    2,
-                    "1.4+allow-no-entrypoint",
-                );
+                let _ = cache.put(&types_path_key, &result, false, false, true);
             }
 
             Ok(ContractInterface { abi, source_map })

@@ -32,7 +32,7 @@ pub enum Command {
     Bootstrap(BootstrapArgs),
     /// Join and supervise one independent full node in this state directory
     Join(JoinArgs),
-    /// Manage the pinned official TON binary distribution.
+    /// Install TON binaries from official or custom GitHub releases
     Binaries {
         #[command(subcommand)]
         command: BinariesCommand,
@@ -85,8 +85,45 @@ pub enum Command {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum BinariesCommand {
-    /// Download, verify, and install the pinned TON release without starting a node.
-    Install,
+    /// Download, verify, and install TON binaries without starting a node
+    Install(BinariesInstallArgs),
+}
+
+/// Selects a GitHub release for installation without changing network state.
+/// Credentials are used only for downloading and excluded from debug output.
+#[derive(Clone, Args)]
+pub struct BinariesInstallArgs {
+    /// GitHub repository containing the release, as OWNER/REPO
+    #[arg(long, default_value = "ton-blockchain/ton")]
+    pub repository: String,
+
+    /// Exact release tag
+    #[arg(long, default_value = crate::storage::TON_RELEASE)]
+    pub release: String,
+
+    /// ZIP asset name (defaults to the official name for this platform)
+    #[arg(long)]
+    pub asset: Option<String>,
+
+    /// Expected SHA-256 (otherwise use the pinned or GitHub asset digest)
+    #[arg(long)]
+    pub sha256: Option<String>,
+
+    /// GitHub token with read access to release contents
+    #[arg(long, env = "GITHUB_TOKEN", hide_env_values = true)]
+    pub github_token: Option<String>,
+}
+
+impl std::fmt::Debug for BinariesInstallArgs {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("BinariesInstallArgs")
+            .field("repository", &self.repository)
+            .field("release", &self.release)
+            .field("asset", &self.asset)
+            .field("sha256", &self.sha256)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Args)]
@@ -212,6 +249,19 @@ pub enum SnapshotCommand {
 
 #[derive(Debug, Clone, Args)]
 pub struct BootstrapArgs {
+    /// Genesis TOML file. Explicit timing flags override the file values.
+    #[arg(
+        long,
+        value_name = "GENESIS_TOML",
+        env = "LOCALTON_GENESIS",
+        conflicts_with = "genesis_json"
+    )]
+    pub genesis: Option<PathBuf>,
+
+    /// Complete genesis configuration supplied by the managed container runtime.
+    #[arg(long, env = "LOCALTON_GENESIS_JSON", hide = true)]
+    pub genesis_json: Option<String>,
+
     /// Persistent network state. It is created on the first run and reused.
     #[arg(long, default_value = ".localton")]
     pub state_dir: PathBuf,
@@ -314,6 +364,8 @@ pub struct BootstrapArgs {
 impl Default for BootstrapArgs {
     fn default() -> Self {
         Self {
+            genesis: None,
+            genesis_json: None,
             state_dir: PathBuf::from(".localton"),
             ton_bin_dir: None,
             startup_timeout: 180,
@@ -527,6 +579,15 @@ pub enum IndexerCommand {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum NodeCommand {
+    /// Copy stopped-node blockchain data into a new node's state directory
+    CopyState {
+        /// Stopped Localton state directory used as the source
+        #[arg(long, value_name = "PATH")]
+        from_state_dir: PathBuf,
+
+        #[command(flatten)]
+        state: StateArgs,
+    },
     /// Print validator-engine-console getstats output.
     Stats {
         #[command(flatten)]
@@ -713,7 +774,7 @@ mod tests {
         assert!(matches!(
             cli.command,
             Command::Binaries {
-                command: BinariesCommand::Install
+                command: BinariesCommand::Install(_)
             }
         ));
     }

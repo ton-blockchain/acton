@@ -38,6 +38,13 @@ export function buildActionValueFlowMovements(
           undefined,
           action.details.receiver,
         )
+      case "stake_deposit":
+        return movement(
+          action.details.asset,
+          action.details.tokens_minted,
+          undefined,
+          action.details.stake_holder,
+        )
       case "jetton_burn":
         return movement(action.details.asset, action.details.amount, action.details.owner)
       case "jetton_swap":

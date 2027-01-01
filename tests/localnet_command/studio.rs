@@ -57,6 +57,9 @@ fn request(name: &str) -> CreateEnvironmentRequest {
     CreateEnvironmentRequest {
         name: name.to_owned(),
         config: CreateEnvironmentConfig::FullTonNetwork {
+            genesis_toml: None,
+            accounts: Vec::new(),
+            startup_wallets: Vec::new(),
             api_v2_port: None,
             api_v3_port: None,
             admin_port: None,
@@ -233,7 +236,7 @@ async fn docker_recovery(owner_exits_first: bool) {
         ..
     } = created.config
     else {
-        panic!("full localnet")
+        panic!("localnet")
     };
     let v2 = api_listener(api_v2_port).await;
     let v3 = api_listener(api_v3_port).await;
@@ -344,6 +347,7 @@ async fn studio_uses_cli_for_lifecycle_and_http_for_nodes_and_snapshots() {
             CreateFullTonNodeRequest {
                 name: "peer".to_owned(),
                 validator: false,
+                copy_state: false,
             },
         )
         .await
@@ -556,10 +560,9 @@ async fn studio_uses_cli_for_lifecycle_and_http_for_nodes_and_snapshots() {
         .list_snapshots(&created.id)
         .await
         .expect("snapshots");
-    expect![["1:3:checkpoint"]].assert_eq(&format!(
-        "{}:{}:{}",
+    expect![["1:checkpoint"]].assert_eq(&format!(
+        "{}:{}",
         snapshots.len(),
-        snapshots[0].format_version,
         snapshots[0].name.as_deref().expect("snapshot name"),
     ));
     let snapshot_id = &snapshots[0].id;

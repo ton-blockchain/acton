@@ -1,6 +1,8 @@
+use crate::generics_helpers::GenericSubstitutionsDeducing;
 use crate::overload_resolution::MethodCallCandidate;
 use crate::type_db::TypeDb;
 use crate::type_interner::{TyId, TypeInterner};
+use crate::type_substitutor::TypeSubstitutor;
 use crate::types::TyData;
 use rustc_hash::FxHashMap;
 use smol_str::SmolStr;
@@ -10,7 +12,7 @@ use std::hash::{Hash, Hasher};
 use tolk_resolver::file_index::{AstNodeSpanExt, FileId, Span};
 use tolk_resolver::resolve_index::{LocalDefId, NameUse};
 use tolk_resolver::{Resolved, SymbolId};
-use tolk_syntax::AstNode;
+use tolk_syntax::{AstNode, DotAccessField, Expr, TopLevel};
 
 #[derive(Debug)]
 pub(crate) struct ExprFlow {
@@ -134,24 +136,59 @@ impl FlowContext {
 
     //+ CHECKED
     /// get the resulting type of variable or struct field
-    pub(crate) fn smart_cast_or_original(
-        &self,
-        s_expr: SinkExpr,
-        originally_declared_type: TyId,
-        intrn: &TypeInterner,
-    ) -> TyId {
-        let Some(facts) = self.known_facts.get(&s_expr) else {
-            return originally_declared_type;
-        };
+    pub(crate) fn smart_cast_or(&self, s_expr: SinkExpr, originally_declared_type: TyId) -> TyId {
+        self.known_facts
+            .get(&s_expr)
+            .map_or(originally_declared_type, |facts| facts.expr_type)
+    }
 
-        let smart_casted = facts.expr_type;
-        if intrn.equals(smart_casted, originally_declared_type) {
-            // given `var a: dict`, after merging control flow branches, restore `a: dict` instead of `a: cell?`
-            // (same for struct fields and other sink expressions)
-            return originally_declared_type;
+    /// Reads a field type through the smart casts of each parent in its path.
+    fn get_effective_type(&self, expr: &SinkExpr, ctx: &mut InferenceContext) -> Option<TyId> {
+        let mut remaining_path = expr.index_path;
+        let mut parent = expr.clone();
+        parent.index_path = 0;
+        let mut current = self.smart_cast_or(parent.clone(), parent.get_declared_type(ctx)?);
+        let mut shift = 0;
+
+        while remaining_path != 0 {
+            let index = (remaining_path & 0xff) as usize - 1;
+            parent.index_path |= (remaining_path & 0xff) << shift;
+            current = if let Some(facts) = self.known_facts.get(&parent) {
+                facts.expr_type
+            } else {
+                get_child_type(current, index, ctx.type_db)?
+            };
+            remaining_path >>= 8;
+            shift += 8;
         }
+        Some(current)
+    }
 
-        smart_casted
+    /// Restores source-level types after branches rejoin without losing narrower casts.
+    /// Parent casts from the entry flow take precedence over declared field types.
+    pub(crate) fn reanchor_to(&mut self, before: &Self, ctx: &mut InferenceContext) {
+        self.known_facts.retain(|expr, facts| {
+            if let Some(type_before) = before.get_effective_type(expr, ctx)
+                && ctx.type_db.intrn.equals(facts.expr_type, type_before)
+            {
+                if let Some(entry_facts) = before.known_facts.get(expr) {
+                    facts.expr_type = entry_facts.expr_type;
+                    return true;
+                }
+                return false;
+            }
+
+            if let Some(declared_type) = expr.get_declared_type(ctx)
+                && ctx.type_db.intrn.equals(facts.expr_type, declared_type)
+            {
+                if expr.index_path == 0 {
+                    facts.expr_type = declared_type;
+                    return true;
+                }
+                return false;
+            }
+            true
+        });
     }
 
     /// update current type of `local_var` / `tensorVar.0` / `obj.field`
@@ -166,7 +203,7 @@ impl FlowContext {
         let mut index_mask = 0u64;
 
         while index_path > 0 {
-            index_mask = index_path << 8 | 0xff;
+            index_mask = index_mask << 8 | 0xff;
             index_path >>= 8;
         }
         self.invalidate_all_subfields(expr.def, expr.index_path, index_mask);
@@ -235,7 +272,7 @@ impl FlowContext {
 /// Examples: `localVar`, `localTensor.1`, `localTuple.1.2.3`, `localObj.field`
 /// These are NOT sink expressions: `globalVar`, `f()`, `f().1`
 /// Note, that globals are NOT sink: don't encourage to use a global twice, it costs gas, better assign it to a local.
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq)]
 pub(crate) struct SinkExpr {
     /// smart casts and data flow applies only to locals
     pub def: LocalDefId,
@@ -243,6 +280,12 @@ pub(crate) struct SinkExpr {
     pub index_path: u64,
     /// Name of local for debug
     pub name: SmolStr,
+}
+
+impl PartialEq for SinkExpr {
+    fn eq(&self, other: &Self) -> bool {
+        self.def == other.def && self.index_path == other.index_path
+    }
 }
 
 impl Hash for SinkExpr {
@@ -277,6 +320,137 @@ impl SinkExpr {
             name,
         }
     }
+
+    fn get_declared_type(&self, ctx: &mut InferenceContext) -> Option<TyId> {
+        let local = ctx
+            .type_db
+            .project_index
+            .get_resolved_uses(self.def.file_id)?
+            .find_local(self.def)?;
+        let mut current = ctx.get_type(local.def_span)?;
+        let mut remaining_path = self.index_path;
+        while remaining_path != 0 {
+            let index = (remaining_path & 0xff) as usize - 1;
+            current = get_child_type(current, index, ctx.type_db)?;
+            remaining_path >>= 8;
+        }
+        Some(current)
+    }
+}
+
+/// Looks up a declared field or tuple element, substituting generic struct arguments.
+fn get_child_type(parent: TyId, index: usize, type_db: &mut TypeDb) -> Option<TyId> {
+    let mut parent = type_db.intrn.unwrap_alias(parent);
+    if let Some((inner, _)) = type_db.intrn.as_nullable_union(parent) {
+        parent = type_db.intrn.unwrap_alias(inner);
+    }
+    if let TyData::Tensor(items) | TyData::Tuple(items) = type_db.intrn.data(parent) {
+        return items.get(index).copied();
+    }
+
+    let def = type_db.find_struct(parent)?;
+    let symbol = type_db.project_index.resolve_symbol(def)?;
+    let tolk_resolver::SymbolKind::Struct { fields, .. } = &symbol.kind else {
+        return None;
+    };
+    let field = type_db.find_struct_field(def, &fields.get(index)?.name)?;
+    let mut field_type = field.declared_type;
+    if type_db.intrn.has_generics(field_type) {
+        let struct_type = type_db.get_top_level_type(None, def)?;
+        let mut deducer = GenericSubstitutionsDeducing::new();
+        deducer.auto_deduce_from_argument(struct_type, parent, type_db.intrn);
+        field_type = TypeSubstitutor::new(type_db.intrn)
+            .substitute(field_type, &deducer.substitutions.mapping);
+    }
+    Some(field_type)
+}
+
+/// Recovers the declaration behind a narrowed receiver, including instantiated fields
+/// and method chains that return `self`. Inference and completion share this lookup.
+fn declared_type_before_smart_cast(
+    expr: Expr<'_>,
+    file_id: FileId,
+    expression_types: &FxHashMap<Span, TyId>,
+    resolved_refs: &[NameUse],
+    type_db: &mut TypeDb<'_>,
+) -> Option<TyId> {
+    let resolve = |span: Span| {
+        resolved_refs
+            .iter()
+            .rev()
+            .find(|usage| usage.span == span)
+            .or_else(|| type_db.project_index.find_use(file_id, span.start()))
+            .map(|usage| &usage.resolved)
+    };
+    match expr {
+        Expr::Ident(ident) => {
+            if let Some(Resolved::Local(local)) = resolve(ident.span())
+                && let Some(local) = type_db
+                    .project_index
+                    .get_resolved_uses(local.file_id)
+                    .and_then(|index| index.find_local(*local))
+            {
+                return expression_types.get(&local.def_span).copied();
+            }
+        }
+        Expr::Call(call) => {
+            let callee = match call.callee()? {
+                Expr::Instantiation(instantiation) => instantiation.expr()?,
+                callee => callee,
+            };
+            if let Expr::DotAccess(dot) = callee
+                && let Some(DotAccessField::Ident(field)) = dot.field()
+                && let Some(Resolved::Global(method_id)) = resolve(field.span())
+                && let Some(file) = type_db.file_db.get_by_id(method_id.file_id)
+                && let Some(TopLevel::Method(method)) = file.find_syntax_declaration(*method_id)
+                && method.is_instance(file.source().source.as_ref())
+                && let Some(return_type) = method.return_type()
+                && file.text_at(return_type.span()) == "self"
+                && let Some(obj) = dot.obj()
+            {
+                return declared_type_before_smart_cast(
+                    obj,
+                    file_id,
+                    expression_types,
+                    resolved_refs,
+                    type_db,
+                );
+            }
+        }
+        Expr::DotAccess(dot) => {
+            let obj_ty = *expression_types.get(&dot.obj()?.span())?;
+            let obj_ty = type_db.intrn.unwrap_alias(obj_ty);
+            match dot.field()? {
+                DotAccessField::Ident(ident) => {
+                    let name = type_db.file_db.text_of(file_id, &ident)?;
+                    if let Some(def) = type_db.find_struct(obj_ty)
+                        && let Some(field) = type_db.find_struct_field(def, name.trim_matches('`'))
+                    {
+                        return get_child_type(obj_ty, field.field_idx, type_db);
+                    }
+                }
+                DotAccessField::NumericIndex(index) => {
+                    let index = type_db
+                        .file_db
+                        .text_of(file_id, &index)?
+                        .parse::<usize>()
+                        .ok()?;
+                    return get_child_type(obj_ty, index, type_db);
+                }
+            }
+        }
+        Expr::Paren(paren) => {
+            return declared_type_before_smart_cast(
+                paren.inner()?,
+                file_id,
+                expression_types,
+                resolved_refs,
+                type_db,
+            );
+        }
+        _ => {}
+    }
+    expression_types.get(&expr.span()).copied()
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
@@ -318,6 +492,16 @@ impl<'db, 'a> InferenceContext<'db, 'a> {
             call_stack,
             computed_methods: FxHashMap::default(),
         }
+    }
+
+    pub(crate) fn declared_type_before_smart_cast(&mut self, expr: Expr<'_>) -> Option<TyId> {
+        declared_type_before_smart_cast(
+            expr,
+            self.file_id,
+            &self.expression_types,
+            &self.resolved_refs,
+            self.type_db,
+        )
     }
 
     pub fn set_resolved(&mut self, use_: NameUse) {
@@ -442,6 +626,24 @@ impl InferenceResult {
     #[must_use]
     pub fn type_of(&self, span: Span) -> Option<TyId> {
         self.expression_types.get(&span).copied()
+    }
+
+    /// Retrieves the declared receiver type after smart casts for method lookup.
+    /// `expr` must belong to this inference result and `file_id`; `type_db` must
+    /// use the same interner as this result.
+    pub fn declared_type_before_smart_cast(
+        &self,
+        expr: Expr<'_>,
+        file_id: FileId,
+        type_db: &mut TypeDb<'_>,
+    ) -> Option<TyId> {
+        declared_type_before_smart_cast(
+            expr,
+            file_id,
+            &self.expression_types,
+            &self.resolved_refs,
+            type_db,
+        )
     }
 
     /// Relocates all source positions after an unchanged declaration moves in its file.

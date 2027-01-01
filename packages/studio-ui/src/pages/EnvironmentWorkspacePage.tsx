@@ -66,12 +66,10 @@ export function EnvironmentWorkspacePage({
 
     onShellChange({
       pageDescription,
-      pageTitle: environment?.name ?? (isManaged ? "Virtual Environment" : "Network"),
-      rpcUrl: environment?.rpcUrl,
+      pageTitle: environment?.name ?? (isManaged ? "Virtual environment" : "Network"),
     })
   }, [
     environment?.name,
-    environment?.rpcUrl,
     environment?.status,
     canOpenWorkspace,
     isManaged,

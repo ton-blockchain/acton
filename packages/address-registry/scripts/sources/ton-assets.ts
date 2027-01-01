@@ -83,18 +83,21 @@ export const parseTonAssetsJettons = (
       throw new TypeError(`${path} must be an object`)
     }
 
-    const sourceAddress = requireString(row.address, `${path}.address`)
-    let address: string
+    const jettonMasterAddress = requireString(row.address, `${path}.address`)
+    let rawAddress: string
     try {
-      address = Address.parse(sourceAddress).toRawString()
+      rawAddress = Address.parse(jettonMasterAddress).toRawString()
     } catch (error) {
-      throw new TypeError(`${path}.address must be a valid TON address`, {cause: error})
+      throw new TypeError(
+        `${path}.address must be a valid TON address, got ${JSON.stringify(jettonMasterAddress)}`,
+        {cause: error},
+      )
     }
 
     const image = row.image === undefined ? undefined : requireString(row.image, `${path}.image`)
 
     return {
-      address,
+      address: rawAddress,
       ...(image ? {image} : {}),
       name: requireString(row.name, `${path}.name`),
       symbol: requireString(row.symbol, `${path}.symbol`),

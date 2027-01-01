@@ -1,11 +1,11 @@
 use crate::{AdminOperation, AdminRequest, ImportAccountsRequest};
 
 mod imports;
+mod snapshots;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener as StdTcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
-use std::str::FromStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
@@ -25,11 +25,11 @@ use crate::environment_store::{
 };
 use crate::local_artifacts::{ProjectArtifactSynchronizer, ProjectFingerprint};
 use crate::localnet::{self, FullLocalnet};
+use rston::models::{StdAddr, StdAddrFormat};
 use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, Notify, RwLock};
 use tokio::time::{Instant, sleep, timeout};
-use ton::ton_core::types::TonAddress;
 use tracing::log;
 
 const FIRST_LOCALNET_PORT: u16 = 5411;
@@ -63,7 +63,8 @@ struct LocalEnvironment {
     details: RwLock<StudioEnvironment>,
     driver: EnvironmentDriver,
     child: Mutex<Option<Child>>,
-    lifecycle: Mutex<()>,
+    lifecycle: Arc<Mutex<()>>,
+    snapshot_operation: RwLock<Option<EnvironmentSnapshotOperation>>,
     generation: AtomicU64,
     resume_on_startup: AtomicBool,
     deleted: AtomicBool,
@@ -233,7 +234,7 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
             let id_number = self
                 .inner
                 .next_id
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next_id| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |next_id| {
                     next_id.checked_add(1)
                 })
                 .map_err(|_| EnvironmentRuntimeError::Internal {
@@ -276,7 +277,8 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
                 )),
                 driver,
                 child: Mutex::new(None),
-                lifecycle: Mutex::new(()),
+                lifecycle: Arc::new(Mutex::new(())),
+                snapshot_operation: RwLock::new(None),
                 generation: AtomicU64::new(1),
                 resume_on_startup: AtomicBool::new(true),
                 deleted: AtomicBool::new(false),
@@ -408,7 +410,7 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
                 EnvironmentDriver::ActonSimulatedLocalnet { .. } => {
                     Err(EnvironmentRuntimeError::Conflict {
                         code: "environment_health_unavailable",
-                        message: "Health diagnostics are available for Full localnet environments"
+                        message: "Health diagnostics are available for localnet environments"
                             .to_owned(),
                     })
                 }
@@ -446,7 +448,7 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
             let EnvironmentDriver::FullTonNetwork(driver) = &environment.driver else {
                 return Err(EnvironmentRuntimeError::Conflict {
                     code: "environment_activity_unavailable",
-                    message: "Activity generation is available for Full localnet environments"
+                    message: "Activity generation is available for localnet environments"
                         .to_owned(),
                 });
             };
@@ -505,20 +507,20 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
                         .map_err(|error| EnvironmentRuntimeError::Internal {
                             code: "config_update_failed",
                             message: format!(
-                                "Simulated localnet config update failed: {error}; reload the configuration before retrying"
+                                "Simulator config update failed: {error}; reload the configuration before retrying"
                             ),
                         })?;
                     let status = response.status();
                     let body: serde_json::Value = response.json().await.map_err(|error| {
                         EnvironmentRuntimeError::Internal {
                             code: "config_update_failed",
-                            message: format!("Invalid simulated localnet config response: {error}"),
+                            message: format!("Invalid simulator config response: {error}"),
                         }
                     })?;
                     if !status.is_success() {
                         let message = body["error"]
                             .as_str()
-                            .unwrap_or("Simulated localnet could not apply the configuration")
+                            .unwrap_or("Simulator could not apply the configuration")
                             .to_owned();
                         return Err(if status == reqwest::StatusCode::CONFLICT {
                             EnvironmentRuntimeError::Conflict {
@@ -542,8 +544,7 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
                         .and_then(|seqno| u32::try_from(seqno).ok())
                         .ok_or_else(|| EnvironmentRuntimeError::Internal {
                             code: "config_update_failed",
-                            message: "Simulated localnet did not return the configuration block"
-                                .to_owned(),
+                            message: "Simulator did not return the configuration block".to_owned(),
                         })?;
                     environment.details.write().await.error = None;
 
@@ -578,9 +579,8 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
                 EnvironmentDriver::ActonSimulatedLocalnet { .. } => {
                     Err(EnvironmentRuntimeError::Conflict {
                         code: "environment_config_unavailable",
-                        message:
-                            "Configuration editing is available for Full localnet environments"
-                                .to_owned(),
+                        message: "Configuration editing is available for localnet environments"
+                            .to_owned(),
                     })
                 }
             }
@@ -600,7 +600,7 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
             let driver = full_localnet(&environment)?;
             let client = driver.client().await?;
             let operation = client
-                .add_node(&request.name, request.validator)
+                .add_node(&request.name, request.validator, request.copy_state)
                 .await
                 .map_err(localnet::error)?;
             client.wait(operation).await.map_err(localnet::error)?;
@@ -806,15 +806,20 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
         let environment_id = environment_id.to_owned();
         Box::pin(async move {
             let environment = find_environment(&self.inner, &environment_id).await?;
-            let EnvironmentDriver::FullTonNetwork(driver) = &environment.driver else {
-                return Err(snapshots_unavailable());
-            };
-            driver
-                .client()
-                .await?
-                .snapshots()
-                .await
-                .map_err(localnet::error)
+            match &environment.driver {
+                EnvironmentDriver::FullTonNetwork(driver) => driver
+                    .client()
+                    .await?
+                    .snapshots()
+                    .await
+                    .map(|snapshots| snapshots.into_iter().map(Into::into).collect())
+                    .map_err(localnet::error),
+                EnvironmentDriver::ActonSimulatedLocalnet { db_path, .. } => {
+                    snapshots::files(db_path, |store| store.list())
+                        .await
+                        .map(|snapshots| snapshots.into_iter().map(Into::into).collect())
+                }
+            }
         })
     }
 
@@ -826,6 +831,19 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
         let environment_id = environment_id.to_owned();
         Box::pin(async move {
             let environment = find_environment(&self.inner, &environment_id).await?;
+            if matches!(
+                environment.driver,
+                EnvironmentDriver::ActonSimulatedLocalnet { .. }
+            ) {
+                return snapshots::start(
+                    Arc::clone(&self.inner),
+                    environment,
+                    crate::environment::EnvironmentSnapshotOperationKind::Create,
+                    request.name,
+                    None,
+                )
+                .await;
+            }
             let _guard = environment.lifecycle.lock().await;
             ensure_environment_not_deleted(&environment).await?;
             let client = full_localnet(&environment)?.client().await?;
@@ -846,6 +864,19 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
         let snapshot_id = snapshot_id.to_owned();
         Box::pin(async move {
             let environment = find_environment(&self.inner, &environment_id).await?;
+            if matches!(
+                environment.driver,
+                EnvironmentDriver::ActonSimulatedLocalnet { .. }
+            ) {
+                return snapshots::start(
+                    Arc::clone(&self.inner),
+                    environment,
+                    crate::environment::EnvironmentSnapshotOperationKind::Restore,
+                    None,
+                    Some(snapshot_id),
+                )
+                .await;
+            }
             let _guard = environment.lifecycle.lock().await;
             ensure_environment_not_deleted(&environment).await?;
             let client = full_localnet(&environment)?.client().await?;
@@ -868,6 +899,11 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
         let snapshot_id = snapshot_id.to_owned();
         Box::pin(async move {
             let environment = find_environment(&self.inner, &environment_id).await?;
+            let _guard = environment.lifecycle.lock().await;
+            ensure_environment_not_deleted(&environment).await?;
+            if let EnvironmentDriver::ActonSimulatedLocalnet { db_path, .. } = &environment.driver {
+                return snapshots::files(db_path, move |store| store.delete(&snapshot_id)).await;
+            }
             let EnvironmentDriver::FullTonNetwork(driver) = &environment.driver else {
                 return Err(snapshots_unavailable());
             };
@@ -881,6 +917,55 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
         })
     }
 
+    fn import_snapshot(
+        &self,
+        environment_id: &str,
+        name: Option<String>,
+        json: Vec<u8>,
+    ) -> EnvironmentRuntimeFuture<'_, EnvironmentSnapshot> {
+        let environment_id = environment_id.to_owned();
+
+        Box::pin(async move {
+            let environment = find_environment(&self.inner, &environment_id).await?;
+            let _guard = environment.lifecycle.lock().await;
+            ensure_environment_not_deleted(&environment).await?;
+
+            let EnvironmentDriver::ActonSimulatedLocalnet { db_path, .. } = &environment.driver
+            else {
+                return Err(EnvironmentRuntimeError::Conflict {
+                    code: "snapshot_import_unavailable",
+                    message: "JSON snapshot import is available for simulated environments".into(),
+                });
+            };
+
+            snapshots::files(db_path, move |store| store.import(&json, name))
+                .await
+                .map(Into::into)
+        })
+    }
+
+    fn export_snapshot(
+        &self,
+        environment_id: &str,
+        snapshot_id: &str,
+    ) -> EnvironmentRuntimeFuture<'_, Vec<u8>> {
+        let environment_id = environment_id.to_owned();
+        let snapshot_id = snapshot_id.to_owned();
+
+        Box::pin(async move {
+            let environment = find_environment(&self.inner, &environment_id).await?;
+            let EnvironmentDriver::ActonSimulatedLocalnet { db_path, .. } = &environment.driver
+            else {
+                return Err(EnvironmentRuntimeError::Conflict {
+                    code: "snapshot_export_unavailable",
+                    message: "JSON snapshot export is available for simulated environments".into(),
+                });
+            };
+
+            snapshots::files(db_path, move |store| store.export(&snapshot_id)).await
+        })
+    }
+
     fn snapshot_operation(
         &self,
         environment_id: &str,
@@ -888,8 +973,11 @@ impl EnvironmentRuntime for LocalProcessEnvironmentRuntime {
         let environment_id = environment_id.to_owned();
         Box::pin(async move {
             let environment = find_environment(&self.inner, &environment_id).await?;
-            if !matches!(environment.driver, EnvironmentDriver::FullTonNetwork(_)) {
-                return Err(snapshots_unavailable());
+            if matches!(
+                environment.driver,
+                EnvironmentDriver::ActonSimulatedLocalnet { .. }
+            ) {
+                return Ok(environment.snapshot_operation.read().await.clone());
             }
             Ok(full_localnet(&environment)?
                 .network()
@@ -944,15 +1032,14 @@ async fn register_imported_contracts(
         .iter()
         .enumerate()
         .map(|(index, account)| {
-            let address = TonAddress::from_str(&account.address).map_err(|_| {
-                EnvironmentRuntimeError::InvalidRequest {
+            let (address, _) = StdAddr::from_str_ext(&account.address, StdAddrFormat::any())
+                .map_err(|_| EnvironmentRuntimeError::InvalidRequest {
                     code: "full_ton_import_address_invalid",
                     message: format!("Invalid TON address {}", account.address),
-                }
-            })?;
+                })?;
             Ok(ContractRegistration {
-                canonical_address: address.to_hex(),
-                display_address: address.to_base64(false, true, true),
+                canonical_address: address.to_string(),
+                display_address: crate::display_account_address(&address),
                 name: account
                     .name
                     .as_deref()
@@ -1029,7 +1116,7 @@ mod imported_contract_tests {
 fn snapshots_unavailable() -> EnvironmentRuntimeError {
     EnvironmentRuntimeError::Conflict {
         code: "environment_snapshots_unavailable",
-        message: "Snapshots are available only for full localnet environments".to_owned(),
+        message: "Snapshots are available only for localnet environments".to_owned(),
     }
 }
 
@@ -1054,7 +1141,7 @@ async fn resolve_request(
             accounts,
             rate_limit,
             response_delay_ms,
-            block_interval_ms,
+            block_time_ms,
             no_mining,
             mine_empty_blocks,
         } => {
@@ -1068,13 +1155,11 @@ async fn resolve_request(
                     message: "Fork network is required when a fork block is selected".to_owned(),
                 });
             }
-            if rate_limit == Some(0) || response_delay_ms == Some(0) || block_interval_ms == Some(0)
-            {
+            if rate_limit == Some(0) || response_delay_ms == Some(0) || block_time_ms == Some(0) {
                 return Err(EnvironmentRuntimeError::InvalidRequest {
                     code: "environment_limit_invalid",
-                    message:
-                        "Rate limit, response delay and block interval must be greater than zero"
-                            .to_owned(),
+                    message: "Rate limit, response delay and block time must be greater than zero"
+                        .to_owned(),
                 });
             }
             if no_mining && mine_empty_blocks {
@@ -1096,12 +1181,13 @@ async fn resolve_request(
                     .collect(),
                 rate_limit,
                 response_delay_ms,
-                block_interval_ms,
+                block_time_ms,
                 no_mining,
                 mine_empty_blocks,
             }
         }
         CreateEnvironmentConfig::FullTonNetwork {
+            genesis_toml,
             api_v2_port,
             api_v3_port,
             admin_port,
@@ -1110,7 +1196,21 @@ async fn resolve_request(
             block_time_ms,
             election_time_seconds,
             mut imported_accounts,
+            accounts,
+            startup_wallets,
         } => {
+            if accounts
+                != startup_wallets
+                    .iter()
+                    .map(|wallet| wallet.name.clone())
+                    .collect::<Vec<_>>()
+            {
+                return Err(EnvironmentRuntimeError::InvalidRequest {
+                    code: "startup_wallet_unresolved",
+                    message: "Startup wallets must be resolved before creating the network"
+                        .to_owned(),
+                });
+            }
             let imported_account_bocs = imported_accounts
                 .iter()
                 .map(|account| {
@@ -1125,17 +1225,28 @@ async fn resolve_request(
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            let genesis = genesis_toml
+                .as_deref()
+                .map(acton_localnet::GenesisConfig::parse_toml)
+                .transpose()
+                .map_err(|error| EnvironmentRuntimeError::InvalidRequest {
+                    code: "invalid_genesis",
+                    message: format!("{error:#}"),
+                })?;
             let mut create_network = acton_localnet::CreateNetwork {
+                genesis,
                 name: name.clone(),
                 block_time_ms,
                 election_time_seconds,
                 imported_account_bocs,
+                startup_wallets,
                 ports: acton_localnet::PortOptions {
                     config: config_port,
                     admin: admin_port,
                     api_v2: api_v2_port,
                     api_v3: api_v3_port,
                     observability: observability_port,
+                    liteserver: None,
                 },
                 reserved_ports: reserved_ports.to_vec(),
                 ..Default::default()
@@ -1341,7 +1452,8 @@ async fn restore_environment(
         )),
         driver,
         child: Mutex::new(child),
-        lifecycle: Mutex::new(()),
+        lifecycle: Arc::new(Mutex::new(())),
+        snapshot_operation: RwLock::new(None),
         generation: AtomicU64::new(1),
         resume_on_startup: AtomicBool::new(record.resume_on_startup),
         deleted: AtomicBool::new(false),
@@ -1401,7 +1513,7 @@ impl EnvironmentDriver {
             EnvironmentConfig::FullTonNetwork { .. } => {
                 let network = network.ok_or_else(|| EnvironmentRuntimeError::Internal {
                     code: "localnet_binding_missing",
-                    message: "Full localnet environment has no network reference".to_owned(),
+                    message: "Localnet environment has no network reference".to_owned(),
                 })?;
                 Ok(Self::FullTonNetwork(Box::new(FullLocalnet::new(
                     acton_executable,
@@ -1490,18 +1602,18 @@ fn spawn_localnet(
         accounts,
         rate_limit,
         response_delay_ms,
-        block_interval_ms,
+        block_time_ms,
         no_mining,
         mine_empty_blocks,
     } = config
     else {
-        unreachable!("localnet driver requires an Acton simulated localnet configuration");
+        unreachable!("localnet driver requires an Acton simulator configuration");
     };
     let mut command = Command::new(acton_executable);
     command
         .arg("--project-root")
         .arg(workspace_root)
-        .arg("simulated-localnet")
+        .arg("simulator")
         .arg("start")
         .arg("--port")
         .arg(port.to_string())
@@ -1521,9 +1633,8 @@ fn spawn_localnet(
             .arg("--fork-block-number")
             .arg(fork_block_number.to_string());
     }
-    if !accounts.is_empty() {
-        command.arg("--accounts").arg(accounts.join(","));
-    }
+    // An empty Studio selection must override the CLI's [localnet].accounts defaults too.
+    command.arg("--accounts").arg(accounts.join(","));
     if let Some(rate_limit) = rate_limit {
         command.arg("--rate-limit").arg(rate_limit.to_string());
     }
@@ -1532,16 +1643,26 @@ fn spawn_localnet(
             .arg("--response-delay-ms")
             .arg(response_delay_ms.to_string());
     }
-    if let Some(block_interval_ms) = block_interval_ms {
+    if let Some(block_time_ms) = block_time_ms {
         command
-            .arg("--block-interval-ms")
-            .arg(block_interval_ms.to_string());
+            .arg("--block-time-ms")
+            .arg(block_time_ms.to_string());
     }
     if *no_mining {
         command.arg("--no-mining");
     }
     if *mine_empty_blocks {
         command.arg("--mine-empty-blocks");
+    }
+
+    // Studio owns the managed environment lifecycle. Keep the child outside the
+    // terminal's foreground process group so one Ctrl+C produces one Studio
+    // shutdown sequence instead of one message from every simulator.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+
+        command.as_std_mut().process_group(0);
     }
 
     command
@@ -1850,11 +1971,12 @@ async fn run_project_artifact_coordinator(runtime: &Arc<LocalProcessRuntimeInner
 
         let fingerprint_is_stable =
             changed_at.is_some_and(|changed_at| changed_at.elapsed() >= PROJECT_ARTIFACT_DEBOUNCE);
+        // Standalone Studio still publishes stored artifacts, but cannot build
+        // project sources until an Acton manifest appears in the workspace.
         if fingerprint_is_stable
+            && runtime.workspace_root.join("Acton.toml").is_file()
             && !state.is_current_fingerprint(&fingerprint)
             && failed_build_fingerprint.as_ref() != Some(&fingerprint)
-            // Standalone Studio has public targets but no project to build yet.
-            && runtime.workspace_root.join("Acton.toml").is_file()
             && has_artifact_publication_target(runtime).await
         {
             match runtime.artifact_synchronizer.build_and_store().await {
@@ -2111,6 +2233,14 @@ async fn restart_environment(
     environment: &Arc<LocalEnvironment>,
 ) -> Result<StudioEnvironment, EnvironmentRuntimeError> {
     let _lifecycle_guard = environment.lifecycle.lock().await;
+    restart_environment_locked(runtime, environment).await
+}
+
+// Callers hold the lifecycle lock through startup and any pending snapshot restoration.
+async fn restart_environment_locked(
+    runtime: &Arc<LocalProcessRuntimeInner>,
+    environment: &Arc<LocalEnvironment>,
+) -> Result<StudioEnvironment, EnvironmentRuntimeError> {
     ensure_environment_not_deleted(environment).await?;
     let details = environment.details.read().await.clone();
     if !matches!(

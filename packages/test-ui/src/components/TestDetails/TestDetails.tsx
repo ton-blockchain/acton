@@ -1,9 +1,9 @@
 import path from "node:path"
 
 import {Address} from "@ton/core"
-import {PanelLeft} from "lucide-react"
+import {PanelLeft, ScrollText} from "lucide-react"
 import type React from "react"
-import {useEffect, useMemo, useState} from "react"
+import {useEffect, useMemo, useRef, useState} from "react"
 import {
   FiArrowUpRight,
   FiCheck,
@@ -32,6 +32,7 @@ import {
   GramAmount,
   getIdeUrl,
   IdeSelector,
+  InlineButton,
   RawDataBlock,
   SourceLocationValue,
   Tooltip,
@@ -115,10 +116,7 @@ const isExternalMessageNotAcceptedError = (error: string): boolean => {
   return mentionsExternal && mentionsRejectedExternal
 }
 
-const MISSING_VM_LOG_HINT = [
-  "No VM logs were collected for this trace",
-  "Re-run with --verbose flag",
-].join("\n")
+const MISSING_VM_LOG_HINT = "No VM logs were collected — re-run with --verbose"
 const VALUE_FLOW_EXPANDED_STORAGE_KEY = "valueFlowExpanded"
 
 const toIdeSourceLocation = (location: SourceLocation) => ({
@@ -166,11 +164,21 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
     const saved = localStorage.getItem(`selectedTraceIndex:${test.suite_name}::${test.name}`)
     return saved ? Number.parseInt(saved, 10) : 0
   })
+  const [selectedLogLt, setSelectedLogLt] = useState<string>()
+  const selectedLogRef = useRef<HTMLDivElement>(null)
   const [isValueFlowExpanded, setIsValueFlowExpanded] = useState(() => {
     return localStorage.getItem(VALUE_FLOW_EXPANDED_STORAGE_KEY) === "true"
   })
   const [isTreasuryDeployTracesExpanded, setIsTreasuryDeployTracesExpanded] = useState(false)
   const [selectedIde, selectIde] = useIdePreference()
+
+  useEffect(() => {
+    if (activeTab !== "logs" || !selectedLogLt) return
+
+    // Move keyboard focus with the viewport after the Logs tab mounts its content.
+    selectedLogRef.current?.scrollIntoView({block: "start"})
+    selectedLogRef.current?.focus({preventScroll: true})
+  }, [activeTab, selectedLogLt])
 
   const contractNames = useMemo(() => {
     const names = new Set<string>(trace?.contracts ?? [])
@@ -522,6 +530,7 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
   }, [regularTraceEntries, trace, test.suite_name, test.name])
 
   const handleSelectTraceIndex = (index: number) => {
+    setSelectedLogLt(undefined)
     setSelectedTraceIndex(index)
     localStorage.setItem(`selectedTraceIndex:${test.suite_name}::${test.name}`, index.toString())
   }
@@ -549,8 +558,14 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
   }, [activeTab, gasProfileAvailabilityLoaded, gasProfileAvailable])
 
   const handleTabChange = (tab: TestDetailsTab) => {
+    setSelectedLogLt(undefined)
     setActiveTab(tab)
     localStorage.setItem("activeTab", tab)
+  }
+
+  const handleOpenTransactionLogs = (tx: TransactionInfo) => {
+    handleTabChange("logs")
+    setSelectedLogLt(tx.lt)
   }
 
   const handleOpenTraceTransactions = (index: number) => {
@@ -596,7 +611,7 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
           )}
           {!isSingleFailedMessage && (
             <div className={styles.txHeader}>
-              <span>Failed Message #{index + 1}</span>
+              <span>Failed message #{index + 1}</span>
             </div>
           )}
           <div className={styles.logSection}>
@@ -614,7 +629,7 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
                 collapsible
                 copyLabel="VM exit code"
                 defaultExpanded={false}
-                title="VM Exit Code"
+                title="VM exit code"
                 value={failedMessage.vm_exit_code.toString()}
               />
             </div>
@@ -625,7 +640,7 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
                 collapsible
                 copyLabel="Executor log"
                 defaultExpanded={false}
-                title="Executor Log"
+                title="Executor log"
                 value={failedMessage.executor_logs ?? ""}
               />
             </div>
@@ -635,8 +650,10 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
               collapsible
               copyLabel="VM log"
               defaultExpanded={false}
-              title="VM Log"
-              value={hasVmLog ? (failedMessage.vm_log_diff ?? "") : MISSING_VM_LOG_HINT}
+              title="VM log"
+              empty={!hasVmLog}
+              emptyContent={MISSING_VM_LOG_HINT}
+              value={failedMessage.vm_log_diff ?? ""}
             />
           </div>
         </div>
@@ -649,19 +666,19 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
       {
         copyLabel: "Test stdout",
         emptyContent: "No test output was produced",
-        title: "Test Output",
+        title: "Test output",
         value: executionLogs?.stdout ?? "",
       },
       {
         copyLabel: "Test stderr",
         emptyContent: "No test error output was produced",
-        title: "Test Error Output",
+        title: "Test error output",
         value: executionLogs?.stderr ?? "",
       },
       {
         copyLabel: "Test VM log",
         emptyContent: "No test VM log was collected",
-        title: "Test VM Log",
+        title: "Test VM log",
         value: executionLogs?.vm_log ?? "",
       },
     ]
@@ -803,7 +820,7 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
 
           {test.status === TestStatus.Failed && (
             <div className={styles.errorSection}>
-              <div className={styles.errorTitle}>Error Message</div>
+              <div className={styles.errorTitle}>Error message</div>
               <RawDataBlock
                 value={
                   test.failed_transaction_context
@@ -887,19 +904,19 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
           )}
 
           <div className={styles.traceFeesSection}>
-            <div className={styles.traceFeesTitle}>Fee Summary</div>
+            <div className={styles.traceFeesTitle}>Fee summary</div>
             <DataTable aria-busy={isTraceLoading} minWidth="62rem">
               <DataTableTable aria-label="Trace fee summary">
                 <DataTableHead>
                   <DataTableRow>
                     <DataTableHeaderCell columnWidth="16rem">Trace</DataTableHeaderCell>
                     <DataTableHeaderCell align="center" columnWidth="8rem">
-                      Tx Count
+                      Tx count
                     </DataTableHeaderCell>
-                    <DataTableHeaderCell columnWidth="8rem">Gas Used</DataTableHeaderCell>
-                    <DataTableHeaderCell columnWidth="12rem">Gas Fee</DataTableHeaderCell>
-                    <DataTableHeaderCell columnWidth="13rem">Forward Fee</DataTableHeaderCell>
-                    <DataTableHeaderCell columnWidth="13rem">Total Fee</DataTableHeaderCell>
+                    <DataTableHeaderCell columnWidth="8rem">Gas used</DataTableHeaderCell>
+                    <DataTableHeaderCell columnWidth="12rem">Gas fee</DataTableHeaderCell>
+                    <DataTableHeaderCell columnWidth="13rem">Forward fee</DataTableHeaderCell>
+                    <DataTableHeaderCell columnWidth="13rem">Total fee</DataTableHeaderCell>
                   </DataTableRow>
                 </DataTableHead>
                 <DataTableBody>
@@ -982,7 +999,14 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
             if (!hasVmLog && !hasExecutorLog) return null
 
             return (
-              <div key={tx.lt} className={styles.txLogs}>
+              <div
+                key={tx.lt}
+                ref={selectedLogLt === tx.lt ? selectedLogRef : undefined}
+                className={styles.txLogs}
+                role="region"
+                aria-label={`Transaction #${idx + 1} logs`}
+                tabIndex={-1}
+              >
                 <div className={styles.txHeader}>
                   <span>Transaction #{idx + 1}</span>
                 </div>
@@ -991,8 +1015,8 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
                     <RawDataBlock
                       collapsible
                       copyLabel="Executor log"
-                      defaultExpanded={false}
-                      title="Executor Log"
+                      defaultExpanded={selectedLogLt === tx.lt && !hasVmLog}
+                      title="Executor log"
                       value={tx.executor_logs}
                       data-visual-dynamic="executor-log"
                       data-visual-placeholder="<executor log>"
@@ -1003,9 +1027,11 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
                   <RawDataBlock
                     collapsible
                     copyLabel="VM log"
-                    defaultExpanded={false}
-                    title="VM Log"
-                    value={hasVmLog ? tx.vm_log_diff : MISSING_VM_LOG_HINT}
+                    defaultExpanded={selectedLogLt === tx.lt && hasVmLog}
+                    title="VM log"
+                    empty={!hasVmLog}
+                    emptyContent={MISSING_VM_LOG_HINT}
+                    value={tx.vm_log_diff}
                     data-visual-dynamic="vm-log"
                     data-visual-placeholder="<vm log>"
                   />
@@ -1027,8 +1053,10 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
                 collapsible
                 copyLabel="VM log"
                 defaultExpanded={false}
-                title="VM Log"
-                value={MISSING_VM_LOG_HINT}
+                title="VM log"
+                empty
+                emptyContent={MISSING_VM_LOG_HINT}
+                value=""
                 data-visual-dynamic="vm-log"
                 data-visual-placeholder="<vm log>"
               />
@@ -1099,6 +1127,17 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
               contracts={contracts}
               allContracts={allContracts}
               renderSourceLocation={renderSourceLocation}
+              renderSelectedTransactionMessageRouteAction={tx =>
+                (hasNonEmptyLog(tx.vmLogDiff) || hasNonEmptyLog(tx.executorLogs)) && (
+                  <InlineButton
+                    variant="accent"
+                    leadingIcon={<ScrollText />}
+                    onClick={() => handleOpenTransactionLogs(tx)}
+                  >
+                    View logs
+                  </InlineButton>
+                )
+              }
             />
           </div>
           {failedMessages.length > 0 && <div>{renderFailedMessages(failedMessages)}</div>}
@@ -1239,7 +1278,7 @@ export const TestDetails: React.FC<TestDetailsProps> = ({
               onClick={handleToggleValueFlow}
               aria-expanded={isValueFlowExpanded}
             >
-              <span>{isValueFlowExpanded ? "Hide" : "Show"} Value Flow</span>
+              <span>{isValueFlowExpanded ? "Hide" : "Show"} value flow</span>
               {isValueFlowExpanded ? <FiChevronUp /> : <FiChevronDown />}
             </button>
           )}

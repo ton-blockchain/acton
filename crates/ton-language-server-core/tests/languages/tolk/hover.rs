@@ -260,12 +260,21 @@ fn shows_documentation_for_all_supported_annotations() {
             fun customTest() {}
         "#,
         expect![[r#"
-            Function with this annotation will be automatically inlined during compilation
+            Requests in-place inlining: the compiler inserts the function body at each direct call site. If this is not possible, compilation fails.
+
+            Tolk 1.5 supports early `return` in `if` and `match` statements. Each such statement must leave at most one path to the following code. A fully terminating `if` or `match` that contains `return` must be the last statement in its block.
+
+            Inlining is not supported for:
+
+            - Recursive functions or functions used as values
+            - Contract entrypoints, getters, or functions with `@method_id`
+            - Functions without a Tolk body, such as `asm` functions
+            - `return` inside loops, `try/catch`, standalone blocks, or expressions
             Function with this annotation will be automatically inlined by reference during compilation
             Function with this annotation will not be inlined even if compiler can inline it
             Defines the policy for handling bounced messages. Right now, only `"manual"` value is supported.
             Defines the policy for handling potential builder overflow. Right now, only `"suppress"` value is supported. See <https://docs.ton.org/v3/documentation/smart-contracts/tolk/tolk-vs-func/pack-to-from-cells#what-if-data-exceeds-1023-bits> for more details
-            Function with this annotation has no side effects and can be optimized away by the compiler
+            Marks an `asm` or `builtin` function as having no side effects, allowing the compiler to remove calls whose results are unused. Tolk 1.5 does not allow `@pure` on functions with a Tolk body.
             Marks the test as skipped.
             Specifies the method ID (as a number literal) for the function in smart contract interface. See <https://docs.ton.org/v3/guidelines/smart-contracts/get-methods> for more details
             Defines the minimal message value for a message struct in ABI metadata.
@@ -594,7 +603,7 @@ fn shows_tlb_documentation_for_small_large_and_variable_integers() {
 
             `uint32`, `uint64`, `uint111`, etc. is "a fixed-width unsigned integer with N bits", N <= 256.
             Note: it's still `int` at runtime, you can assign "100500" to "uint8":
-            overflow will happen at serialization to a cell/builder, NOT at assignment.
+            overflow will happen at serialization to a cell/builder, NOT at assignment. 
             ```tolk
             type int8 = builtin
             ```
@@ -605,7 +614,7 @@ fn shows_tlb_documentation_for_small_large_and_variable_integers() {
 
             `int8`, `int32`, `int222`, etc. is "a fixed-width signed integer with N bits", N <= 257.
             Note: it's still `int` at runtime, you can assign "100500" to "int8":
-            overflow will happen at serialization to a cell/builder, NOT at assignment.
+            overflow will happen at serialization to a cell/builder, NOT at assignment. 
             ```tolk
             type int257 = builtin
             ```
@@ -616,7 +625,7 @@ fn shows_tlb_documentation_for_small_large_and_variable_integers() {
 
             `int8`, `int32`, `int222`, etc. is "a fixed-width signed integer with N bits", N <= 257.
             Note: it's still `int` at runtime, you can assign "100500" to "int8":
-            overflow will happen at serialization to a cell/builder, NOT at assignment.
+            overflow will happen at serialization to a cell/builder, NOT at assignment. 
             ```tolk
             type varuint16 = builtin
             ```
@@ -625,7 +634,7 @@ fn shows_tlb_documentation_for_small_large_and_variable_integers() {
             - **Size**: 4 to 124 bits
             - **TL-B**: varuint16
 
-            `varuint16` is `int` at runtime, but serialized as "variadic unsigned int", 0 <= X < 2^120.
+            `varuint16` is `int` at runtime, but serialized as "variadic unsigned int", 0 <= X < 2^120. 
             ```tolk
             type varint32 = builtin
             ```
@@ -634,7 +643,7 @@ fn shows_tlb_documentation_for_small_large_and_variable_integers() {
             - **Size**: 5 to 253 bits
             - **TL-B**: varint32
 
-            `varint32` is `int` at runtime, but serialized as "variadic signed int", -2^247 <= X < 2^247."#]],
+            `varint32` is `int` at runtime, but serialized as "variadic signed int", -2^247 <= X < 2^247. "#]],
     );
 }
 
@@ -667,7 +676,7 @@ fn shows_serialization_sizes_for_supported_type_shapes() {
 
             struct <caret>Binary {
                 bits: bits32
-                bytes: bytes32
+                bytes: bits256
             }
 
             type <caret>Either = uint32 | int64;
@@ -719,7 +728,7 @@ fn shows_serialization_sizes_for_supported_type_shapes() {
             ```tolk
             struct Binary {
                 bits: bits32
-                bytes: bytes32
+                bytes: bits256
             }
             ```
             **Size:** 288 bits.
@@ -733,6 +742,28 @@ fn shows_serialization_sizes_for_supported_type_shapes() {
             **Size:** 33..65 bits, 0 refs.
 
             ---"#]],
+    );
+}
+
+#[test]
+fn shows_serialization_size_for_user_defined_bytes_alias() {
+    case_tolk_hover(
+        r"
+            type bytes32 = bits256;
+
+            struct <caret>Digest {
+                value: bytes32
+            }
+        ",
+        expect![[r"
+            ```tolk
+            struct Digest {
+                value: bytes32
+            }
+            ```
+            **Size:** 256 bits.
+
+            ---"]],
     );
 }
 
@@ -1071,6 +1102,184 @@ fn matches_compiler_serialization_estimates() {
             }
             ```
             **Size:** 10000 bits.
+
+            ---"#]],
+    );
+}
+
+#[test]
+fn selects_custom_serializers_for_generic_specializations() {
+    case_tolk_hover(
+        r"
+            struct Box<T> { value: T }
+            struct Outer<T> { value: Box<T> }
+
+            @noinline
+            fun Box<uint32>.packToBuilder(self, mutate b: builder) {
+                if (self.value == 0) { return; }
+                b.storeUint(self.value, 32);
+            }
+
+            type <caret>Custom = Box<uint32>;
+            type <caret>Standard = Box<bool>;
+            type <caret>NestedCustom = Outer<uint32>;
+            type <caret>NestedStandard = Outer<bool>;
+
+            struct Envelope<T> { value: T }
+            fun Envelope<T>.packToBuilder(self, mutate b: builder) {
+                b.storeUint(0, 1);
+            }
+            type <caret>GenericCustom = Envelope<uint16>;
+        ",
+        expect![[r#"
+            ```tolk
+            type Custom = Box<uint32>
+            ```
+            **Size:** 0..9999 bits, 0..4 refs.
+
+            ---
+            ```tolk
+            type Standard = Box<bool>
+            ```
+            **Size:** 1 bits.
+
+            ---
+            ```tolk
+            type NestedCustom = Outer<uint32>
+            ```
+            **Size:** 0..9999 bits, 0..4 refs.
+
+            ---
+            ```tolk
+            type NestedStandard = Outer<bool>
+            ```
+            **Size:** 1 bits.
+
+            ---
+            ```tolk
+            type GenericCustom = Envelope<uint16>
+            ```
+            **Size:** 0..9999 bits, 0..4 refs.
+
+            ---"#]],
+    );
+}
+
+#[test]
+fn selects_custom_serializers_in_alias_direction() {
+    case_tolk_hover(
+        r"
+            type <caret>Base = uint32;
+            type <caret>Custom = Base;
+            type <caret>Derived = Custom;
+            type <caret>Sibling = Base;
+
+            fun Custom.packToBuilder(self, mutate b: builder) {
+                b.storeUint(self, 32);
+            }
+
+            type <caret>PlainAddress = address;
+            type <caret>CustomAddress = PlainAddress;
+            type DerivedAddress = CustomAddress;
+            type <caret>MaybePlainAddress = PlainAddress?;
+            type <caret>MaybeCustomAddress = CustomAddress?;
+            type <caret>MaybeDerivedAddress = DerivedAddress?;
+
+            fun CustomAddress.packToBuilder(self, mutate b: builder) {
+                b.storeAddress(self);
+            }
+        ",
+        expect![[r#"
+            ```tolk
+            type Base = uint32
+            ```
+            **Size:** 32 bits.
+
+            ---
+            ```tolk
+            type Custom = Base
+            ```
+            **Size:** 0..9999 bits, 0..4 refs.
+
+            ---
+            ```tolk
+            type Derived = Custom
+            ```
+            **Size:** 0..9999 bits, 0..4 refs.
+
+            ---
+            ```tolk
+            type Sibling = Base
+            ```
+            **Size:** 32 bits.
+
+            ---
+            ```tolk
+            type PlainAddress = address
+            ```
+            **Size:** 267 bits.
+
+            ---
+            ```tolk
+            type CustomAddress = PlainAddress
+            ```
+            **Size:** 0..9999 bits, 0..4 refs.
+
+            ---
+            ```tolk
+            type MaybePlainAddress = PlainAddress?
+            ```
+            **Size:** 2..267 bits, 0 refs.
+
+            ---
+            ```tolk
+            type MaybeCustomAddress = CustomAddress?
+            ```
+            **Size:** 1..9999 bits, 0..4 refs.
+
+            ---
+            ```tolk
+            type MaybeDerivedAddress = DerivedAddress?
+            ```
+            **Size:** 1..9999 bits, 0..4 refs.
+
+            ---"#]],
+    );
+}
+
+#[test]
+fn keeps_ambiguous_serializers_unpredictable() {
+    case_tolk_hover(
+        r"
+            struct Pair<T, U> { first: T second: U }
+            fun Pair<uint8, T>.packToBuilder(self, mutate b: builder) {
+                b.storeUint(0, 1);
+            }
+            fun Pair<T, uint8>.packToBuilder(self, mutate b: builder) {
+                b.storeUint(0, 2);
+            }
+
+            type <caret>Ambiguous = Pair<uint8, uint8>;
+            type <caret>Single = Pair<uint8, bool>;
+            type <caret>Standard = Pair<bool, bool>;
+        ",
+        expect![[r#"
+            ```tolk
+            type Ambiguous = Pair<uint8, uint8>
+            ```
+            **Size:** 0..9999 bits, 0..4 refs.
+
+            ---
+            ```tolk
+            type Single = Pair<uint8, bool>
+            ```
+            **Size:** 0..9999 bits, 0..4 refs.
+
+            ---
+            ```tolk
+            type Standard = Pair<bool, bool>
+            ```
+            **Size:** 2 bits.
 
             ---"#]],
     );
@@ -1416,4 +1625,19 @@ fn event_count(summary: &ProfileSummary, name: &'static str) -> usize {
         .iter()
         .filter(|event| event.name == name)
         .count()
+}
+
+#[test]
+fn shows_method_with_nearest_alias_receiver() {
+    case_tolk_hover(
+        r"type Id = int;
+type DeepId = Id;
+fun int.pick(self, base: int): int1 { return 0; }
+fun Id.pick(self, alias: int): int2 { return 0; }
+fun main(value: DeepId) { value.<caret>pick(0); }",
+        expect![[r#"
+            ```tolk
+            fun Id.pick(self, alias: int): int2
+            ```"#]],
+    );
 }

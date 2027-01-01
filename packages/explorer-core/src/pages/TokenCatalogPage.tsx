@@ -180,6 +180,7 @@ export const TokenCatalogPage: FC<TokenCatalogPageProps> = ({client, embedded = 
     <TokenCatalogLayout embedded={embedded} order={order} onOrderChange={setOrder}>
       <section
         className={styles.tableLayout}
+        data-snow-ledge=""
         aria-busy={state.isLoading || state.isLoadingMore}
         aria-label={state.isLoading ? "Loading tokens" : undefined}
       >
@@ -272,7 +273,7 @@ export const TokenCatalogPage: FC<TokenCatalogPageProps> = ({client, embedded = 
                           </span>
                           <span className={styles.tokenText}>
                             <strong className={styles.tokenName}>
-                              {token.jetton_content.name || "Unknown Jetton"}
+                              {token.jetton_content.name || "Unknown jetton"}
                             </strong>
                             <span className={styles.tokenSymbol}>
                               {token.jetton_content.symbol || "Unknown symbol"}

@@ -10,6 +10,9 @@ use acton_debug::{PrettyAddressFormat, PrettyRenderOptions, render_unpacked_valu
 use anyhow::{Context, anyhow};
 use clap::Subcommand;
 use log::warn;
+use rston::boc::Boc;
+use rston::cell::{Cell, HashBytes};
+use rston::models::{Base64StdAddrFlags, DisplayBase64StdAddr, IntAddr, StdAddr};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -18,9 +21,6 @@ use tolk_compiler::SourceMap;
 use tolk_compiler::abi::{ABIGetMethod, ContractABI};
 use tolk_compiler::dynamic_unpack;
 use ton_api::{Network, TonApiClient};
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, HashBytes};
-use tycho_types::models::{Base64StdAddrFlags, DisplayBase64StdAddr, IntAddr, StdAddr};
 
 mod call;
 mod info;
@@ -273,8 +273,9 @@ pub(crate) fn load_explicit_contract_match(
         if !path.is_file() {
             anyhow::bail!("Tolk ABI source not found: {}", path.display());
         }
-        let compiler = tolk_compiler::Compiler::new(2)
+        let compiler = tolk_compiler::Compiler::new()
             .with_allow_no_entrypoint(true)
+            .with_allow_empty_get_fun(true)
             .with_mappings(&config.mappings());
         match compiler.compile(path, false) {
             tolk_compiler::CompilerResult::Success(result) => result.abi.ok_or_else(|| {
@@ -522,7 +523,7 @@ fn load_local_contract_candidate(
     let contract_path_key = contract_path.to_string_lossy().to_string();
     let cached = file_cache
         .as_mut()
-        .and_then(|cache| cache.get(&contract_path_key, false, false, 2, "1.4"));
+        .and_then(|cache| cache.get(&contract_path_key, false, false, false));
     let (code_boc64, abi, source_map) = if let Some(cached) = cached {
         (
             cached.code_boc64,
@@ -530,11 +531,12 @@ fn load_local_contract_candidate(
             cached.source_map.map(Arc::new),
         )
     } else {
-        let compiler = tolk_compiler::Compiler::new(2).with_mappings(&config.mappings());
+        let compiler = tolk_compiler::Compiler::new().with_mappings(&config.mappings());
+
         match compiler.compile(&contract_path, false) {
             tolk_compiler::CompilerResult::Success(result) => {
                 if let Some(cache) = file_cache.as_mut() {
-                    let _ = cache.put(&contract_path_key, &result, false, false, 2, "1.4");
+                    let _ = cache.put(&contract_path_key, &result, false, false, false);
                 }
                 (
                     result.code_boc64,
@@ -686,9 +688,8 @@ fn print_get_methods(abi: &ContractABI) {
 
 fn print_get_method_hint(address: &str, network: &Network, block_number: Option<u64>) {
     let net_arg = format_rpc_network_arg(network);
-    let block_arg = block_number
-        .map(|block_number| format!(" --block-number {block_number}"))
-        .unwrap_or_default();
+    let block_arg =
+        block_number.map_or_default(|block_number| format!(" --block-number {block_number}"));
     let command = format!("acton rpc call --net {net_arg}{block_arg} {address} <METHOD> [ARGS...]");
 
     println!(

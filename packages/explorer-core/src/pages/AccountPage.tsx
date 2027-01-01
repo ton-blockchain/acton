@@ -3,11 +3,20 @@ import {useCallback, useEffect, useMemo, useReducer, useRef, useState} from "rea
 import type {FC, SetStateAction} from "react"
 
 import {codeLookupHashHex} from "@acton/transaction-ui"
-import {Dialog, HighlightedCode, RawDataBlock, TokenAmount} from "@acton/ui"
-import {ListChecks, ScrollText, UsersRound} from "lucide-react"
+import {
+  DateTime,
+  Dialog,
+  formatTimeUntil,
+  HighlightedCode,
+  RawDataBlock,
+  RelativeTime,
+  Skeleton,
+  TokenAmount,
+} from "@acton/ui"
+import {ListChecks, Puzzle, ScrollText, UsersRound} from "lucide-react"
 import {Cell} from "@ton/core"
 
-import type {AccountHistorySortOrder, TonClient} from "../api/client"
+import type {AccountHistorySortOrder, DnsDomainDetails, TonClient} from "../api/client"
 import type {ExtendedContractABI} from "../api/compilerAbi"
 import {resolveAccountCompilerAbi} from "../api/compilerAbiResolver"
 import {sortJettonWalletsForDisplay} from "../api/jettonWallets"
@@ -32,6 +41,7 @@ import type {
 import {AccountInfo} from "../components/AccountInfo"
 import {ExplorerAddressChip} from "../components/ExplorerAddressChip"
 import {ExplorerBreadcrumbs} from "../components/ExplorerBreadcrumbs"
+import {TelegramWalletCard} from "../components/TelegramWalletCard"
 import {
   AccountDetails,
   readAccountHistorySortOrder,
@@ -48,10 +58,19 @@ import {
   type MultisigDetailsState,
 } from "../components/multisig-details"
 import {NftImage} from "../components/NftImage"
+import {NftImageReveal} from "../components/NftImageReveal"
 import {NftOverview} from "../components/NftOverview"
+import {useNftImageVisibility} from "../hooks/useNftImageVisibility"
+import {isEcosystemNft, nftCollectionKey} from "../nfts/ecosystemCollections"
+import {getTelegramGiftFragmentUrl} from "../nfts/telegramGiftFragmentUrl"
 import {SuspendedAccountOverview} from "../components/SuspendedAccountOverview"
 import {VestingOverview} from "../components/VestingOverview"
+import {WalletV5PluginsTab} from "../components/WalletV5PluginsTab"
+import {LiquidStakingPoolStakersTab} from "../components/LiquidStakingPoolStakersTab"
+import {useLiquidStakingPool} from "../hooks/useLiquidStakingPool"
+import {useJettonStakingPool} from "../hooks/useJettonStakingPool"
 import {
+  LiquidStakingPoolOverview,
   NominatorPoolNominatorsTab,
   NominatorPoolOverview,
   SingleNominatorOverview,
@@ -61,9 +80,11 @@ import {
   NFT_CARD_IMAGE_SOURCE_KEYS,
   NFT_COLLECTION_CARD_IMAGE_SOURCE_KEYS,
   NFT_IMAGE_SOURCE_KEYS,
+  NFT_PLACEHOLDER_IMAGE,
   TOKEN_IMAGE_SOURCE_KEYS,
   TOKEN_PLACEHOLDER_IMAGE,
   getImageSources,
+  getNftImageSources,
   replaceBrokenImageWithFallback,
 } from "../components/imageFallbacks"
 import {mergeAccountDomains, normalizeAddress, toRawAddress} from "../components/utils"
@@ -73,7 +94,6 @@ import {useExplorerRoutePaths} from "../hooks/useExplorerRoutePaths"
 import {useNetworkInfo} from "../hooks/useNetworkInfo"
 import {useOpenExplorerPath, type ExplorerNavigationClickEvent} from "../hooks/useOpenExplorerPath"
 import {useMetadataRegistry} from "../metadata/MetadataRegistryProvider"
-import {isNftItemNsfw} from "../nftSafetyRegistry"
 import {
   countActionsForTrace,
   mergeAutomaticActionPage,
@@ -98,6 +118,8 @@ interface AccountPageProps {
 }
 
 const INITIAL_TRANSACTION_LIMIT = 20
+// The .ton DNS item contract accepts release after 366 days without renewal.
+const DNS_DOMAIN_LIFETIME_SECONDS = 366 * 24 * 60 * 60
 const REMOTE_TRANSACTION_PAGE_SIZE = 20
 const LOCAL_TRANSACTION_PAGE_SIZE = 1000
 const ACTION_PAGE_SIZE = 20
@@ -113,10 +135,12 @@ type AccountTab =
   | "history"
   | "contract"
   | "get-methods"
+  | "plugins"
   | "tokens"
   | "nfts"
   | "items"
   | "holders"
+  | "stakers"
   | "signers"
   | "orders"
   | "actions"
@@ -226,8 +250,13 @@ export const AccountPage: FC<AccountPageProps> = ({
   const routes = useExplorerRoutePaths()
   const openPath = useOpenExplorerPath()
   const {addressFormat, network} = useNetworkInfo()
+  const {
+    isVisible: isNftImageVisible,
+    reveal: revealNftImage,
+    ecosystemNetwork,
+  } = useNftImageVisibility()
   const metadataRegistry = useMetadataRegistry()
-  const {updateDomains} = useAddressBook()
+  const {updateAddressBook} = useAddressBook()
   const [accountState, setAccountState] = useState<AddressInformation | undefined>()
   const [accountStateV3, setAccountStateV3] = useState<V3AccountState | undefined>()
   const [accountSuspendedUntil, setAccountSuspendedUntil] = useState<number | undefined>()
@@ -277,6 +306,12 @@ export const AccountPage: FC<AccountPageProps> = ({
   })
   const [accountTokenInfo, setAccountTokenInfo] = useState<readonly AccountStateTokenInfo[]>([])
   const [currentNftItem, setCurrentNftItem] = useState<NftItem | undefined>()
+  const [dnsDomainState, setDnsDomainState] = useState<{
+    readonly key: string
+    readonly details?: DnsDomainDetails
+    readonly failed?: boolean
+  }>()
+  const [nowSeconds, setNowSeconds] = useState(() => Math.floor(Date.now() / 1000))
   const [nftCollectionItemsState, setNftCollectionItemsState] = useState<NftItemsState>({
     items: [],
     nextOffset: 0,
@@ -372,6 +407,16 @@ export const AccountPage: FC<AccountPageProps> = ({
   }, [accountState?.code, accountStateV3?.code_hash])
   const compilerAbi = extendedContractAbi?.compiler_abi
   const isNominatorPoolAccount = compilerAbi?.contract_name === "NominatorPool"
+  const isLiquidStakingPoolAccount =
+    hasAccountInterface(accountInterfaces, "tonstake_pool") ||
+    compilerAbi?.contract_name === "TonstakersPool" ||
+    compilerAbi?.contract_name === "StakeePool"
+  const isLiquidStakingMinterAccount =
+    compilerAbi?.contract_name === "TsTonMinter" || compilerAbi?.contract_name === "StakeedMinter"
+  const {state: liquidStakingPoolDetails, onRetry: retryLiquidStakingPool} = useLiquidStakingPool(
+    client,
+    isLiquidStakingPoolAccount ? formattedAddress : undefined,
+  )
   const singleNominatorVersion =
     compilerAbi?.contract_name === "SingleNominatorV10"
       ? "1.0"
@@ -382,6 +427,15 @@ export const AccountPage: FC<AccountPageProps> = ({
     accountInterfaces,
     accountTokenInfo,
     "jetton_master",
+  )
+  const jettonStakingPoolAddress = useJettonStakingPool(
+    client,
+    isJettonMasterAccount &&
+      isLiquidStakingMinterAccount &&
+      jettonMaster !== undefined &&
+      toRawAddress(jettonMaster.address) === accountAddressKey
+      ? jettonMaster
+      : undefined,
   )
   const isJettonWalletAccount = hasAccountContractHint(
     accountInterfaces,
@@ -460,7 +514,7 @@ export const AccountPage: FC<AccountPageProps> = ({
             throw new Error("Toncenter did not return this multisig wallet.")
           }
           if (active) {
-            updateDomains(response.address_book)
+            updateAddressBook(response.address_book)
             setMultisigDetails({
               status: "success",
               address: formattedAddress,
@@ -477,7 +531,7 @@ export const AccountPage: FC<AccountPageProps> = ({
           throw new Error("Toncenter did not return this multisig order.")
         }
         if (active) {
-          updateDomains(response.address_book)
+          updateAddressBook(response.address_book)
           setMultisigDetails({
             status: "success",
             address: formattedAddress,
@@ -507,7 +561,7 @@ export const AccountPage: FC<AccountPageProps> = ({
     isMultisigOrderAccount,
     isMultisigWalletAccount,
     multisigReloadKey,
-    updateDomains,
+    updateAddressBook,
   ])
 
   useEffect(() => {
@@ -662,7 +716,7 @@ export const AccountPage: FC<AccountPageProps> = ({
           const currentTokenInfo = getAccountTokenInfo(stateV3)
           const currentDomain = getAccountDomain(stateV3)
           if (!isActive) return
-          if (stateV3) updateDomains(stateV3.address_book)
+          if (stateV3) updateAddressBook(stateV3.address_book)
           loadedAccountKeyRef.current = accountRequestKey
           setAccountState(state)
           setAccountStateV3(stateV3 ? stateV3.accounts[0] : undefined)
@@ -728,7 +782,7 @@ export const AccountPage: FC<AccountPageProps> = ({
             historySortOrder,
           )
           if (!isActive) return
-          updateDomains(txs.address_book)
+          updateAddressBook(txs.address_book)
           setTransactions([...txs.transactions])
           transactionHashesRef.current = transactionHashSet(txs.transactions)
           setTransactionsHasMore(txs.transactions.length === initialTransactionLimit)
@@ -769,7 +823,7 @@ export const AccountPage: FC<AccountPageProps> = ({
             historySortOrder,
           )
           if (!isActive) return
-          updateDomains(response.address_book)
+          updateAddressBook(response.address_book)
           const merged = mergeAutomaticActionPage(
             [],
             response.actions,
@@ -819,7 +873,7 @@ export const AccountPage: FC<AccountPageProps> = ({
     setActions,
     setActionTracesLoadMore,
     supportsAccountActions,
-    updateDomains,
+    updateAddressBook,
   ])
 
   useEffect(() => {
@@ -882,7 +936,7 @@ export const AccountPage: FC<AccountPageProps> = ({
         transactions.length,
         historySortOrder,
       )
-      updateDomains(txs.address_book)
+      updateAddressBook(txs.address_book)
       transactionHashesRef.current = transactionHashSet([...transactions, ...txs.transactions])
       setTransactions(current => appendUniqueTransactions(current, txs.transactions))
       setTransactionsHasMore(txs.transactions.length === transactionPageSize)
@@ -917,7 +971,7 @@ export const AccountPage: FC<AccountPageProps> = ({
         historySortOrder,
         {startLt: cursor.startLt, endLt: cursor.endLt},
       )
-      updateDomains(response.address_book)
+      updateAddressBook(response.address_book)
       const merged = mergeAutomaticActionPage(
         actions,
         response.actions,
@@ -967,7 +1021,7 @@ export const AccountPage: FC<AccountPageProps> = ({
       )
       if (activeHistoryRequestKeyRef.current !== requestKey) return
 
-      updateDomains(response.address_book)
+      updateAddressBook(response.address_book)
       const page = response.actions.slice(0, ACTION_TRACE_LOAD_MORE_PAGE_SIZE)
       const nextActions = appendUniqueActions(actions, page)
       setActions(nextActions)
@@ -1041,6 +1095,11 @@ export const AccountPage: FC<AccountPageProps> = ({
     let isActive = true
 
     const loadVerifiedSource = async () => {
+      if (activeTab !== "contract") {
+        setVerifiedSourceLoading(false)
+        return
+      }
+
       if (!accountCodeLookupHash) {
         setVerifiedSource(undefined)
         setVerifiedSourceLoading(false)
@@ -1069,7 +1128,7 @@ export const AccountPage: FC<AccountPageProps> = ({
     return () => {
       isActive = false
     }
-  }, [accountCodeLookupHash, metadataRegistry])
+  }, [accountCodeLookupHash, activeTab, metadataRegistry])
 
   useEffect(() => {
     if (!formattedAddress || !enableTransactionStreaming) {
@@ -1109,7 +1168,7 @@ export const AccountPage: FC<AccountPageProps> = ({
             }
 
             if (event.address_book) {
-              updateDomains(event.address_book)
+              updateAddressBook(event.address_book)
             }
             if (event.metadata) {
               setActionMetadata(current => ({...current, ...event.metadata}))
@@ -1140,7 +1199,7 @@ export const AccountPage: FC<AccountPageProps> = ({
     enableTransactionStreaming,
     historySortOrder,
     supportsAccountActions,
-    updateDomains,
+    updateAddressBook,
   ])
 
   useEffect(() => {
@@ -1782,8 +1841,11 @@ export const AccountPage: FC<AccountPageProps> = ({
     }
 
     const hash = tab === "contract" ? "contract-storage" : tab
-    if (location.hash === `#${hash}`) return
-    void navigate(`${location.pathname}#${hash}`)
+    // A previous hash change may have reached the URL before React committed its location.
+    // Always navigate so a quick return to the previous tab cannot be discarded.
+    void navigate(`${location.pathname}${location.search}#${hash}`, {
+      replace: location.hash === `#${hash}`,
+    })
   }
 
   useEffect(() => {
@@ -1794,7 +1856,10 @@ export const AccountPage: FC<AccountPageProps> = ({
 
   const tokenInfo = jettonMaster ?? jettonWalletMaster
   const tokenSymbol = tokenInfo?.jetton_content.symbol
-  const tokenName = tokenInfo?.jetton_content.name || "Unknown Jetton"
+  const tokenName = tokenInfo?.jetton_content.name || "Unknown jetton"
+  const tokenIsScam = accountTokenInfo.some(
+    info => info.type === "jetton_masters" && info.is_scam === true,
+  )
   const tokenDecimals = tokenInfo?.jetton_content.decimals
   const tokenImageSources = getImageSources(tokenInfo?.jetton_content, TOKEN_IMAGE_SOURCE_KEYS)
   const tokenImage = tokenImageSources[0] ?? TOKEN_PLACEHOLDER_IMAGE
@@ -1811,26 +1876,69 @@ export const AccountPage: FC<AccountPageProps> = ({
     : undefined
   const nftItemTokenInfo = accountTokenInfo.find(info => info.type === "nft_items")
   const nftCollectionTokenInfo = accountTokenInfo.find(info => info.type === "nft_collections")
-  const nftItemIsNsfw =
-    nftItemTokenInfo?.is_nsfw === true ||
-    (currentNftItem !== undefined && isNftItemNsfw(currentNftItem))
+  const nftItemIsNsfw = nftItemTokenInfo?.is_nsfw === true || currentNftItem?.is_nsfw === true
   const nftItemName =
     tokenInfoString(nftItemTokenInfo, "name") ||
     contentString(currentNftItem?.content, "name") ||
     (currentNftItem ? `NFT #${currentNftItem.index}` : undefined)
+  const dnsDomainName =
+    currentNftItem !== undefined &&
+    hasAccountInterface(accountInterfaces, "dns") &&
+    nftItemName?.toLowerCase().endsWith(".ton")
+      ? nftItemName
+      : undefined
+  const dnsDomainKey =
+    dnsDomainName === undefined ? undefined : `${accountRequestKey}:${dnsDomainName}`
+
+  useEffect(() => {
+    if (dnsDomainName === undefined || dnsDomainKey === undefined) return
+
+    let active = true
+    void client.getDnsDomainDetails(formattedAddress, dnsDomainName).then(
+      details => {
+        if (active) setDnsDomainState({key: dnsDomainKey, details})
+      },
+      () => {
+        if (active) setDnsDomainState({key: dnsDomainKey, failed: true})
+      },
+    )
+
+    return () => {
+      active = false
+    }
+  }, [client, dnsDomainKey, dnsDomainName, formattedAddress])
+
+  useEffect(() => {
+    if (dnsDomainName === undefined) return
+
+    const interval = globalThis.setInterval(
+      () => setNowSeconds(Math.floor(Date.now() / 1000)),
+      60_000,
+    )
+    return () => globalThis.clearInterval(interval)
+  }, [dnsDomainName])
+
+  const currentDnsDomainState = dnsDomainState?.key === dnsDomainKey ? dnsDomainState : undefined
+  const dnsDetails = currentDnsDomainState?.details
+  const dnsFailed = currentDnsDomainState?.failed === true
+  const dnsExpiresAt =
+    dnsDetails?.lastRenewedAt === undefined
+      ? undefined
+      : dnsDetails.lastRenewedAt + DNS_DOMAIN_LIFETIME_SECONDS
   const nftItemDescription =
     tokenInfoString(nftItemTokenInfo, "description") ||
     contentString(currentNftItem?.content, "description")
   const nftItemImageSources = nftItemIsNsfw
     ? []
     : [
-        ...getImageSources(nftItemTokenInfo, NFT_IMAGE_SOURCE_KEYS),
-        ...getImageSources(currentNftItem?.content, NFT_IMAGE_SOURCE_KEYS),
+        ...getNftImageSources(nftItemTokenInfo, NFT_IMAGE_SOURCE_KEYS),
+        ...getNftImageSources(currentNftItem?.content, NFT_IMAGE_SOURCE_KEYS),
       ]
-  const nftItemCollectionName =
-    tokenInfoString(nftItemTokenInfo, "collection_name") ||
-    contentString(currentNftItem?.content, "collection_name")
   const nftItemIsScam = nftItemTokenInfo?.is_scam === true || currentNftItem?.is_scam === true
+  const telegramGiftUrl =
+    ecosystemNetwork === "mainnet" && !nftItemIsScam && !nftItemIsNsfw
+      ? getTelegramGiftFragmentUrl(currentNftItem?.content)
+      : undefined
   const nftItemMetadataJson = currentNftItem
     ? JSON.stringify(
         {
@@ -1845,7 +1953,23 @@ export const AccountPage: FC<AccountPageProps> = ({
       )
     : undefined
   const nftItemOwnerAddress = currentNftItem?.owner_address
-  const nftItemCollectionAddress = currentNftItem?.collection_address
+  const nftItemCollectionAddress = currentNftItem ? nftCollectionKey(currentNftItem) : undefined
+  const nftItemCollectionName =
+    contentString(currentNftItem?.content, "collection_name") ||
+    contentString(currentNftItem?.content, "collection") ||
+    contentString(currentNftItem?.collection?.collection_content, "name")
+  const nftItemImageHidden = currentNftItem
+    ? !isNftImageVisible({...currentNftItem, is_scam: nftItemIsScam, is_nsfw: nftItemIsNsfw})
+    : false
+  const nftItemRevealControl = currentNftItem && (
+    <NftImageReveal
+      key={currentNftItem.address}
+      name={nftItemName ?? `NFT #${currentNftItem.index}`}
+      hasCollection={nftItemCollectionAddress !== undefined}
+      collectionName={nftItemCollectionName}
+      onReveal={scope => revealNftImage(currentNftItem, scope)}
+    />
+  )
   const fragmentIdentity = getFragmentNftIdentity(
     compilerAbi?.contract_name,
     nftItemName,
@@ -1863,7 +1987,7 @@ export const AccountPage: FC<AccountPageProps> = ({
   const nftCollectionName =
     tokenInfoString(nftCollectionTokenInfo, "name") ||
     contentString(collectionSample?.content, "collection_name") ||
-    (nftCollectionTokenInfo || currentNftCollectionItems.length > 0 ? "NFT Collection" : undefined)
+    (nftCollectionTokenInfo || currentNftCollectionItems.length > 0 ? "NFT collection" : undefined)
   const nftCollectionDescription =
     tokenInfoString(nftCollectionTokenInfo, "description") ||
     contentString(collectionSample?.content, "collection_description")
@@ -1873,22 +1997,27 @@ export const AccountPage: FC<AccountPageProps> = ({
   ]
   const nftCollectionIsNsfw = nftCollectionTokenInfo?.is_nsfw === true
   const nftCollectionIsScam = nftCollectionTokenInfo?.is_scam === true
-  const collectiblePreviews = nftItems.slice(0, 8).map(item => {
-    const imageSources = isNftItemNsfw(item)
-      ? []
-      : getImageSources(item.content, NFT_IMAGE_SOURCE_KEYS)
-    return {
-      address: item.address,
-      image: imageSources[0] ?? TOKEN_PLACEHOLDER_IMAGE,
-      imageSources,
-      blurred: item.is_scam === true,
-      collectionName: contentString(item.content, "collection_name"),
-      name:
-        contentString(item.content, "name") ||
-        contentString(item.content, "collection_name") ||
-        `NFT #${item.index}`,
-    }
-  })
+  const collectiblePreviews = nftItems
+    .toSorted(
+      (left, right) =>
+        Number(isEcosystemNft(right, ecosystemNetwork)) -
+        Number(isEcosystemNft(left, ecosystemNetwork)),
+    )
+    .slice(0, 8)
+    .map(item => {
+      const imageSources =
+        item.is_nsfw === true ? [] : getNftImageSources(item.content, NFT_IMAGE_SOURCE_KEYS)
+      return {
+        address: item.address,
+        image: imageSources[0] ?? NFT_PLACEHOLDER_IMAGE,
+        imageSources,
+        blurred: !isNftImageVisible(item),
+        name:
+          contentString(item.content, "name") ||
+          contentString(item.content, "collection_name") ||
+          `NFT #${item.index}`,
+      }
+    })
   const accountLoadIssue = useMemo(
     () =>
       accountError
@@ -1908,6 +2037,14 @@ export const AccountPage: FC<AccountPageProps> = ({
 
   const isLockerAccount = codeHashContractType === "locker"
   const isVestingAccount = codeHashContractType === "vesting"
+  const isTelegramWalletAccount =
+    accountState?.status === "active" &&
+    (compilerAbi?.contract_name === "WalletTg" ||
+      hasAccountInterface(accountInterfaces, "tg_wallet"))
+  const isWalletV5Account =
+    accountState?.status === "active" &&
+    (codeHashContractType === "wallet_v5r1" ||
+      hasAccountInterface(accountInterfaces, "wallet_v5r1"))
   const isScheduleAccount = isLockerAccount || isVestingAccount
   const accountSuspended = accountSuspendedUntil !== undefined
 
@@ -1933,20 +2070,96 @@ export const AccountPage: FC<AccountPageProps> = ({
       isScheduleAccount ||
       isMultisigAccount ||
       isNominatorPoolAccount ||
+      isLiquidStakingPoolAccount ||
       singleNominatorVersion !== undefined ||
+      isTelegramWalletAccount ||
       accountSuspended)
 
   const topSectionClassName = hasHeaderContextCard
-    ? isScheduleAccount ||
-      isMultisigAccount ||
-      isNominatorPoolAccount ||
-      singleNominatorVersion !== undefined ||
-      accountSuspended
-      ? `${styles.topSection} ${styles.topSectionEqual}`
-      : styles.topSection
+    ? isTelegramWalletAccount
+      ? `${styles.topSection} ${styles.topSectionTelegramWallet}`
+      : isScheduleAccount ||
+          isMultisigAccount ||
+          isNominatorPoolAccount ||
+          isLiquidStakingPoolAccount ||
+          singleNominatorVersion !== undefined ||
+          accountSuspended
+        ? `${styles.topSection} ${styles.topSectionEqual}`
+        : tokenInfo === undefined
+          ? styles.topSection
+          : `${styles.topSection} ${styles.topSectionJetton}`
     : `${styles.topSection} ${styles.topSectionSingle}`
 
   const accountInfoDetails = [
+    ...(dnsDomainName === undefined
+      ? []
+      : [
+          {
+            key: "dns-expiry",
+            label: "Expires",
+            value: dnsFailed ? (
+              "Unavailable"
+            ) : dnsExpiresAt === undefined ? (
+              <Skeleton width="12rem" height="1.25rem" />
+            ) : (
+              <span className={styles.dnsExpiry}>
+                <DateTime display="date-time-seconds" unit="seconds" value={dnsExpiresAt} />
+                <span className={styles.dnsRemaining}>
+                  ·{" "}
+                  {dnsExpiresAt > nowSeconds
+                    ? formatTimeUntil(dnsExpiresAt, nowSeconds)
+                    : "Expired"}
+                </span>
+              </span>
+            ),
+          },
+          {
+            key: "dns-renewed",
+            label: "Last renewed",
+            value: dnsFailed ? (
+              "Unavailable"
+            ) : dnsDetails === undefined ? (
+              <Skeleton width="10rem" height="1.25rem" />
+            ) : (
+              <span className={styles.dnsExpiry}>
+                <DateTime
+                  display="date-time-seconds"
+                  unit="seconds"
+                  value={dnsDetails.lastRenewedAt}
+                />
+                <span className={styles.dnsRemaining}>
+                  ·{" "}
+                  <RelativeTime
+                    mode="relative"
+                    now={nowSeconds}
+                    tooltip={false}
+                    unit="seconds"
+                    value={dnsDetails.lastRenewedAt}
+                  />
+                </span>
+              </span>
+            ),
+          },
+          {
+            key: "dns-wallet",
+            label: "Wallet",
+            value: dnsFailed ? (
+              "Unavailable"
+            ) : dnsDetails === undefined ? (
+              <Skeleton width="12rem" height="1.25rem" />
+            ) : dnsDetails.walletAddress ? (
+              <ExplorerAddressChip
+                address={dnsDetails.walletAddress}
+                onAddressClick={handleSearch}
+                variant="plain"
+              />
+            ) : dnsDetails.walletLookupFailed ? (
+              "Wallet unavailable"
+            ) : (
+              "No wallet record"
+            ),
+          },
+        ]),
     ...(fragmentIdentity?.kind === "username"
       ? [
           {
@@ -2115,6 +2328,24 @@ export const AccountPage: FC<AccountPageProps> = ({
   const customTabs = useMemo<readonly AccountDetailsTab[]>(
     () => [
       ...multisigTabs,
+      ...(isWalletV5Account
+        ? [
+            {
+              id: "plugins",
+              label: "Plugins",
+              placement: "after-methods" as const,
+              icon: <Puzzle size={18} />,
+              content: (
+                <WalletV5PluginsTab
+                  address={formattedAddress}
+                  data={accountState?.data}
+                  client={client}
+                  onAddressClick={handleSearch}
+                />
+              ),
+            },
+          ]
+        : []),
       ...(isNominatorPoolAccount
         ? [
             {
@@ -2130,8 +2361,39 @@ export const AccountPage: FC<AccountPageProps> = ({
             },
           ]
         : []),
+      ...(isLiquidStakingPoolAccount
+        ? [
+            {
+              id: "stakers",
+              label: "Stakers",
+              icon: <UsersRound size={18} />,
+              content: (
+                <LiquidStakingPoolStakersTab
+                  key={accountRequestKey}
+                  state={liquidStakingPoolDetails}
+                  client={client}
+                  onRetry={retryLiquidStakingPool}
+                  onAddressClick={handleSearch}
+                />
+              ),
+            },
+          ]
+        : []),
     ],
-    [handleSearch, isNominatorPoolAccount, multisigTabs, nominatorPoolDetails],
+    [
+      accountState?.data,
+      client,
+      formattedAddress,
+      handleSearch,
+      isNominatorPoolAccount,
+      isLiquidStakingPoolAccount,
+      accountRequestKey,
+      liquidStakingPoolDetails,
+      retryLiquidStakingPool,
+      isWalletV5Account,
+      multisigTabs,
+      nominatorPoolDetails,
+    ],
   )
 
   return (
@@ -2152,7 +2414,7 @@ export const AccountPage: FC<AccountPageProps> = ({
             ]}
           />
           {showAccountHeader && (
-            <div className={topSectionClassName}>
+            <div className={topSectionClassName} data-snow-row="" data-snow-next="">
               {accountUnavailable && accountLoadIssue ? (
                 <AccountIssueCard issue={accountLoadIssue} />
               ) : (
@@ -2194,6 +2456,12 @@ export const AccountPage: FC<AccountPageProps> = ({
               )}
               {hasHeaderContextCard && (
                 <div className={styles.contextColumn}>
+                  {isTelegramWalletAccount && accountState && (
+                    <TelegramWalletCard
+                      address={formattedAddress}
+                      balanceNanograms={accountState.balance}
+                    />
+                  )}
                   {accountSuspendedUntil !== undefined && (
                     <SuspendedAccountOverview suspendedUntil={accountSuspendedUntil} />
                   )}
@@ -2222,6 +2490,13 @@ export const AccountPage: FC<AccountPageProps> = ({
                       onStateChange={setNominatorPoolDetails}
                     />
                   )}
+                  {isLiquidStakingPoolAccount && (
+                    <LiquidStakingPoolOverview
+                      state={liquidStakingPoolDetails}
+                      onRetry={retryLiquidStakingPool}
+                      onAddressClick={handleSearch}
+                    />
+                  )}
                   {singleNominatorVersion !== undefined && (
                     <SingleNominatorOverview
                       address={formattedAddress}
@@ -2234,10 +2509,12 @@ export const AccountPage: FC<AccountPageProps> = ({
                     <JettonOverview
                       name={tokenName}
                       symbol={tokenSymbol}
+                      isScam={tokenIsScam}
                       image={tokenImage}
                       imageSources={tokenImageSources}
                       decimals={tokenDecimals}
                       totalSupply={jettonMaster?.total_supply}
+                      stakingPoolAddress={jettonStakingPoolAddress}
                       masterAddress={
                         jettonMaster === undefined && jettonWalletMaster !== undefined
                           ? jettonWalletAccount?.jetton
@@ -2271,13 +2548,20 @@ export const AccountPage: FC<AccountPageProps> = ({
                     <NftOverview
                       kind="item"
                       name={nftItemName ?? `NFT #${currentNftItem.index}`}
+                      collectionName={nftItemCollectionName}
                       description={nftItemDescription}
                       imageSources={nftItemImageSources}
                       isScam={nftItemIsScam}
+                      blurred={nftItemImageHidden}
+                      revealControl={nftItemRevealControl}
                       ownerAddress={nftItemOwnerAddress}
                       collectionAddress={nftItemCollectionAddress}
-                      collectionName={nftItemCollectionName}
                       index={currentNftItem.index}
+                      externalLink={
+                        telegramGiftUrl
+                          ? {href: telegramGiftUrl, label: "Open on Fragment"}
+                          : undefined
+                      }
                       onAddressClick={handleSearch}
                       onMetadataClick={() => setJettonMetadataOpen(true)}
                     />
@@ -2375,14 +2659,16 @@ export const AccountPage: FC<AccountPageProps> = ({
               <div className={styles.metadataOverview}>
                 {activeMetadataImage &&
                   (currentNftItem ? (
-                    <NftImage
-                      sources={activeMetadataImageSources}
-                      alt=""
-                      className={`${styles.metadataTokenImage} ${styles.metadataNftImage}`}
-                      blurredClassName={styles.blurredImage}
-                      collectionName={nftItemCollectionName}
-                      blurred={nftItemIsScam}
-                    />
+                    <div className={styles.metadataNftMedia}>
+                      <NftImage
+                        sources={activeMetadataImageSources}
+                        alt=""
+                        className={`${styles.metadataTokenImage} ${styles.metadataNftImage}`}
+                        blurredClassName={styles.blurredImage}
+                        blurred={nftItemImageHidden}
+                        revealControl={nftItemRevealControl}
+                      />
+                    </div>
                   ) : (
                     <img
                       src={activeMetadataImage}
@@ -2667,10 +2953,12 @@ function isAccountTab(value: string): value is AccountTab {
     value === "history" ||
     value === "contract" ||
     value === "get-methods" ||
+    value === "plugins" ||
     value === "tokens" ||
     value === "nfts" ||
     value === "items" ||
     value === "holders" ||
+    value === "stakers" ||
     value === "signers" ||
     value === "orders" ||
     value === "actions"

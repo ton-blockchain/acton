@@ -13,11 +13,10 @@ license = { workspace = true }
 [dependencies]
 tvm-ffi = { workspace = true }
 ton-executor = { workspace = true }
-tycho-types = { workspace = true }
+rston = { workspace = true }
 anyhow = { workspace = true }
 base64 = { workspace = true }
 hex = { workspace = true }
-num-traits = { workspace = true }
 ton-networks = { workspace = true }
 ton-api = { workspace = true }
 acton-config = { workspace = true }

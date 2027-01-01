@@ -43,6 +43,15 @@ pub type WalletRuntimeFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, WalletRuntimeError>> + Send + 'a>>;
 
 pub trait WalletRuntime: Send + Sync {
+    /// Resolves named project wallets into public genesis state before a full
+    /// localnet exists. Implementations retain all private key material locally.
+    /// The genesis network identifier determines default V5 wallet IDs.
+    fn prepare_localnet_accounts(
+        &self,
+        names: Vec<String>,
+        global_id: i32,
+    ) -> WalletRuntimeFuture<'_, Vec<acton_localnet::StartupWallet>>;
+
     fn list(&self, environment: &StudioEnvironment) -> WalletRuntimeFuture<'_, Vec<StudioWallet>>;
 
     fn sign(
@@ -56,6 +65,19 @@ pub trait WalletRuntime: Send + Sync {
 pub(crate) struct EmptyWalletRuntime;
 
 impl WalletRuntime for EmptyWalletRuntime {
+    fn prepare_localnet_accounts(
+        &self,
+        names: Vec<String>,
+        _global_id: i32,
+    ) -> WalletRuntimeFuture<'_, Vec<acton_localnet::StartupWallet>> {
+        Box::pin(async move {
+            match names.into_iter().next() {
+                Some(wallet_name) => Err(WalletRuntimeError::NotFound { wallet_name }),
+                None => Ok(Vec::new()),
+            }
+        })
+    }
+
     fn list(&self, _environment: &StudioEnvironment) -> WalletRuntimeFuture<'_, Vec<StudioWallet>> {
         Box::pin(async { Ok(Vec::new()) })
     }

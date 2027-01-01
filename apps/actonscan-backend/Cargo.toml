@@ -11,19 +11,24 @@ license = { workspace = true }
 
 [workspace]
 
+# Optimize RaptorQ decoding while keeping application debug checks enabled.
+[profile.dev.package.everscale-raptorq]
+opt-level = 3
+debug-assertions = false
+
 [workspace.package]
 version = "0.1.0"
 authors = ["TON Core"]
 edition = "2024"
-rust-version = "1.97.1"
+rust-version = "1.100.0"
 repository = "https://github.com/ton-blockchain/acton"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 anyhow = "1.0.100"
-async-trait = "0.1.89"
+async-trait = "0.1.92"
 axum = "0.8.1"
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 tempfile = "3.10.1"
@@ -33,7 +38,7 @@ toml = "0.9.8"
 tower-http = "0.6.2"
 tracing = "0.1"
 tracing-subscriber = "0.3"
-tycho-types = { version = "0.3.0", features = ["bigint"] }
+rston = { path = "../../libs/rston", features = ["bigint"] }
 utoipa = "5.5"
 
 [dependencies]
@@ -47,11 +52,14 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 ton-indexer-core = { path = "../../crates/ton-indexer-core" }
 ton-indexer-liteserver = { path = "../../crates/ton-indexer-liteserver" }
+ton-indexer-p2p = { path = "../../crates/ton-indexer-p2p" }
+ton-p2p = { path = "../../crates/ton-p2p" }
+tvm-ffi = { path = "../../crates/tvm-ffi" }
 tower-http = { workspace = true, features = ["compression-br", "compression-gzip", "cors"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 toml = { workspace = true }
-tycho-types = { workspace = true }
+rston = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "macros"] }
 
 [dev-dependencies]

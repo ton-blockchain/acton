@@ -141,7 +141,7 @@ fn openapi_documents_config_and_admin_routes() {
         "NodeRuntime",
         "ServiceRuntime",
         "Settings",
-        "NetworkSettings",
+        "GenesisConfig",
         "NodeSettings",
         "ServiceSettings",
         "HttpServiceSettings",
@@ -161,6 +161,26 @@ fn openapi_documents_config_and_admin_routes() {
             "administrative OpenAPI is missing {schema}"
         );
     }
+
+    let mut pending = vec![&admin_document];
+    let mut unresolved_references = Vec::new();
+    while let Some(value) = pending.pop() {
+        match value {
+            Value::Object(fields) => {
+                if let Some(reference) = fields.get("$ref").and_then(Value::as_str)
+                    && let Some(pointer) = reference.strip_prefix('#')
+                    && admin_document.pointer(pointer).is_none()
+                {
+                    unresolved_references.push(reference);
+                }
+                pending.extend(fields.values());
+            }
+            Value::Array(values) => pending.extend(values),
+            _ => {}
+        }
+    }
+    unresolved_references.sort_unstable();
+    expect![["[]\n"]].assert_debug_eq(&unresolved_references);
 
     let documented_operations = [
         ("CONFIG /", &config_document["paths"]["/"]["get"]),
@@ -380,9 +400,11 @@ async fn faucet_submission_returns_confirmed_internal_message_hash() {
                 assert_eq!(payload["boc"], "AQID");
                 Json(json!({
                     "ok": true,
+                    "@extra": "test",
                     "result": {
                         "@type": "raw.extMessageInfo",
-                        "hash": "external-message-hash"
+                        "hash": "external-message-hash",
+                        "hash_norm": "normalized-external-message-hash"
                     }
                 }))
             }),
@@ -399,25 +421,37 @@ async fn faucet_submission_returns_confirmed_internal_message_hash() {
                     let result = if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
                         json!([])
                     } else {
+                        let message = |hash: &str, sender: &str, recipient: &str| json!({
+                            "@type": "ext.message",
+                            "hash": hash,
+                            "source": sender,
+                            "destination": recipient,
+                            "value": "0",
+                            "extra_currencies": [],
+                            "fwd_fee": "0",
+                            "ihr_fee": "0",
+                            "created_lt": "1",
+                            "body_hash": "body-hash",
+                            "msg_data": { "@type": "msg.dataRaw", "body": "" }
+                        });
                         json!([{
-                            "in_msg": {
-                                "hash": "external-message-hash"
-                            },
+                            "@type": "ext.transaction",
+                            "address": { "@type": "accountAddress", "account_address": source },
+                            "account": source,
+                            "utime": 1,
+                            "data": "",
+                            "transaction_id": { "@type": "internal.transactionId", "lt": "1", "hash": "transaction-hash" },
+                            "fee": "0",
+                            "storage_fee": "0",
+                            "other_fee": "0",
+                            "in_msg": message("external-message-hash", "", &source),
                             "out_msgs": [
-                                {
-                                    "hash": "other-internal-message-hash",
-                                    "destination": {
-                                        "account_address": source
-                                    }
-                                },
-                                {
-                                    "hash": "internal-message-hash",
-                                    "destination": destination
-                                }
+                                message("other-internal-message-hash", &source, &source),
+                                message("internal-message-hash", &source, &destination),
                             ]
                         }])
                     };
-                    Json(json!({ "ok": true, "result": result }))
+                    Json(json!({ "ok": true, "@extra": "test", "result": result }))
                 }
             }),
         );
@@ -441,4 +475,123 @@ async fn faucet_submission_returns_confirmed_internal_message_hash() {
     assert_eq!(internal_hash, "internal-message-hash");
     assert!(transaction_attempts.load(Ordering::SeqCst) >= 2);
     backend_task.abort();
+}
+
+#[tokio::test]
+async fn global_config_routes_distinguish_host_and_internal_liteserver_ports() {
+    use crate::{
+        binaries::TonBinaries,
+        storage::Layout,
+        ton::{
+            global_config::GlobalConfig,
+            toolchain::Toolchain,
+            tools::types::{TonBlockHash, TonPublicKey, ZeroStateId},
+        },
+    };
+
+    let directory = tempfile::tempdir_in("/tmp").unwrap();
+    let layout = Layout::new(directory.path().to_path_buf());
+    layout.create_dirs().unwrap();
+    let advertised = GlobalConfig::local(
+        ZeroStateId::new(
+            TonBlockHash::from_bytes([1; 32]),
+            TonBlockHash::from_bytes([2; 32]),
+        ),
+        Vec::new(),
+        Ipv4Addr::new(10, 0, 0, 2),
+        18004,
+        TonPublicKey::from_bytes([3; 32]),
+    );
+    advertised.save_atomic(&layout.global_config).unwrap();
+    let internal = advertised
+        .clone()
+        .with_local_liteserver(18004, TonPublicKey::from_bytes([3; 32]));
+    internal.save_atomic(&layout.node.global_config).unwrap();
+    let internal_bytes = std::fs::read(&layout.node.global_config).unwrap();
+    let advertised_json = serde_json::to_value(&advertised).unwrap();
+    let internal_json = serde_json::to_value(&internal).unwrap();
+    let toolchain = Toolchain::official(
+        layout.clone(),
+        TonBinaries {
+            root: directory.path().join("ton"),
+        },
+    );
+    let client = reqwest::Client::new();
+    let mut samples = Vec::new();
+
+    for host_port in [None, Some(19005), Some(23456)] {
+        let mut settings = Settings::default();
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        settings.services.config_http.port = listener.local_addr().unwrap().port();
+        settings.services.host_liteserver_port = host_port;
+        drop(listener);
+        let (shutdown, receiver) = tokio::sync::watch::channel(false);
+        let service = config::start(layout.clone(), toolchain.clone(), settings, receiver)
+            .await
+            .unwrap();
+        let local: Value = client
+            .get(format!("{}/localhost.global.config.json", service.endpoint))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let remote: Value = client
+            .get(format!("{}/config", service.endpoint))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        shutdown.send(true).unwrap();
+        service.task.await.unwrap();
+        samples.push(json!({
+            "hostPort": host_port,
+            "localPort": local["liteservers"][0]["port"],
+            "loopback": local["liteservers"][0]["ip"] == 2130706433_i32,
+            "sameKey": local["liteservers"][0]["id"] == internal_json["liteservers"][0]["id"],
+            "sameNetwork": local["validator"] == internal_json["validator"]
+                && local["dht"] == internal_json["dht"],
+            "advertisedUnchanged": remote == advertised_json,
+            "internalUnchanged": std::fs::read(&layout.node.global_config).unwrap() == internal_bytes,
+        }));
+    }
+
+    expect![[r#"
+        [
+          {
+            "advertisedUnchanged": true,
+            "hostPort": null,
+            "internalUnchanged": true,
+            "localPort": 18004,
+            "loopback": true,
+            "sameKey": true,
+            "sameNetwork": true
+          },
+          {
+            "advertisedUnchanged": true,
+            "hostPort": 19005,
+            "internalUnchanged": true,
+            "localPort": 19005,
+            "loopback": true,
+            "sameKey": true,
+            "sameNetwork": true
+          },
+          {
+            "advertisedUnchanged": true,
+            "hostPort": 23456,
+            "internalUnchanged": true,
+            "localPort": 23456,
+            "loopback": true,
+            "sameKey": true,
+            "sameNetwork": true
+          }
+        ]"#]]
+    .assert_eq(&serde_json::to_string_pretty(&samples).unwrap());
 }

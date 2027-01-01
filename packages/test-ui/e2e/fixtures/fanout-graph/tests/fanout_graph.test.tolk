@@ -260,6 +260,17 @@ get fun `test tall chain graph has eight sequential self calls`() {
     println(result);
 }
 
+get fun `test chain graph has twenty transactions`() {
+    val sender = testing.treasury("long-chain-sender");
+    val fanout = deployFanout(sender);
+
+    val result = fanout.sendChain(sender.address, 19);
+    result.giveName("chain 20");
+
+    expect(result).toHaveAllSuccessfulTxs();
+    println(result);
+}
+
 get fun `test wide fanout graph has six outgoing messages`() {
     val sender = testing.treasury("wide-sender");
     val first = testing.treasury("wide-first");
@@ -318,6 +329,35 @@ get fun `test asymmetric graph mixes shallow leaves and tall branch`() {
     expect(result).toHaveSuccessfulTx({ from: fanout.address, to: first.address });
     expect(result).toHaveSuccessfulTx({ from: fanout.address, to: second.address });
     expect(result).toHaveSuccessfulTx({ from: fanout.address, to: final.address });
+    expect(result).toHaveAllSuccessfulTxs();
+    println(result);
+}
+
+get fun `test three branches mix two chains and one leaf`() {
+    val sender = testing.treasury("two-chains-sender");
+    val first = testing.treasury("first-chain-leaf");
+    val second = testing.treasury("second-chain-leaf");
+    val third = testing.treasury("direct-leaf");
+    val fanout = deployFanout(sender);
+    val message = createMessage({
+        bounce: false,
+        value: ton("2"),
+        dest: fanout.address,
+        body: TwoChainsAndLeafRequest {
+            queryId: 11,
+            first: first.address,
+            second: second.address,
+            third: third.address,
+        },
+    });
+
+    val result = net.send(sender.address, message);
+    result.giveName("two chains and one leaf");
+
+    expect(result).toHaveSuccessfulTx({ from: sender.address, to: fanout.address });
+    expect(result).toHaveSuccessfulTx({ from: fanout.address, to: first.address });
+    expect(result).toHaveSuccessfulTx({ from: fanout.address, to: second.address });
+    expect(result).toHaveSuccessfulTx({ from: fanout.address, to: third.address });
     expect(result).toHaveAllSuccessfulTxs();
     println(result);
 }

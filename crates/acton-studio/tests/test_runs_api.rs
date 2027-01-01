@@ -10,8 +10,8 @@ use acton_studio::{
 };
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, Response};
-use chrono::{DateTime, Utc};
 use expect_test::expect;
+use jiff::Timestamp;
 use tokio::sync::broadcast;
 use tower::ServiceExt;
 
@@ -371,8 +371,6 @@ body: {"stdout":"Running tests\nPASS counter increments\n","stderr":""}"#]]
     .assert_eq(&actual);
 }
 
-fn fixed_time(value: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(value)
-        .expect("fixed test time must be valid")
-        .with_timezone(&Utc)
+fn fixed_time(value: &str) -> Timestamp {
+    value.parse().expect("fixed test time must be valid")
 }

@@ -7,13 +7,13 @@ use crate::types::{Addr, BocBytes, Hash256, Lt, Seqno};
 use crate::virtual_clock::VirtualClock;
 use anyhow::Context;
 use core::cmp;
+use rston::boc::Boc;
+use rston::cell::Cell;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
-use tycho_types::boc::Boc;
-use tycho_types::cell::Cell;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct NodeStateSnapshot {
@@ -40,6 +40,8 @@ pub(crate) struct NodeStateSnapshot {
     pub pool_rr_turn: bool,
     #[serde(default)]
     pub pending_freeze_current: VecDeque<Addr>,
+    #[serde(default)]
+    pub delayed_cross_shard: VecDeque<(Seqno, Hash256)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -178,6 +180,7 @@ impl Node {
             pool_internal: self.pool.internal.clone(),
             pool_rr_turn: self.pool.rr_turn,
             pending_freeze_current: self.pending_freeze_current.clone(),
+            delayed_cross_shard: self.delayed_cross_shard.clone(),
         };
         Self::validate_snapshot(&snapshot)?;
         Ok(snapshot)
@@ -249,6 +252,7 @@ impl Node {
         self.pool.internal = snapshot.pool_internal;
         self.pool.rr_turn = snapshot.pool_rr_turn;
         self.pending_freeze_current = snapshot.pending_freeze_current;
+        self.delayed_cross_shard = snapshot.delayed_cross_shard;
 
         self.globals = Globals {
             origin_seqno: snapshot.globals.origin_seqno,
@@ -527,6 +531,7 @@ impl Node {
             .pool_external
             .iter()
             .chain(snapshot.pool_internal.iter())
+            .chain(snapshot.delayed_cross_shard.iter().map(|(_, hash)| hash))
         {
             let meta = messages
                 .get(hash)

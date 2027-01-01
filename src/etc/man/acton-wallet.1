@@ -114,6 +114,12 @@ Wallet names are normalized to lowercase, spaces become \fB\-\fR, and unsupporte
 characters are removed.
 .SS "acton wallet import"
 Import an existing mnemonic\-based wallet.
+.sp
+The mnemonic scheme defaults to \fBton\fR (24 words). Select \fBbip39\fR for a 12\- or
+24\-word BIP39 phrase, or \fBrotation\fR for TG Wallet\[cq]s anchor and signing halves.
+BIP39 keys use SLIP\-0010 Ed25519 at \fBm/44'/607'/0'\fR\&.
+.sp
+Available since trunk.
 .SS "Synopsis"
 \fBacton wallet import\fR [\fIoptions\fR] [\fImnemonics\fR\[u2026]]
 .SS "Options"
@@ -123,6 +129,19 @@ Import an existing mnemonic\-based wallet.
 Mnemonic words for the wallet.
 .sp
 If omitted, Acton prompts interactively.
+.RE
+.sp
+\fB\-\-mnemonic\-scheme\fR \fIton|bip39|rotation\fR
+.RS 4
+Select mnemonic validation and key derivation. Acton prompts when this flag is
+omitted in an interactive terminal; otherwise it uses \fBton\fR\&.
+The choice is saved as \fBmnemonic\-scheme\fR in the wallet entry.
+.sp
+For \fBrotation\fR, use \fB\-\-version tg\-wallet\fR\&. Enter 12 words before the first
+rotation or 24 words afterward: the anchor half followed by the signing half.
+Each half is validated independently. The anchor fixes the account address.
+.sp
+Available since trunk.
 .RE
 .sp
 \fB\-\-name\fR \fIname\fR
@@ -280,6 +299,13 @@ wallet is available
 \h'-04'\(bu\h'+03'otherwise Acton prompts on a TTY; in non\-interactive contexts, provide the
 wallet name explicitly
 .RE
+.sp
+Available since Acton 1.2.
+.sp
+Wallet V5 derives its address from the selected network\[cq]s \fBglobal\-id\fR\&.
+Custom networks default to \fB\-3\fR, matching testnet and localnet. For a custom
+endpoint that uses mainnet wallet addresses, set
+\fBnetworks.<name>.global\-id = \-239\fR in \fBActon.toml\fR\&.
 .SH "NEW AND IMPORT WORKFLOW"
 \fBwallet new\fR and \fBwallet import\fR share the same storage choices and most of the
 same prompts.
@@ -352,7 +378,7 @@ submits a claim
 .RE
 .sp
 .RS 4
-\h'-04'\(bu\h'+03'\fBlocalnet\fR sends a fixed faucet transfer through Localnet and waits until the
+\h'-04'\(bu\h'+03'\fBlocalnet\fR sends a fixed faucet transfer through localnet and waits until the
 wallet balance includes the credited amount
 .RE
 .sp
@@ -398,8 +424,47 @@ Wallets can be stored:
 files (\fBmnemonic\-file\fR) depending on configuration
 .RE
 .sp
-For local wallets, keyring IDs usually include a project prefix. For global
-wallets, the keyring ID usually matches the wallet name.
+The keyring service is \fBton.acton.wallet\fR\&. Wallets in one scope share a JSON
+entry that maps wallet names to mnemonics.
+.sp
+.RS 4
+\h'-04'\(bu\h'+03'Local wallets use \fBlocal:<hash>\fR, where \fB<hash>\fR comes from the project\[cq]s
+canonical path.
+.RE
+.sp
+.RS 4
+\h'-04'\(bu\h'+03'Global wallets use \fBglobal\fR\&.
+.RE
+.sp
+.RS 4
+\h'-04'\(bu\h'+03'If the wallet file already contains a keyring ID, Acton reuses that ID.
+.RE
+.sp
+On macOS, Acton uses the login keychain. Open \fBKeychain Access\fR and search
+for \fBton.acton.wallet\fR\&. These generic password entries do not appear as website
+logins in \fBPasswords\fR\&.
+.sp
+To show a mnemonic, run \fBacton wallet export\-mnemonic <name>\fR from the project
+directory. The command requires an interactive terminal and asks you to confirm
+the wallet name.
+.SH "WALLET ID"
+Available since trunk.
+.sp
+Set \fBwallet\-id\fR in a wallet entry to use the same full 32\-bit ID on all networks:
+.sp
+.RS 4
+.nf
+[wallets.deployer]
+kind = "v5r1"
+wallet\-id = 0
+keys = { mnemonic\-env = "DEPLOYER_MNEMONIC" }
+.fi
+.RE
+.sp
+The allowed range is \fB0\fR to \fB4294967295\fR\&. For V5, an explicit ID is used directly,
+without combining it with the network\[cq]s \fBglobal\-id\fR\&. Omit the field to keep the
+default for the wallet version and network. Update or remove stale \fBexpected\fR
+addresses after changing the ID.
 .SH "SECURITY"
 .sp
 .RS 4
@@ -504,7 +569,7 @@ cat body.boc.base64 | acton wallet sign deployer
 .SH "SEE ALSO"
 .sp
 .RS 4
-\h'-04'\(bu\h'+03'\fBacton help full\-localnet\fR
+\h'-04'\(bu\h'+03'\fBacton help localnet\fR
 .RE
 .sp
 .RS 4

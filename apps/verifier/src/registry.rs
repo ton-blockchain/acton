@@ -1,6 +1,9 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
 };
 
 use async_trait::async_trait;
@@ -8,7 +11,9 @@ use thiserror::Error;
 use tokio::sync::Mutex;
 
 use crate::{
+    blockchain::normalize_code_hash,
     bundle_validation::{StoredBundleValidationError, validate_stored_bundle},
+    code_hash_policy::CodeHashPolicy,
     registry_index::{
         IndexedAbiContract, IndexedAbiContractsQuery, IndexedLanguageStatistics,
         IndexedVerificationStatisticsHistoryItem, IndexedVerifiedBundleSummary,
@@ -22,6 +27,9 @@ use crate::{
 
 #[async_trait]
 pub trait VerificationRegistry: Send + Sync + 'static {
+    /// Returns the number of unique code hashes blocked by the loaded policy.
+    fn blocked_code_hashes_count(&self) -> usize;
+
     async fn ensure_current(&self) -> Result<(), RegistryError>;
 
     async fn store_verified_bundle(
@@ -54,6 +62,8 @@ pub trait VerificationRegistry: Send + Sync + 'static {
         &self,
         request: AbiContractsRequest,
     ) -> Result<AbiContractsReceipt, RegistryError>;
+
+    async fn payment_transaction_hashes(&self) -> Result<Vec<String>, RegistryError>;
 }
 
 pub type SharedVerificationRegistry = Arc<dyn VerificationRegistry>;
@@ -101,6 +111,7 @@ pub struct VerifiedBundleReceipt {
 pub struct LastVerifiedReceipt {
     pub items: Vec<IndexedVerifiedBundleSummary>,
     pub total: usize,
+    pub last_modified: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -117,12 +128,15 @@ pub struct VerificationStatisticsHistoryReceipt {
 #[derive(Clone, Debug)]
 pub struct AbiContractsReceipt {
     pub items: Vec<IndexedAbiContract>,
+    pub total: usize,
+    pub last_modified: Option<u64>,
 }
 
 #[derive(Clone)]
 pub struct SourceVerificationRegistry {
     source_storage: SharedSourceStorage,
     verification_index: SharedVerificationIndex,
+    code_hash_policy: CodeHashPolicy,
     /// Avoids checking the source storage revision on every read after the index is initialized.
     index_ready: Arc<AtomicBool>,
     /// Serializes index rebuilds and the complete source-storage-to-index update sequence.
@@ -138,9 +152,25 @@ impl SourceVerificationRegistry {
         Self {
             source_storage,
             verification_index,
+            code_hash_policy: CodeHashPolicy::default(),
             index_ready: Arc::new(AtomicBool::new(false)),
             index_update_lock: Arc::new(Mutex::new(())),
         }
+    }
+
+    #[must_use]
+    pub fn with_code_hash_policy(mut self, policy: CodeHashPolicy) -> Self {
+        self.code_hash_policy = policy;
+        self
+    }
+
+    fn ensure_code_hash_allowed(&self, code_hash: &str) -> Result<(), RegistryError> {
+        if self.code_hash_policy.is_blocked(code_hash) {
+            return Err(RegistryError::CodeHashBlocked {
+                code_hash: normalize_code_hash(code_hash.trim()),
+            });
+        }
+        Ok(())
     }
 
     async fn refresh_index(&self) -> Result<(), RegistryError> {
@@ -169,6 +199,10 @@ impl SourceVerificationRegistry {
 
 #[async_trait]
 impl VerificationRegistry for SourceVerificationRegistry {
+    fn blocked_code_hashes_count(&self) -> usize {
+        self.code_hash_policy.blocked_count()
+    }
+
     async fn ensure_current(&self) -> Result<(), RegistryError> {
         if self.index_ready.load(Ordering::Acquire) {
             return Ok(());
@@ -187,8 +221,18 @@ impl VerificationRegistry for SourceVerificationRegistry {
         &self,
         request: StoreSourceBundleRequest,
     ) -> Result<StoreVerifiedBundleReceipt, RegistryError> {
+        self.ensure_code_hash_allowed(&request.code_hash)?;
         // Keep the source write and index update in one serialized operation.
+        let lock_started = Instant::now();
         let _guard = self.index_update_lock.lock().await;
+        tracing::debug!(
+            operation = "verify",
+            target = %request.code_hash,
+            phase = "registry_queue",
+            duration_ms = lock_started.elapsed().as_millis(),
+            outcome = "acquired",
+            "verification registry lock acquired"
+        );
         if !self.index_ready.load(Ordering::Acquire) {
             self.refresh_index().await?;
         }
@@ -229,6 +273,7 @@ impl VerificationRegistry for SourceVerificationRegistry {
         &self,
         request: VerifiedBundleRequest,
     ) -> Result<VerifiedBundleReceipt, RegistryError> {
+        self.ensure_code_hash_allowed(&request.code_hash)?;
         self.ensure_current().await?;
         Ok(VerifiedBundleReceipt {
             bundle: self.verification_index.bundle(&request.code_hash).await?,
@@ -248,6 +293,7 @@ impl VerificationRegistry for SourceVerificationRegistry {
         Ok(LastVerifiedReceipt {
             items: page.items,
             total: page.total,
+            last_modified: page.last_modified,
         })
     }
 
@@ -274,6 +320,9 @@ impl VerificationRegistry for SourceVerificationRegistry {
         &self,
         request: AbiContractsRequest,
     ) -> Result<AbiContractsReceipt, RegistryError> {
+        if let Some(code_hash) = &request.code_hash {
+            self.ensure_code_hash_allowed(code_hash)?;
+        }
         self.ensure_current().await?;
         let page = self
             .verification_index
@@ -284,12 +333,23 @@ impl VerificationRegistry for SourceVerificationRegistry {
             })
             .await?;
 
-        Ok(AbiContractsReceipt { items: page.items })
+        Ok(AbiContractsReceipt {
+            items: page.items,
+            total: page.total,
+            last_modified: page.last_modified,
+        })
+    }
+
+    async fn payment_transaction_hashes(&self) -> Result<Vec<String>, RegistryError> {
+        self.ensure_current().await?;
+        Ok(self.verification_index.payment_transaction_hashes().await?)
     }
 }
 
 #[derive(Debug, Error)]
 pub enum RegistryError {
+    #[error("code_hash_blocked: access to code_hash {code_hash} is disabled")]
+    CodeHashBlocked { code_hash: String },
     #[error(transparent)]
     SourceStorage(#[from] SourceStorageError),
     #[error(transparent)]

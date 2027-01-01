@@ -1,7 +1,5 @@
-import type {ContractABI} from "@ton/tolk-abi-to-typescript"
 import {Check, Edit2, QrCode, Star} from "lucide-react"
-import {QRCodeSVG} from "qrcode.react"
-import {memo, useEffect, useId, useRef, useState} from "react"
+import {useEffect, useId, useRef, useState} from "react"
 import type {FC, ReactNode} from "react"
 import {
   Button,
@@ -22,12 +20,18 @@ import {
 import type {AddressInformation, JettonMasterMetadata, JettonWallet} from "../api/types"
 import type {TonClient} from "../api/client"
 import type {ContractAbiLink, ExtendedContractABI} from "../api/compilerAbi"
-import {useAddressBook, useAddressName, useAddressNameSources} from "../hooks/useAddressBook"
+import {
+  useAccountAddress,
+  useAddressBook,
+  useAddressName,
+  useAddressNameSources,
+} from "../hooks/useAddressBook"
 import {useFavoriteAccounts} from "../hooks/useFavoriteAccounts"
 import {useNetworkInfo, type ExplorerNetworkId} from "../hooks/useNetworkInfo"
 
 import styles from "./AccountInfo.module.css"
 import {NftImage} from "./NftImage"
+import {StyledQrCode} from "./StyledQrCode"
 import {
   TOKEN_IMAGE_SOURCE_KEYS,
   getImageSources,
@@ -35,22 +39,10 @@ import {
   replaceBrokenImageWithFallback,
 } from "./imageFallbacks"
 import {getAccountNameDetails} from "./accountNameDetails"
-import {formatAddress, normalizeAddress, toAccountQrAddress, toRawAddress} from "./utils"
+import {getContractTypeLabels} from "./contractTypeLabels"
+import {normalizeAddress, toRawAddress} from "./utils"
 
 const TOKEN_PREVIEW_LIMIT = 5
-
-const AddressQrCode = memo<{readonly value: string}>(({value}) => (
-  <QRCodeSVG
-    value={value}
-    size={132}
-    level="M"
-    marginSize={3}
-    bgColor="var(--acton-color-surface-raised)"
-    fgColor="var(--acton-color-text)"
-    title={`QR code for ${value}`}
-    className={styles.qrSvg}
-  />
-))
 
 interface AccountInfoDetail {
   readonly key: string
@@ -86,7 +78,6 @@ interface CollectiblePreview {
   readonly image?: string
   readonly imageSources?: readonly string[]
   readonly blurred?: boolean
-  readonly collectionName?: string
   readonly name?: string
 }
 
@@ -123,11 +114,10 @@ export const AccountInfo: FC<AccountInfoProps> = ({
   const resolvedName = useAddressName(address)
   const nameSources = useAddressNameSources(address)
   const {addressFormat, forkNetwork, network} = useNetworkInfo()
-  const displayAddress = normalizeAddress(address, addressFormat)
+  const displayAddress = useAccountAddress(address, state?.status)
   const bounceableAddress = normalizeAddress(address, {...addressFormat, bounceable: true})
   const nonBounceableAddress = normalizeAddress(address, {...addressFormat, bounceable: false})
   const rawAddress = toRawAddress(address)
-  const qrAddress = toAccountQrAddress(address, state?.status, addressFormat)
 
   const [tokenMastersByAddress, setTokenMastersByAddress] = useState<
     Map<string, JettonMasterMetadata>
@@ -238,7 +228,7 @@ export const AccountInfo: FC<AccountInfoProps> = ({
   const contractLinks = getContractAbiLinks(extendedContractAbi)
   const hasContractDescriptionPopover = Boolean(contractDescription || contractLinks.length > 0)
   const statusInfo = getStatusInfo(state)
-  const shortAddress = formatAddress(displayAddress, true, addressFormat)
+  const shortAddress = shortenMiddle(displayAddress, {start: 6, end: 6})
   const addressRowText = hasContextCard ? shortAddress : displayAddress
   const statusAddress = formatRawAddress(displayAddress)
   const tonscanUrl = getTonscanUrl(displayAddress, network.id, forkNetwork)
@@ -274,11 +264,22 @@ export const AccountInfo: FC<AccountInfoProps> = ({
   )
   const cardClassName = hasContextCard ? `${styles.card} ${styles.cardCompactQr}` : styles.card
 
-  const qrCode = stateLoading ? (
-    <div className={`${styles.skeleton} ${styles.qrSkeleton}`} aria-hidden="true" />
-  ) : (
-    <AddressQrCode value={qrAddress} />
-  )
+  const renderQrCode = (size: number) =>
+    stateLoading ? (
+      <div
+        className={`${styles.skeleton} ${styles.qrSkeleton}`}
+        style={{width: size, height: size}}
+        aria-hidden="true"
+      />
+    ) : (
+      <StyledQrCode
+        value={displayAddress}
+        size={size}
+        label={`QR code for ${displayAddress}`}
+        errorCorrection="M"
+        appearance="adaptive"
+      />
+    )
   const addressFormats = (
     <div className={styles.addressFormats}>
       <div className={styles.addressFormatRow}>
@@ -395,7 +396,7 @@ export const AccountInfo: FC<AccountInfoProps> = ({
                 </div>
               </div>
             ) : displayName ? (
-              <div className={styles.infoRow}>
+              <div className={`${styles.infoRow} ${styles.nameInfoRow}`}>
                 <div className={styles.label}>Name</div>
                 <div className={styles.rowValue}>
                   {hasNameDetails ? (
@@ -619,6 +620,7 @@ export const AccountInfo: FC<AccountInfoProps> = ({
                       <button
                         type="button"
                         className={styles.collectiblesLink}
+                        aria-label="Open all collectibles"
                         onClick={onCollectiblesClick}
                         disabled={!canOpenCollectibles}
                       >
@@ -626,13 +628,16 @@ export const AccountInfo: FC<AccountInfoProps> = ({
                           <span className={styles.collectibleThumbs}>
                             {visibleCollectibles.map((item, index) =>
                               item.image ? (
-                                <span key={item.address} className={styles.collectibleThumb}>
+                                <span
+                                  key={item.address}
+                                  className={styles.collectibleThumb}
+                                  data-nft-preview={item.address}
+                                >
                                   <NftImage
                                     sources={item.imageSources ?? [item.image]}
                                     alt={item.name || "NFT"}
                                     className={styles.collectibleThumbImage}
                                     blurredClassName={styles.blurredImage}
-                                    collectionName={item.collectionName}
                                     blurred={item.blurred}
                                   />
                                 </span>
@@ -796,7 +801,7 @@ export const AccountInfo: FC<AccountInfoProps> = ({
               <Popover
                 key={rawAddress}
                 ariaLabel="Address QR code"
-                content={qrCode}
+                content={renderQrCode(198)}
                 interaction="click"
                 placement="bottom"
                 triggerAsChild
@@ -810,72 +815,11 @@ export const AccountInfo: FC<AccountInfoProps> = ({
         )}
 
         <div className={styles.qrPanel} aria-label="Address QR code" aria-busy={stateLoading}>
-          {qrCode}
+          {renderQrCode(166)}
         </div>
       </div>
     </div>
   )
-}
-
-function getContractTypeLabels(
-  compilerAbi?: ContractABI,
-  interfaces?: readonly string[],
-): string[] {
-  const abiContractName = compilerAbi?.contract_name?.trim()
-  const interfaceLabels = (interfaces ?? [])
-    .map(value => getInterfaceLabel(value))
-    .filter((value): value is string => value !== undefined)
-
-  const labels = abiContractName ? [abiContractName, ...interfaceLabels] : interfaceLabels
-  const seen = new Set<string>()
-  const uniqueLabels = labels.filter(label => {
-    const key = contractTypeLabelKey(label)
-    if (seen.has(key)) {
-      return false
-    }
-    seen.add(key)
-    return true
-  })
-  return uniqueLabels.length > 0 ? uniqueLabels : ["Unknown"]
-}
-
-function contractTypeLabelKey(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "")
-    .replace(/interface$/, "")
-}
-
-function getInterfaceLabel(value: string): string | undefined {
-  const normalizedInterface = value.trim().toLowerCase()
-  if (!normalizedInterface) {
-    return undefined
-  }
-
-  switch (normalizedInterface) {
-    case "jetton_master": {
-      return "Jetton Master interface"
-    }
-    case "jetton_wallet": {
-      return "Jetton Wallet interface"
-    }
-    case "nft_item":
-    case "nft_item_simple": {
-      return "NFT item interface"
-    }
-    case "nft_collection": {
-      return "NFT collection interface"
-    }
-    case "multisig_v2": {
-      return "Multisig wallet v2"
-    }
-    case "multisig_order_v2": {
-      return "Multisig order v2"
-    }
-    default: {
-      return humanizeIdentifier(normalizedInterface)
-    }
-  }
 }
 
 function getExternalUrl(value: string): string | undefined {

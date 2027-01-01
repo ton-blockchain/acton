@@ -1,4 +1,4 @@
-import { beginCell, Cell, Dictionary } from '@ton/core';
+import { beginCell, type Cell, Dictionary } from '@ton/core';
 import { sha256_sync } from '@ton/crypto';
 
 const ONCHAIN_CONTENT_PREFIX = 0x00;
@@ -14,7 +14,7 @@ function snakeStringCell(value: string): Cell {
 
 function sha256BigInt(key: string): bigint {
   const hex = sha256_sync(key).toString('hex');
-  return BigInt('0x' + hex);
+  return BigInt(`0x${hex}`);
 }
 
 export interface OnchainMetadataFields {

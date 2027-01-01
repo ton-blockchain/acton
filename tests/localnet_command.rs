@@ -25,16 +25,21 @@ mod offline;
 #[path = "localnet_command/network_config.rs"]
 mod network_config;
 
+#[path = "localnet_command/node_copy.rs"]
+mod node_copy;
+
 #[path = "localnet_command/shutdown.rs"]
 mod shutdown;
+
+#[path = "localnet_command/snapshots.rs"]
+mod snapshots;
 
 #[path = "localnet_command/studio.rs"]
 mod studio;
 
 // Independent temporary projects share the host port space. Serialize fixtures
 // until their mock APIs are gone; each scenario can still run several services.
-// This mutex covers cargo test's threads only. Nextest uses one process per test,
-// so .config/nextest.toml also assigns this binary to localnet-command-serial.
+// Nextest uses separate processes, coordinated by the localnet-serial test group.
 static FIXTURE_PORTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 struct Service {
@@ -182,7 +187,7 @@ fn acton(root: &Path, args: &[&str]) -> std::process::Command {
     command
         .arg("--project-root")
         .arg(root)
-        .arg("full-localnet")
+        .arg("localnet")
         .args(args)
         .env(
             "PATH",
@@ -273,7 +278,7 @@ async fn cli_and_http_share_lifecycle_snapshots_and_persisted_state() {
     let human = Command::new(env!("CARGO_BIN_EXE_acton"))
         .arg("--project-root")
         .arg(service.root.path())
-        .args(["full-localnet", "--state-dir"])
+        .args(["localnet", "--state-dir"])
         .arg(service.state())
         .args(["status", "integration"])
         .env("NO_COLOR", "1")
@@ -296,7 +301,7 @@ async fn cli_and_http_share_lifecycle_snapshots_and_persisted_state() {
         .replace(&network.endpoints.observability, "<dashboard>");
     expect![[r#"
 
-        Full localnet "integration"
+        Localnet "integration"
           Status:    running
           Network:   <network-id>
           State:     /var/lib/localton (inside Docker)
@@ -489,3 +494,6 @@ async fn foreground_ctrl_c_reports_request_before_graceful_completion() {
 
     drop(service);
 }
+
+#[path = "localnet_command/genesis.rs"]
+mod genesis;

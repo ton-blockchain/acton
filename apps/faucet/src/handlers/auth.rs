@@ -1,17 +1,17 @@
+use crate::middlewares::{ClientContext, is_allowed_device_uid};
 use axum::{
     Extension, Json,
     extract::{Query, State},
     http::{HeaderMap, StatusCode, header::AUTHORIZATION},
     response::Redirect,
 };
-use faucet::middlewares::{ClientContext, is_allowed_device_uid};
 use serde::{Deserialize, Serialize};
 use tracing::{error, warn};
 use utoipa::ToSchema;
 
 use crate::{
-    AppState,
-    github_auth::{AuthError, FaucetTier, GitHubIdentity},
+    app::AppState,
+    auth::github::{AuthError, FaucetTier, GitHubIdentity},
 };
 
 #[derive(Deserialize)]
@@ -156,7 +156,7 @@ pub(super) async fn github_callback(
             Ok(Redirect::temporary(&url))
         }
         Err(auth_failure) => {
-            error!(error = %auth_failure, "Failed to complete GitHub authorization");
+            error!(error = ?auth_failure, "Failed to complete GitHub authorization");
             frontend_error_redirect(&state, "authentication_failed")
         }
     }
@@ -356,7 +356,7 @@ fn auth_error(error: AuthError) -> AuthHttpError {
             "Invalid or expired GitHub session",
         ),
         AuthError::Internal(error) => {
-            tracing::error!(error = %error, "GitHub authentication failed");
+            error!(error = ?error, "GitHub authentication failed");
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "GitHub authentication failed",

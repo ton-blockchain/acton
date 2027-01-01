@@ -42,6 +42,10 @@ pub struct CreateFullTonNodeRequest {
     pub name: String,
     #[serde(default)]
     pub validator: bool,
+    /// Temporarily stop the network and copy genesis chain data before joining.
+    /// The new node generates its own keys and synchronizes any remaining blocks.
+    #[serde(default)]
+    pub copy_state: bool,
 }
 
 /// Controls whether Studio may remove a validator that still belongs to an elected set.
@@ -89,13 +93,16 @@ pub enum CreateEnvironmentConfig {
         accounts: Vec<String>,
         rate_limit: Option<u32>,
         response_delay_ms: Option<u64>,
-        block_interval_ms: Option<u64>,
+        block_time_ms: Option<u64>,
         #[serde(default)]
         no_mining: bool,
         #[serde(default)]
         mine_empty_blocks: bool,
     },
     FullTonNetwork {
+        /// Genesis TOML supplied at creation; responses contain resolved defaults.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        genesis_toml: Option<String>,
         api_v2_port: Option<u16>,
         api_v3_port: Option<u16>,
         admin_port: Option<u16>,
@@ -109,6 +116,12 @@ pub enum CreateEnvironmentConfig {
         election_time_seconds: Option<u32>,
         #[serde(default)]
         imported_accounts: Vec<FullTonAccountImport>,
+        #[serde(default)]
+        accounts: Vec<String>,
+        /// Resolved by the wallet runtime, never accepted from HTTP clients.
+        #[serde(skip)]
+        #[schema(ignore)]
+        startup_wallets: Vec<acton_localnet::StartupWallet>,
     },
 }
 
@@ -125,7 +138,44 @@ pub struct CreateEnvironmentSnapshotRequest {
     pub name: Option<String>,
 }
 
-pub use acton_localnet::Snapshot as EnvironmentSnapshot;
+/// Snapshot inventory shared by both runtimes; compression details belong only to archives.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvironmentSnapshot {
+    pub id: String,
+    pub name: Option<String>,
+    pub created_at: u64,
+    pub size_bytes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_size_bytes: Option<u64>,
+    pub masterchain_seqno: Option<u32>,
+}
+
+impl From<acton_localnet::Snapshot> for EnvironmentSnapshot {
+    fn from(snapshot: acton_localnet::Snapshot) -> Self {
+        Self {
+            id: snapshot.id,
+            name: snapshot.name,
+            created_at: snapshot.created_at,
+            size_bytes: snapshot.archive_size_bytes,
+            state_size_bytes: Some(snapshot.state_size_bytes),
+            masterchain_seqno: snapshot.masterchain_seqno,
+        }
+    }
+}
+
+impl From<ton_localnet::snapshots::Snapshot> for EnvironmentSnapshot {
+    fn from(snapshot: ton_localnet::snapshots::Snapshot) -> Self {
+        Self {
+            id: snapshot.id,
+            name: snapshot.name,
+            created_at: snapshot.created_at,
+            size_bytes: snapshot.size_bytes,
+            state_size_bytes: None,
+            masterchain_seqno: Some(snapshot.block_seqno),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -140,6 +190,7 @@ pub enum EnvironmentSnapshotOperationPhase {
     Preparing,
     Stopping,
     CreatingArchive,
+    SavingState,
     RestoringState,
     ResettingIndexer,
     Starting,
@@ -149,7 +200,7 @@ pub enum EnvironmentSnapshotOperationPhase {
 
 pub use acton_localnet::StartupTimings as EnvironmentStartupTimings;
 
-/// Browser-facing snapshot of a Full localnet startup operation
+/// Browser-facing snapshot of a localnet startup operation
 ///
 /// Studio exposes only progress fields that help explain startup. The local
 /// filesystem log path and operation result remain owned by the localnet process
@@ -163,7 +214,7 @@ pub struct EnvironmentStartupOperation {
     pub completed_steps: Vec<acton_localnet::OperationStep>,
 }
 
-/// Bounded live startup diagnostics displayed while a Full localnet opens
+/// Bounded live startup diagnostics displayed while a localnet opens
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EnvironmentStartupState {
@@ -215,11 +266,16 @@ pub enum EnvironmentConfig {
         accounts: Vec<String>,
         rate_limit: Option<u32>,
         response_delay_ms: Option<u64>,
-        block_interval_ms: Option<u64>,
+        block_time_ms: Option<u64>,
         no_mining: bool,
         mine_empty_blocks: bool,
     },
     FullTonNetwork {
+        /// Genesis TOML supplied at creation; responses contain resolved defaults.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        genesis_toml: Option<String>,
+        /// Global network identifier fixed by the resolved genesis.
+        global_id: i32,
         api_v2_port: u16,
         api_v3_port: u16,
         admin_port: u16,
@@ -232,6 +288,8 @@ pub enum EnvironmentConfig {
         #[serde(skip_serializing_if = "Option::is_none")]
         election_time_seconds: Option<u32>,
         imported_accounts: Vec<FullTonAccountImport>,
+        #[serde(default)]
+        accounts: Vec<String>,
         nodes: Vec<FullTonNode>,
     },
     RemoteTonNetwork {
@@ -265,7 +323,6 @@ pub enum EnvironmentCapability {
     Mining,
     TimeTravel,
     Snapshots,
-    Checkpoints,
     Observability,
     Health,
 }
@@ -415,7 +472,7 @@ impl EnvironmentConfig {
                 EnvironmentCapability::ApiCalls,
                 EnvironmentCapability::Mining,
                 EnvironmentCapability::TimeTravel,
-                EnvironmentCapability::Checkpoints,
+                EnvironmentCapability::Snapshots,
             ],
             Self::FullTonNetwork { .. } => vec![
                 EnvironmentCapability::ApiV2,
@@ -470,16 +527,16 @@ impl EnvironmentConfig {
                 supports_actions: false,
             },
             Self::ActonSimulatedLocalnet { .. } => EnvironmentNetwork {
-                id: "acton-simulated-localnet".to_owned(),
-                label: "Simulated localnet".to_owned(),
+                id: "acton-simulator".to_owned(),
+                label: "Simulator".to_owned(),
                 chain_id: -3,
                 test_only: true,
                 supports_actions: false,
             },
-            Self::FullTonNetwork { .. } => EnvironmentNetwork {
+            Self::FullTonNetwork { global_id, .. } => EnvironmentNetwork {
                 id: "full-ton-network".to_owned(),
-                label: "Full localnet".to_owned(),
-                chain_id: -3,
+                label: "Localnet".to_owned(),
+                chain_id: *global_id,
                 test_only: true,
                 supports_actions: true,
             },
@@ -517,7 +574,7 @@ pub enum EnvironmentRuntimeError {
     Internal { code: &'static str, message: String },
 }
 
-/// A simulator commits during the request; full localnet confirmation runs independently.
+/// A simulator commits during the request; localnet confirmation runs independently.
 /// Only pending changes need durable operation polling, never a repeated submission.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(
@@ -539,7 +596,7 @@ pub type EnvironmentRuntimeFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, EnvironmentRuntimeError>> + Send + 'a>>;
 
 pub trait EnvironmentRuntime: Send + Sync {
-    /// Delegates background traffic to a managed full localnet. The localnet process
+    /// Delegates background traffic to a managed localnet. The localnet process
     /// owns scheduling, credentials, cancellation and persistent run counters.
     fn network_activity(
         &self,
@@ -549,8 +606,7 @@ pub trait EnvironmentRuntime: Send + Sync {
         Box::pin(async {
             Err(EnvironmentRuntimeError::Conflict {
                 code: "environment_activity_unavailable",
-                message: "Activity generation is available for Full localnet environments"
-                    .to_owned(),
+                message: "Activity generation is available for localnet environments".to_owned(),
             })
         })
     }
@@ -599,14 +655,13 @@ pub trait EnvironmentRuntime: Send + Sync {
         Box::pin(async {
             Err(EnvironmentRuntimeError::Conflict {
                 code: "environment_startup_state_unavailable",
-                message: "Startup diagnostics are available for Full localnet environments"
-                    .to_owned(),
+                message: "Startup diagnostics are available for localnet environments".to_owned(),
             })
         })
     }
 
     /// Delegates a parameter mutation to its network owner and reports completion or progress.
-    /// Studio never signs full localnet changes or edits the simulator's database directly.
+    /// Studio never signs localnet changes or edits the simulator's database directly.
     fn update_network_config(
         &self,
         _environment_id: &str,
@@ -800,6 +855,25 @@ pub trait EnvironmentRuntime: Send + Sync {
         _environment_id: &str,
         _snapshot_id: &str,
     ) -> EnvironmentRuntimeFuture<'_, ()> {
+        snapshots_unavailable()
+    }
+
+    /// Imports a saved file into the inventory without replacing the current environment state.
+    fn import_snapshot(
+        &self,
+        _environment_id: &str,
+        _name: Option<String>,
+        _json: Vec<u8>,
+    ) -> EnvironmentRuntimeFuture<'_, EnvironmentSnapshot> {
+        snapshots_unavailable()
+    }
+
+    /// Exports the selected saved snapshot rather than capturing the current live state.
+    fn export_snapshot(
+        &self,
+        _environment_id: &str,
+        _snapshot_id: &str,
+    ) -> EnvironmentRuntimeFuture<'_, Vec<u8>> {
         snapshots_unavailable()
     }
 

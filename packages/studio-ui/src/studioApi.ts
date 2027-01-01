@@ -8,6 +8,7 @@ export interface StudioInfo {
   readonly workspace?: {
     readonly name: string
     readonly walletNames?: readonly string[]
+    readonly defaultStartupAccounts?: readonly string[]
   }
 }
 
@@ -24,13 +25,16 @@ export interface ActonSimulatedLocalnetEnvironmentConfig {
   readonly accounts: readonly string[]
   readonly rateLimit?: number
   readonly responseDelayMs?: number
-  readonly blockIntervalMs?: number
+  readonly blockTimeMs?: number
   readonly noMining: boolean
   readonly mineEmptyBlocks: boolean
 }
 
 export interface FullTonNetworkEnvironmentConfig {
+  readonly globalId: number
+  readonly genesisToml?: string
   readonly kind: "fullTonNetwork"
+  readonly accounts: readonly string[]
   readonly apiV2Port: number
   readonly apiV3Port: number
   readonly adminPort: number
@@ -74,13 +78,15 @@ export interface CreateActonSimulatedLocalnetEnvironmentConfig {
   readonly accounts: readonly string[]
   readonly rateLimit?: number
   readonly responseDelayMs?: number
-  readonly blockIntervalMs?: number
+  readonly blockTimeMs?: number
   readonly noMining: boolean
   readonly mineEmptyBlocks: boolean
 }
 
 export interface CreateFullTonNetworkEnvironmentConfig {
+  readonly genesisToml?: string
   readonly kind: "fullTonNetwork"
+  readonly accounts: readonly string[]
   readonly apiV2Port?: number
   readonly apiV3Port?: number
   readonly adminPort?: number
@@ -112,7 +118,6 @@ export type EnvironmentCapability =
   | "mining"
   | "timeTravel"
   | "snapshots"
-  | "checkpoints"
   | "observability"
   | "health"
 
@@ -262,17 +267,15 @@ export interface UpdateEnvironmentRequest {
 export interface CreateFullTonNodeRequest {
   readonly name: string
   readonly validator: boolean
+  readonly copyState: boolean
 }
 
 export interface EnvironmentSnapshot {
-  readonly formatVersion: number
   readonly id: string
   readonly name?: string
   readonly createdAt: number
-  readonly archiveSizeBytes: number
-  readonly stateSizeBytes: number
-  readonly stateSchemaVersion: number
-  readonly tonRelease: string
+  readonly sizeBytes: number
+  readonly stateSizeBytes?: number
   readonly masterchainSeqno?: number
 }
 
@@ -281,6 +284,7 @@ export type EnvironmentSnapshotOperationPhase =
   | "preparing"
   | "stopping"
   | "creatingArchive"
+  | "savingState"
   | "restoringState"
   | "resettingIndexer"
   | "starting"
@@ -341,7 +345,6 @@ export interface TestRunStats {
 }
 
 export interface TestRunSummary {
-  readonly formatVersion: number
   readonly id: string
   readonly source: TestRunSource
   readonly status: TestRunStatus
@@ -424,6 +427,35 @@ export function fetchStudioEnvironments(signal?: AbortSignal): Promise<StudioEnv
   return requestJson<StudioEnvironment[]>("/api/v1/environments", {
     headers: {accept: "application/json"},
     signal,
+  })
+}
+
+/** Validates a genesis document and returns all defaults without creating a network */
+export interface GenesisSection {
+  readonly path: string
+  readonly fields: readonly {
+    readonly key: string
+    readonly value: string
+    readonly boolean: boolean
+  }[]
+}
+
+export interface GenesisForm {
+  readonly toml: string
+  readonly sections: readonly GenesisSection[]
+  readonly issues: readonly GenesisIssue[]
+}
+
+export interface GenesisIssue {
+  readonly fields: readonly string[]
+  readonly message: string
+}
+
+export function parseGenesisToml(toml: string): Promise<GenesisForm> {
+  return requestJson("/api/v1/genesis", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({toml}),
   })
 }
 
@@ -607,6 +639,32 @@ export function restoreStudioEnvironmentSnapshot(
   )
 }
 
+export function importStudioEnvironmentSnapshot(
+  environmentId: string,
+  file: File,
+): Promise<EnvironmentSnapshot> {
+  return requestJson<EnvironmentSnapshot>(
+    `/api/v1/environments/${encodeURIComponent(environmentId)}/snapshots/import`,
+    {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: file,
+    },
+  )
+}
+
+export async function downloadStudioEnvironmentSnapshot(
+  environmentId: string,
+  snapshotId: string,
+): Promise<Blob> {
+  const response = await request(
+    `/api/v1/environments/${encodeURIComponent(environmentId)}/snapshots/${encodeURIComponent(snapshotId)}/download`,
+    {headers: {accept: "application/json"}},
+  )
+
+  return response.blob()
+}
+
 export async function deleteStudioEnvironmentSnapshot(
   environmentId: string,
   snapshotId: string,
@@ -719,6 +777,19 @@ export function studioTestRunArtifactsUrl(runId: string) {
   return `/api/v1/test-runs/${encodeURIComponent(runId)}/artifacts`
 }
 
+export interface TestArtifactConfig {
+  readonly project_root: string
+  readonly coverage_available: boolean
+  readonly gas_profile_available: boolean
+}
+
+export function fetchStudioTestArtifactConfig(
+  runId: string,
+  signal?: AbortSignal,
+): Promise<TestArtifactConfig> {
+  return requestJson<TestArtifactConfig>(`${studioTestRunArtifactsUrl(runId)}/config`, {signal})
+}
+
 export function subscribeToStudioTestRuns(
   onEvent: (event: TestRunStreamEvent) => void,
   onError?: () => void,
@@ -746,6 +817,7 @@ export class StudioRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly fields: readonly string[] = [],
   ) {
     super(message)
   }
@@ -756,7 +828,7 @@ async function request(input: string, init?: RequestInit): Promise<Response> {
   if (response.ok) return response
 
   const fallbackMessage = `Studio server returned ${response.status}`
-  let body: {readonly error?: {readonly message?: unknown}} | null
+  let body: {readonly error?: {readonly message?: unknown}; readonly fields?: unknown} | null
   try {
     body = (await response.json()) as typeof body
   } catch {
@@ -767,6 +839,9 @@ async function request(input: string, init?: RequestInit): Promise<Response> {
   throw new StudioRequestError(
     typeof message === "string" && message ? message : fallbackMessage,
     response.status,
+    Array.isArray(body?.fields)
+      ? body.fields.filter((field): field is string => typeof field === "string")
+      : [],
   )
 }
 

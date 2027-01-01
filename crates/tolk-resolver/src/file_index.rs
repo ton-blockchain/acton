@@ -562,7 +562,7 @@ impl FileIndex {
                 }),
                 tolk_syntax::TopLevel::Struct(decl) => {
                     let struct_name = name.clone();
-                    let fields = decl.body().map(|b| b.fields()).unwrap_or_default();
+                    let fields = decl.body().map_or_default(|b| b.fields());
                     let fields = fields
                         .filter_map(|f| {
                             let name_ident = f.name()?;
@@ -606,7 +606,7 @@ impl FileIndex {
                 }
                 tolk_syntax::TopLevel::Enum(decl) => {
                     let enum_name = name.clone();
-                    let members = decl.body().map(|b| b.members()).unwrap_or_default();
+                    let members = decl.body().map_or_default(|b| b.members());
                     let members = members
                         .filter_map(|f| {
                             let name_ident = f.name()?;
@@ -800,7 +800,7 @@ impl FileIndex {
         decl: Node,
     ) -> Vec<TypeParameter> {
         decl.type_parameters()
-            .map(|tp| {
+            .map_or_default(|tp| {
                 tp.parameters()
                     .filter_map(|p| {
                         let name_ident = p.name()?;
@@ -811,7 +811,6 @@ impl FileIndex {
                     })
                     .collect::<Vec<_>>()
             })
-            .unwrap_or_default()
             .into_iter()
             .collect()
     }

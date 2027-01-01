@@ -25,15 +25,15 @@ jobs:
 
     steps:
       - name: Check out Acton repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        uses: oven-sh/setup-bun@v2.2.0
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: update-block-tlb
 
@@ -59,19 +59,16 @@ jobs:
             echo "changed=true" >> "${GITHUB_OUTPUT}"
           fi
 
+      - name: Update network config test manifests
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: packages/explorer-core
+        run: bun run network-config:fix
+
       - name: Update TL-B display snapshots
         if: steps.changes.outputs.changed == 'true'
         working-directory: packages/explorer-core
         # Only refresh presentation snapshots; integrity expectations stay fixed
         run: bun test tests/configTlb.test.ts --test-name-pattern 'keeps root declarations' --update-snapshots
-
-      - name: Validate schema and Explorer
-        if: steps.changes.outputs.changed == 'true'
-        working-directory: packages/explorer-core
-        run: |
-          bun run generate:block-tlb --check
-          bun run test
-          bun run build
 
       - name: Create or update pull request
         if: steps.changes.outputs.changed == 'true'
@@ -96,6 +93,7 @@ jobs:
             packages/explorer-core/src/config/tlb.generated.json \
             packages/explorer-core/src/config/tlb.parameters.generated.json \
             packages/explorer-core/src/config/editor/schema.generated.json \
+            packages/explorer-core/scripts/config-fields \
             packages/explorer-core/tests/__snapshots__/configTlb.test.ts.snap
           git commit --message "chore(explorer): update TON TL-B schema"
 
@@ -113,7 +111,7 @@ jobs:
 
           [Upstream changes](https://github.com/ton-blockchain/ton/compare/${previous_revision}...${revision})
 
-          Validation: reproducible generation, Explorer tests and TypeScript checks passed in the [update workflow](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}).
+          Validation is handled by the repository's standard pull request CI.
           EOF
 
           pull_request=$(gh pr list \

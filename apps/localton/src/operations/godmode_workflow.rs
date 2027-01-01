@@ -5,16 +5,16 @@ use crate::{
     storage,
     ton::lite::{BlockRef as ObservedBlock, LocalLiteClient},
 };
+use rston::{
+    boc::Boc,
+    merkle::MerkleProof,
+    models::{Block, BlockProof, PrevBlockRef},
+};
 use std::time::Duration;
 use tokio::time::sleep;
 use ton_hardfork::{
     HardforkBlock, build_hardfork,
     request::{AccountEdit, account_batch},
-};
-use tycho_types::{
-    boc::Boc,
-    merkle::MerkleProof,
-    models::{Block, BlockProof, PrevBlockRef},
 };
 
 #[derive(Serialize, Deserialize)]
@@ -99,7 +99,7 @@ pub(super) async fn live_command(layout: &Layout, command: &GodmodeCommand) -> R
             );
             let block = validate_block(&plan.masterchain, false)?;
             ensure!(
-                block.state_update.load()?.new_hash == *sources.masterchain_state.repr_hash(),
+                block.state_update.header()?.new_hash == *sources.masterchain_state.repr_hash(),
                 "Masterchain state differs from the plan"
             );
             for shard in &plan.shard_blocks {
@@ -113,7 +113,7 @@ pub(super) async fn live_command(layout: &Layout, command: &GodmodeCommand) -> R
                     "Shard hardfork has not been applied"
                 );
                 ensure!(
-                    validate_block(shard, true)?.state_update.load()?.new_hash
+                    validate_block(shard, true)?.state_update.header()?.new_hash
                         == *source.state.repr_hash(),
                     "Shard state differs from the plan"
                 );
@@ -313,7 +313,7 @@ pub(super) fn install(
         info.seqno == prev.seqno.checked_add(1).context("Sequence overflow")?
             && mc
                 .state_update
-                .load()?
+                .header()?
                 .old_hash
                 .to_string()
                 .eq_ignore_ascii_case(&observed.state_hash),
@@ -418,7 +418,7 @@ mod tests {
                     root_hash: prev.root_hash.to_string(),
                     file_hash: prev.file_hash.to_string(),
                 },
-                state_hash: block.state_update.load().unwrap().old_hash.to_string(),
+                state_hash: block.state_update.header().unwrap().old_hash.to_string(),
             },
         )
         .unwrap();
@@ -544,8 +544,8 @@ mod tests {
 
     #[test]
     fn finishing_publishes_bootstrap_states_before_advancing_the_init_block() {
+        use rston::cell::{CellBuilder, CellFamily};
         use ton_hardfork::{HardforkPrevBlock, HardforkSources, ShardSource};
-        use tycho_types::cell::{CellBuilder, CellFamily};
 
         let (_dir, layout, plan) = fixture();
         install(&layout, &plan, endpoint()).unwrap();
@@ -573,7 +573,7 @@ mod tests {
                     root_hash: HashBytes([4; 32]),
                     file_hash: HashBytes([5; 32]),
                 },
-                state: tycho_types::cell::Cell::empty_cell(),
+                state: rston::cell::Cell::empty_cell(),
             }),
         };
         join_bootstrap::stage(&layout, &sources).unwrap();

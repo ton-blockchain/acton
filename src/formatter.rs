@@ -13,10 +13,20 @@ use crate::retrace::{
 use acton_config::color::{OwoColorize, colors_enabled};
 use acton_config::test::BacktraceMode;
 use acton_debug::{
-    PrettyAddressFormat, PrettyRenderOptions, RenderedValue, exit_codes, render_tuple_as_tolk_type,
+    PrettyAddressFormat, PrettyRenderOptions, RenderedValue, exit_codes, is_internal_function_name,
+    render_tuple_as_tolk_type,
 };
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, CellSlice, HashBytes};
+use rston::models::vm::{Tuple, TupleItem};
+use rston::models::{
+    AccountState, AccountStatus, Base64StdAddrFlags, ComputePhase, ComputePhaseSkipReason,
+    DisplayBase64StdAddr, ExecutedComputePhase, IntAddr, Message, MsgInfo, RelaxedMessage,
+    RelaxedMsgInfo, ReserveCurrencyFlags, SendMsgFlags, ShardAccount, StdAddr, Transaction, TxInfo,
+};
+use rston::num::Tokens;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -28,15 +38,7 @@ use tolk_compiler::dynamic_unpack::{self, UnpackedValue};
 use tolk_compiler::types_kernel::TyIdx;
 use tolk_source_map::SourceLocation;
 use ton_api::Network;
-use tvm_ffi::stack::{Tuple, TupleItem};
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, CellSlice, HashBytes};
-use tycho_types::models::{
-    AccountState, AccountStatus, Base64StdAddrFlags, ComputePhase, ComputePhaseSkipReason,
-    DisplayBase64StdAddr, ExecutedComputePhase, IntAddr, Message, MsgInfo, RelaxedMessage,
-    RelaxedMsgInfo, ReserveCurrencyFlags, SendMsgFlags, ShardAccount, StdAddr, Transaction, TxInfo,
-};
-use tycho_types::num::Tokens;
+use tvm_ffi::message::original_message_body;
 
 const CANNOT_RUN_GET_METHOD_OD_UNDEPLOYED_CONTRACT: i32 = 678;
 const CANNOT_RUN_GET_METHOD_OF_CONTRACT_WITHOUT_CODE: i32 = 679;
@@ -62,36 +64,13 @@ fn parse_abi_opcode(value: &str) -> Option<u32> {
     BigInt::parse_bytes(digits.as_bytes(), radix).and_then(|value| value.to_u32())
 }
 
-#[cfg(test)]
-mod preferred_opcode_message_name_tests {
-    use super::preferred_opcode_message_name;
-
-    #[test]
-    fn maps_standard_jetton_opcodes_to_canonical_messages() {
-        let expected = [
-            (0x0f8a_7ea5, "JettonTransfer"),
-            (0x178d_4519, "JettonInternalTransfer"),
-            (0x595f_07bc, "JettonBurn"),
-            (0x7362_d09c, "JettonTransferNotification"),
-            (0x7bdd_97de, "JettonBurnNotification"),
-            (0xd532_76db, "JettonExcesses"),
-        ];
-
-        for (opcode, message_name) in expected {
-            assert_eq!(preferred_opcode_message_name(opcode), Some(message_name));
-        }
-        assert_eq!(preferred_opcode_message_name(0), None);
-    }
-}
-
 #[derive(Debug, Clone)]
 struct SendResult {
     tx: Transaction,
-    children_ids: Vec<i64>,
-    parent_lt: Option<i64>,
+    children_ids: Vec<u64>,
+    parent_lt: Option<u64>,
     #[allow(dead_code)]
     actions: Cell,
-    #[allow(dead_code)]
     out_messages: Vec<Cell>,
     externals: Vec<Cell>,
 }
@@ -552,12 +531,12 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
                     children_ids: child_ids
                         .iter()
                         .filter_map(|id| match id {
-                            TupleItem::Int(int) => int.to_i64(),
+                            TupleItem::Int(int) => int.to_u64(),
                             _ => None,
                         })
                         .collect(),
                     parent_lt: match tuple.get(3) {
-                        Some(TupleItem::Int(int)) => int.to_i64(),
+                        Some(TupleItem::Int(int)) => int.to_u64(),
                         _ => None,
                     },
                     actions: actions.clone(),
@@ -682,49 +661,78 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
 
     /// Build transaction tree from `SendResult` list
     fn build_transaction_tree(&self, send_results: Vec<SendResult>) -> Vec<TransactionNode> {
-        let mut lt_to_result: HashMap<i64, SendResult> = HashMap::new();
-
-        for result in send_results {
-            lt_to_result.insert(result.tx.lt as i64, result);
+        // Logical time is unique only within an account. Include the full address
+        // so transactions in different accounts or workchains keep their branches.
+        let mut transactions_by_address_and_lt = HashMap::new();
+        for (index, result) in send_results.iter().enumerate() {
+            let address = result
+                .tx
+                .load_in_msg()
+                .ok()
+                .flatten()
+                .and_then(|message| match message.info {
+                    MsgInfo::Int(info) => Some(info.dst),
+                    MsgInfo::ExtIn(info) => Some(info.dst),
+                    MsgInfo::ExtOut(_) => None,
+                })
+                .or_else(|| {
+                    // Tick-tock transactions have no inbound message.
+                    result.out_messages.iter().find_map(|cell| {
+                        match cell.parse::<Message>().ok()?.info {
+                            MsgInfo::Int(info) => Some(info.src),
+                            MsgInfo::ExtOut(info) => Some(info.src),
+                            MsgInfo::ExtIn(_) => None,
+                        }
+                    })
+                });
+            if let Some(address) = address {
+                transactions_by_address_and_lt.insert((address, result.tx.lt), index);
+            }
         }
 
-        let mut roots = Vec::new();
+        let mut root_indices = Vec::new();
+        let mut child_indices = vec![Vec::new(); send_results.len()];
+        for (index, result) in send_results.iter().enumerate() {
+            let parent_index = result.parent_lt.and_then(|lt| {
+                let message = result.tx.load_in_msg().ok()??;
+                let MsgInfo::Int(info) = message.info else {
+                    return None;
+                };
+                transactions_by_address_and_lt.get(&(info.src, lt)).copied()
+            });
+            if let Some(parent_index) = parent_index {
+                child_indices[parent_index].push(index);
+            } else {
+                root_indices.push(index);
+            }
+        }
+
         let mut processed = HashSet::new();
-
-        for (lt, result) in &lt_to_result {
-            if processed.contains(lt) {
-                continue;
-            }
-
-            if result.parent_lt.is_none()
-                || !lt_to_result.contains_key(&result.parent_lt.unwrap_or(-1))
-            {
-                let node = Self::build_node_recursive(*lt, &lt_to_result, &mut processed);
-                if let Some(node) = node {
-                    roots.push(node);
-                }
-            }
-        }
-
+        let mut roots = root_indices
+            .into_iter()
+            .filter_map(|index| {
+                Self::build_node_recursive(index, &send_results, &child_indices, &mut processed)
+            })
+            .collect::<Vec<_>>();
         roots.sort_by_key(|node| node.send_result.tx.lt);
         roots
     }
 
     /// Recursively build transaction tree node
     fn build_node_recursive(
-        lt: i64,
-        lt_to_result: &HashMap<i64, SendResult>,
-        processed: &mut HashSet<i64>,
+        index: usize,
+        send_results: &[SendResult],
+        child_indices: &[Vec<usize>],
+        processed: &mut HashSet<usize>,
     ) -> Option<TransactionNode> {
-        if !processed.insert(lt) {
+        if !processed.insert(index) {
             return None;
         }
 
-        let result = lt_to_result.get(&lt)?;
-
         let mut children = Vec::new();
-        for child_lt in &result.children_ids {
-            let child_node = Self::build_node_recursive(*child_lt, lt_to_result, processed);
+        for &child_index in &child_indices[index] {
+            let child_node =
+                Self::build_node_recursive(child_index, send_results, child_indices, processed);
             if let Some(child_node) = child_node {
                 children.push(child_node);
             }
@@ -732,7 +740,7 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
         children.sort_by_key(|node| node.send_result.tx.lt);
 
         Some(TransactionNode {
-            send_result: result.clone(),
+            send_result: send_results[index].clone(),
             children,
         })
     }
@@ -1260,10 +1268,10 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
         direction: MessageBodyDirection,
         bounced: bool,
     ) -> Option<DecodedMessageBody> {
-        let (opcode, body_tail) = Self::opcode_and_body_tail_after_bounce_prefix(body, bounced)
-            .map_or((None, None), |(opcode, body_tail)| {
-                (Some(opcode), Some(body_tail))
-            });
+        let body = original_message_body(body, bounced)?;
+        let mut parser = body;
+        let opcode = parser.load_u32().ok();
+        let body_tail = opcode.map(|_| parser);
 
         if let Some(decoded) = Self::try_decode_text_comment_body(opcode, body_tail) {
             return Some(decoded);
@@ -1276,12 +1284,7 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
         };
         for abi in abis {
             let body_candidates = Self::compiler_message_candidates(&abi, direction, opcode);
-            if let Some(decoded) = self.try_decode_message_body_types(
-                body,
-                &abi,
-                body_candidates,
-                if bounced { 32 } else { 0 },
-            ) {
+            if let Some(decoded) = self.try_decode_message_body_types(body, &abi, body_candidates) {
                 return Some(decoded);
             }
         }
@@ -1292,13 +1295,8 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
     fn should_use_opcode_fallback(opcode: Option<u32>, body_tail: Option<&CellSlice<'_>>) -> bool {
         // `0x00000001` with no payload is too common to decode through the
         // global catalog. A code-hash matched ABI can still decode it earlier.
-        if opcode == Some(1)
-            && body_tail.is_some_and(|tail| tail.size_bits() == 0 && tail.size_refs() == 0)
-        {
-            return false;
-        }
-
-        true
+        !(opcode == Some(1)
+            && body_tail.is_some_and(|tail| tail.size_bits() == 0 && tail.size_refs() == 0))
     }
 
     fn compiler_message_candidates(
@@ -1540,22 +1538,6 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
         })
     }
 
-    fn opcode_after_bounce_prefix(body: CellSlice<'_>, bounced: bool) -> Option<u32> {
-        Self::opcode_and_body_tail_after_bounce_prefix(body, bounced).map(|(opcode, _)| opcode)
-    }
-
-    fn opcode_and_body_tail_after_bounce_prefix(
-        body: CellSlice<'_>,
-        bounced: bool,
-    ) -> Option<(u32, CellSlice<'_>)> {
-        let mut parser = body;
-        if bounced {
-            parser.load_u32().ok()?;
-        }
-        let opcode = parser.load_u32().ok()?;
-        Some((opcode, parser))
-    }
-
     fn try_decode_text_comment_body(
         opcode: Option<u32>,
         body_tail: Option<CellSlice<'_>>,
@@ -1597,17 +1579,12 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
         body: CellSlice<'_>,
         abi: &ContractABI,
         candidates: I,
-        prefix_to_skip: u16,
     ) -> Option<DecodedMessageBody>
     where
         I: IntoIterator<Item = TyIdx>,
     {
         for body_ty_idx in candidates {
             let mut parser = body;
-            if prefix_to_skip > 0 && parser.skip_first(prefix_to_skip, 0).is_err() {
-                continue;
-            }
-
             let Ok(data) = dynamic_unpack::unpack_from_slice(&mut parser, abi, body_ty_idx) else {
                 continue;
             };
@@ -2167,14 +2144,17 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
 
     #[must_use]
     pub(crate) fn format_backtrace(backtrace: &[TolkBacktraceFrame]) -> Vec<String> {
-        let max_function_name_len = backtrace
+        // Internal helpers should neither appear in user traces nor widen visible frames.
+        let visible_frames = backtrace
             .iter()
+            .filter(|frame| !is_internal_function_name(&frame.function_name));
+        let max_function_name_len = visible_frames
+            .clone()
             .map(|frame| frame.function_name.len() + 2)
             .max()
             .unwrap_or(0);
 
-        backtrace
-            .iter()
+        visible_frames
             .map(|frame| {
                 format!(
                     "{:<width$} at {}",
@@ -2270,9 +2250,7 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
             let loc = installed.and_then(|installed| {
                 self.find_source_loc(tx, installed.loc_hash(), installed.loc_offset())
             });
-            let location_part = loc
-                .map(|l| format!("at {}", l.format()))
-                .unwrap_or_default();
+            let location_part = loc.map_or_default(|l| format!("at {}", l.format()));
 
             match action {
                 ExecutedAction::SendMessage {
@@ -2530,11 +2508,11 @@ See https://ton-blockchain.github.io/acton/docs/wallets for more information
             RelaxedMsgInfo::Int(info) => info.bounced,
             RelaxedMsgInfo::ExtOut(_) => false,
         };
-        Self::opcode_after_bounce_prefix(in_msg.body, bounced)
+        Self::opcode_from_body(in_msg.body, bounced)
     }
 
     fn opcode_from_body(body: CellSlice<'_>, bounced: bool) -> Option<u32> {
-        Self::opcode_after_bounce_prefix(body, bounced)
+        original_message_body(body, bounced)?.load_u32().ok()
     }
 
     fn color_message_name(name: &str) -> String {
@@ -3535,6 +3513,10 @@ impl FormatterContext<'_> {
 
     #[must_use]
     pub fn format_get_method_assert_failure_title(failure: &GetMethodAssertFailure) -> String {
+        if let Some(message) = &failure.message {
+            return format!("Get method {}: {message}", failure.get_method_presentation);
+        }
+
         if failure.vm_exit_code == 11 {
             if let Some(suggested_name) = &failure.suggested_name {
                 return format!(
@@ -3565,7 +3547,8 @@ impl FormatterContext<'_> {
     pub fn format_get_method_assert_failure(&self, failure: &GetMethodAssertFailure) -> String {
         let mut output = Self::format_get_method_assert_failure_title(failure);
 
-        if (failure.vm_exit_code == 11 || failure.vm_exit_code == 2)
+        if failure.message.is_none()
+            && (failure.vm_exit_code == 11 || failure.vm_exit_code == 2)
             && failure.missing_libraries.is_empty()
         {
             return output;
@@ -3719,19 +3702,15 @@ impl FormatterContext<'_> {
                     child_transactions: res.children_ids.iter().map(ToString::to_string).collect(),
                     shard_account_before: String::new(),
                     shard_account: String::new(),
-                    vm_log_diff: vm_log
-                        .map(tvm_logs::convert_to_diff_logs)
-                        .unwrap_or_default(),
-                    executor_logs: executor_logs.map(Arc::from).unwrap_or_default(),
-                    executor_actions: executor_logs
-                        .map(|logs| {
-                            crate::commands::test::trace::parse_executor_actions(
-                                logs,
-                                &installed_actions,
-                                source_map,
-                            )
-                        })
-                        .unwrap_or_default(),
+                    vm_log_diff: vm_log.map_or_default(tvm_logs::convert_to_diff_logs),
+                    executor_logs: executor_logs.map_or_default(Arc::from),
+                    executor_actions: executor_logs.map_or_default(|logs| {
+                        crate::commands::test::trace::parse_executor_actions(
+                            logs,
+                            &installed_actions,
+                            source_map,
+                        )
+                    }),
                     actions: Some(Boc::encode_base64(&res.actions).into()),
                 }
             })
@@ -4085,4 +4064,26 @@ fn visible_len(s: &str) -> usize {
         }
     }
     len
+}
+
+#[cfg(test)]
+mod preferred_opcode_message_name_tests {
+    use super::preferred_opcode_message_name;
+
+    #[test]
+    fn maps_standard_jetton_opcodes_to_canonical_messages() {
+        let expected = [
+            (0x0f8a_7ea5, "JettonTransfer"),
+            (0x178d_4519, "JettonInternalTransfer"),
+            (0x595f_07bc, "JettonBurn"),
+            (0x7362_d09c, "JettonTransferNotification"),
+            (0x7bdd_97de, "JettonBurnNotification"),
+            (0xd532_76db, "JettonExcesses"),
+        ];
+
+        for (opcode, message_name) in expected {
+            assert_eq!(preferred_opcode_message_name(opcode), Some(message_name));
+        }
+        assert_eq!(preferred_opcode_message_name(0), None);
+    }
 }

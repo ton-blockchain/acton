@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react"
+import {useEffect, useRef, useState, type ReactNode} from "react"
 import {Clock3} from "lucide-react"
 import {
   BooleanValue,
@@ -36,18 +36,24 @@ interface ElectionSectionProps {
   readonly election: ElectionObservation | null
   readonly nodes?: readonly NodeView[]
   readonly now: number
+  readonly timelineOverlay?: ReactNode
 }
 
 const VALIDATOR_PREVIEW_COUNT = 7
 
 /** Keeps the timeline, round details, and validator sets in one shared network panel */
-export function ElectionSection({election, nodes = [], now}: ElectionSectionProps) {
+export function ElectionSection({
+  election,
+  nodes = [],
+  now,
+  timelineOverlay,
+}: ElectionSectionProps) {
   return (
     <section id="elections" className={styles.sectionStack} aria-label="Validator elections">
       {election ? (
         <div className={styles.electionPanel}>
           <ElectionSummary election={election} />
-          <ElectionDiagram election={election} now={now} />
+          <ElectionDiagram election={election} now={now} timelineOverlay={timelineOverlay} />
           <ValidationRoundDetails election={election} nodes={nodes} now={now} />
           <ValidatorSetTables election={election} />
         </div>
@@ -163,9 +169,11 @@ function ElectionSummary({election}: {readonly election?: ElectionObservation}) 
 function ElectionDiagram({
   election,
   now,
+  timelineOverlay,
 }: {
   readonly election: ElectionObservation
   readonly now: number
+  readonly timelineOverlay?: ReactNode
 }) {
   const previousCurrentRoundId = useRef(election.current.round_id)
   const rollingOver = previousCurrentRoundId.current !== election.current.round_id
@@ -225,7 +233,8 @@ function ElectionDiagram({
         data-rollover={rollingOver}
         role="img"
       >
-        <div className={styles.timelineNow} style={{left: `${nowPosition}%`}}>
+        {timelineOverlay}
+        <div className={styles.timelineNow} data-timeline-now="" style={{left: `${nowPosition}%`}}>
           <strong>NOW</strong>
         </div>
         {rounds.map(round => {
@@ -308,6 +317,7 @@ function ElectionDiagram({
                         aria-current={phase === activePhase ? "true" : undefined}
                         aria-label={tooltipLabel}
                         className={`${styles.timelineSegment} ${phase.className}`}
+                        data-timeline-segment=""
                         data-active={phase === activePhase}
                         style={{
                           left: `${position(phase.start)}%`,
@@ -320,6 +330,7 @@ function ElectionDiagram({
                 {activePhase ? (
                   <span
                     className={styles.timelineNowDot}
+                    data-timeline-dot=""
                     style={{left: `${nowPosition}%`}}
                     aria-hidden="true"
                   />

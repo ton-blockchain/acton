@@ -60,11 +60,7 @@ fn build_unexpected_error(error_node: Node<'_>, bytes: &[u8], language: &Languag
     let expected = expected_symbols(language, state);
 
     // Message: unexpected `<token/snippet>`, plus "expected: ..."
-    let unexpected_text = leaf
-        .utf8_text(bytes)
-        .ok()
-        .map(str::to_string)
-        .unwrap_or_default();
+    let unexpected_text = leaf.utf8_text(bytes).ok().map_or_default(str::to_string);
     let span = node_range_for_display(leaf, error_node);
 
     let mut message = if unexpected_text.trim().is_empty() {

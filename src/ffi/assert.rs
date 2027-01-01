@@ -8,12 +8,12 @@ use acton_debug::{RenderedValue, render_tuple_as_tolk_type};
 use anyhow::{Context as ErrorContext, anyhow};
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
+use rston::models::vm::{Tuple, TupleItem};
+use rston::models::{IntAddr, StdAddr, Transaction};
 use tolk_source_map::SourceLocation;
 use ton_emulator::{extension, register_ext_methods};
 use ton_executor::BaseExecutor;
 use tvm_ffi::from_stack::FromStack;
-use tvm_ffi::stack::{Tuple, TupleItem};
-use tycho_types::models::{IntAddr, StdAddr, Transaction};
 
 extension!(assert_fail in (Context) with (location: String, message: String) using assert_fail_impl);
 fn assert_fail_impl(
@@ -494,7 +494,7 @@ fn fail_external_send_not_accepted_impl(
     let diagnostic_id = tuple_optional_int(&error, 3).and_then(|value| value.to_u64());
     let missing_libraries = diagnostic_id
         .and_then(|id| ctx.chain.emulations.find_failed_message(id))
-        .map(|message| {
+        .map_or_default(|message| {
             let mut libraries = message
                 .missing_libraries
                 .iter()
@@ -502,8 +502,7 @@ fn fail_external_send_not_accepted_impl(
                 .collect::<Vec<_>>();
             libraries.sort_unstable();
             libraries
-        })
-        .unwrap_or_default();
+        });
 
     *ctx.asserts.assert_failure = Some(AssertFailure::ExternalSendNotAccepted(
         ExternalSendNotAcceptedFailure {
@@ -518,6 +517,32 @@ fn fail_external_send_not_accepted_impl(
             location: SourceLocation::parse(&location)?,
         },
     ));
+    Ok(())
+}
+
+extension!(fail_get_method in (Context) with (expected_exit_code: Option<BigInt>, diagnostic_id: BigInt) using fail_get_method_impl);
+fn fail_get_method_impl(
+    ctx: &mut Context,
+    _stack: &mut Tuple,
+    expected_exit_code: Option<BigInt>,
+    diagnostic_id: BigInt,
+) -> anyhow::Result<()> {
+    let diagnostic_id = diagnostic_id
+        .to_usize()
+        .context("Invalid get-method diagnostic handle")?;
+    let mut failure = ctx
+        .chain
+        .emulations
+        .get_method_diagnostic(diagnostic_id)
+        .context("Get-method execution diagnostics are unavailable")?
+        .clone();
+    failure.message = expected_exit_code.map(|expected| {
+        format!(
+            "Expected exit code {expected}, got {}",
+            failure.vm_exit_code
+        )
+    });
+    *ctx.asserts.assert_failure = Some(AssertFailure::GetMethod(failure));
     Ok(())
 }
 
@@ -747,5 +772,6 @@ pub fn register_extensions<T: BaseExecutor>(executor: &mut T, ctx: &mut Context)
         107 => assume_reject : 2,
         108 => fail_to_find_external_message : 5,
         109 => fail_external_send_not_accepted : 3,
+        110 => fail_get_method : 2,
     });
 }

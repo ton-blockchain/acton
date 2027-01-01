@@ -1,20 +1,20 @@
+use crate::middlewares::ClientContext;
 use axum::{
     Extension, Json,
     extract::State,
     http::{HeaderMap, StatusCode},
 };
-use faucet::middlewares::ClientContext;
-use faucet_valkey::{AntifraudModule, CappedEphemeralStoreDecision};
+use faucet_valkey::CappedEphemeralStoreDecision;
 use real::RealIp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tracing::{error, info, warn};
 use utoipa::ToSchema;
 
-use crate::AppState;
-use crate::address::{AddressValidationError, parse_testnet_address};
-use crate::antifraud_subject;
-use crate::github_auth::FaucetTier;
+use crate::antifraud::subject;
+use crate::app::AppState;
+use crate::auth::github::FaucetTier;
+use crate::blockchain::address::{AddressValidationError, parse_testnet_address};
 use crate::handlers::auth;
 
 // The shared hash tag keeps the index and challenge values in one Redis Cluster slot.
@@ -99,16 +99,19 @@ pub(super) async fn create_challenge(
     headers: HeaderMap,
     Json(payload): Json<ChallengeRequest>,
 ) -> ChallengeResult {
+    let raw_address = parse_testnet_address(&payload.address).map(|address| address.to_string());
+
     info!(
         address = %payload.address,
+        raw_address = raw_address.as_deref().ok(),
         client_ip = %client_ip.ip(),
         device_uid = %client.device_uid,
         client = %client.client_kind,
         "Received PoW challenge request"
     );
 
-    let address = match parse_testnet_address(&payload.address) {
-        Ok(address) => address.to_hex(),
+    let address = match raw_address {
+        Ok(address) => address,
         Err(AddressValidationError::Invalid) => {
             return Err(bad_request("Invalid TON address"));
         }
@@ -121,37 +124,33 @@ pub(super) async fn create_challenge(
         return Err(bad_request("Invalid challenge type"));
     }
 
-    let wallet_subject = antifraud_subject::wallet(&address);
-    let client_subject = antifraud_subject::client_ip(client_ip.ip());
-    let device_subject = antifraud_subject::device_uid(&client.device_uid);
-    check_blacklist(&state, &[&wallet_subject, &client_subject, &device_subject]).await?;
+    let wallet_subject = subject::wallet(&address);
+    let client_subject = subject::client_ip(client_ip.ip());
+    let device_subject = subject::device_uid(&client.device_uid);
+    check_blacklist(
+        &state,
+        &address,
+        &[&wallet_subject, &client_subject, &device_subject],
+    )
+    .await?;
 
     let identity = auth::optional_identity(&state, &headers, &client)
         .await
         .map_err(|(status, _)| response_error(status, "Invalid or expired GitHub session"))?;
     let max_requests = auth::effective_max_requests(&state, identity.as_ref());
 
-    if state.antifraud.wallet_balance_enabled() {
-        let balance = state
-            .client
-            .get_address_balance(&address)
-            .await
-            .map_err(|_| {
-                response_error(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "Failed to check wallet balance",
-                )
-            })?;
-
-        if state.antifraud.check_wallet_balance(balance).is_err() {
-            state
-                .record_antifraud_trigger(AntifraudModule::WalletBalance)
-                .await;
-            return Err(response_error(
-                StatusCode::FORBIDDEN,
-                "Wallet balance exceeds limit",
-            ));
-        }
+    if let Some(rejection) = state.check_account(&address).await.map_err(|err| {
+        error!(
+            address = %address,
+            error = ?err,
+            "Failed to check wallet balance"
+        );
+        response_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Failed to check wallet balance",
+        )
+    })? {
+        return Err(response_error(StatusCode::FORBIDDEN, rejection.message));
     }
 
     let challenge = state.pow.create();
@@ -167,7 +166,12 @@ pub(super) async fn create_challenge(
             .unwrap_or(FaucetTier::Guest),
         max_requests,
     };
-    let encoded_context = serde_json::to_string(&context).map_err(|_| {
+    let encoded_context = serde_json::to_string(&context).map_err(|err| {
+        error!(
+            address = %context.address,
+            error = ?err,
+            "Failed to encode challenge context"
+        );
         response_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to create challenge",
@@ -183,7 +187,12 @@ pub(super) async fn create_challenge(
             state.config.pow.max_challenges,
         )
         .await
-        .map_err(|_| {
+        .map_err(|err| {
+            error!(
+                address = %context.address,
+                error = ?err,
+                "Failed to store challenge in Valkey"
+            );
             response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to create challenge",
@@ -210,16 +219,20 @@ pub(super) async fn create_challenge(
 
 async fn check_blacklist(
     state: &AppState,
+    address: &str,
     subjects: &[&str],
 ) -> Result<(), (StatusCode, Json<ErrorResponse>)> {
     match state.blacklist.check(subjects).await {
         Ok(Some(entry)) => {
             warn!(
+                module = "blacklist",
+                reason = "subject-blacklisted",
+                address,
                 source = entry.source.as_str(),
-                subject = %entry.subject,
-                reason = %entry.reason,
+                matched_subject = %entry.subject,
+                blacklist_reason = %entry.reason,
                 expires_at = ?entry.expires_at,
-                "Challenge blocked by antifraud blacklist"
+                "Antifraud module triggered"
             );
             Err(response_error(
                 StatusCode::FORBIDDEN,
@@ -228,7 +241,7 @@ async fn check_blacklist(
         }
         Ok(None) => Ok(()),
         Err(err) => {
-            error!(error = %err, "Failed to check antifraud blacklist");
+            error!(address, error = ?err, "Failed to check antifraud blacklist");
             Err(response_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to check antifraud policy",
@@ -256,7 +269,7 @@ fn response_error(status: StatusCode, error: &'static str) -> (StatusCode, Json<
 mod tests {
     use serde_json::json;
 
-    use crate::github_auth::FaucetTier;
+    use crate::auth::github::FaucetTier;
 
     use super::{ChallengeContext, ChallengeRequest, ChallengeResponse, challenge_key};
 

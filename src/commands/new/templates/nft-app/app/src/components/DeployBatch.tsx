@@ -63,6 +63,7 @@ export function DeployBatch({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset the index when the selected collection changes, even when its next index is the same.
   useEffect(() => {
     setStartIdxStr(String(nextIndex));
   }, [selectedCollectionId, nextIndex]);
@@ -72,15 +73,15 @@ export function DeployBatch({
   }, [userWallet, owner]);
 
   const startIdx = parseInt(startIdxStr, 10);
-  const startIdxBlank = !isNaN(startIdx);
+  const startIdxBlank = !Number.isNaN(startIdx);
   const startIdxBelow = startIdxBlank && startIdx < nextIndex;
   const startIdxValid = startIdxBlank && startIdx >= nextIndex;
   const startIdxSafe = startIdxValid ? startIdx : nextIndex;
   const skipsAhead = startIdxSafe > nextIndex;
 
   const rawN = parseInt(count, 10) || 0;
-  const n = Math.max(0, Math.min(250, rawN));
-  const overLimit = rawN > 250;
+  const n = Math.max(0, Math.min(249, rawN));
+  const overLimit = rawN > 249;
 
   const items = useMemo(
     () =>
@@ -140,7 +141,7 @@ export function DeployBatch({
         <CardHeader>
           <CardTitle>Deploy Batch</CardTitle>
           <CardDescription>
-            Mints many items in a single transaction · up to 250 per batch
+            Mints many items in a single transaction · up to 249 per batch
           </CardDescription>
         </CardHeader>
 
@@ -171,8 +172,8 @@ export function DeployBatch({
           <div className="grid grid-cols-2 gap-3.5">
             <Field
               label="Batch size"
-              hint="Max 250 per tx"
-              error={overLimit ? 'Max 250' : null}
+              hint="Max 249 per tx"
+              error={overLimit ? 'Max 249' : null}
             >
               <Input
                 value={count}
@@ -342,7 +343,7 @@ export function DeployBatch({
           <div className="flex items-center gap-3.5 mb-4.5">
             <Avatar
               label={String(n)}
-              tone={hashHue((collection?.name || '') + 'batch')}
+              tone={hashHue(`${collection?.name || ''}batch`)}
               size={56}
             />
             <div>

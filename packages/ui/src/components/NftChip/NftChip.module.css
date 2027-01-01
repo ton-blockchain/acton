@@ -1,7 +1,7 @@
 .nftChip {
   display: inline-flex;
   align-items: center;
-  gap: var(--acton-space-1);
+  gap: var(--acton-space-2);
   min-width: 0;
   max-width: 100%;
   padding: 2px var(--acton-space-2) 2px 3px;
@@ -35,6 +35,13 @@
   height: 22px;
   flex: 0 0 auto;
   border-radius: calc(var(--acton-radius-control-sm) - 2px);
+  overflow: hidden;
+}
+
+.image > img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 

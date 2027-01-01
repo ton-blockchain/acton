@@ -28,9 +28,7 @@ impl SourceFile {
     /// Returns an iterator over top-level instruction items in the file.
     #[must_use]
     pub fn top_levels(&self) -> AstChildren<'_, TopLevel<'_>> {
-        self.instructions()
-            .map(|ins| ins.items())
-            .unwrap_or_default()
+        self.instructions().map_or_default(|ins| ins.items())
     }
 }
 

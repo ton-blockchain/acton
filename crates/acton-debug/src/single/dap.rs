@@ -880,8 +880,7 @@ fn handle_variables(
         let locals = state
             .replayer
             .as_ref()
-            .map(|r| r.locals_for_frame(depth))
-            .unwrap_or_default();
+            .map_or_default(|r| r.locals_for_frame(depth));
         let variables: Vec<Variable> = locals
             .into_iter()
             .map(|lv| debug_value_to_variable(state, lv.var_name, &lv.value))
@@ -893,8 +892,7 @@ fn handle_variables(
         let variables = state
             .replayer
             .as_ref()
-            .map(TolkReplayer::runtime_registers)
-            .unwrap_or_default()
+            .map_or_default(TolkReplayer::runtime_registers)
             .into_iter()
             .map(|lv| debug_value_to_variable(state, lv.var_name, &lv.value))
             .collect();

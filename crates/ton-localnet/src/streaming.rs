@@ -8,12 +8,12 @@ use crate::storage;
 use crate::storage::TraceNode;
 use crate::types::{Addr, Hash256};
 use anyhow::Context;
+use rston::prelude::HashBytes;
 use std::collections::{BTreeSet, HashMap};
 use ton_api::OffchainJsonResolver;
 use ton_api::toncenter::streaming::v2 as streaming;
-use ton_api::toncenter::v3;
 use ton_indexer_contracts::categorize_wallet;
-use tycho_types::prelude::HashBytes;
+use toncenter::v3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct StreamingCommitEvent {
@@ -387,6 +387,10 @@ async fn trace_notification(
     finality: streaming::Finality,
 ) -> anyhow::Result<Option<streaming::Notification>> {
     if !subscription.interested_in_trace(trace_external_hash_norm) {
+        return Ok(None);
+    }
+    // The trace will still grow, so it is only final once its last message is executed.
+    if finality == streaming::Finality::Finalized && trace.total_pending_messages() > 0 {
         return Ok(None);
     }
 

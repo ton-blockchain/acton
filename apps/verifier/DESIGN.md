@@ -14,12 +14,13 @@ on-chain code hash matches a code hash present in the source registry.
 The registry is off-chain. Git stores the source bundles and manifests, and the
 runtime registry layer serves reads from a SQLite index. The index can be
 rebuilt from the Git repository by scanning
-`{source_repository.storage_root}/{code_hash}/`. The storage root defaults to
-`sources`.
+`{source_repository.storage_root}/{code_hash_prefix}/{code_hash_suffix}/`,
+where `code_hash_prefix` is the first two characters of the code hash and
+`code_hash_suffix` is the rest. The storage root defaults to `sources`.
 
-The verifier uses TON testnet payments to limit automated spam. A separate
-SQLite ledger prevents payment replay. The backend rebuilds this ledger from
-the payment wallet history after each restart.
+The verifier uses TON payments on the configured network to limit automated
+spam. A separate SQLite ledger prevents payment replay. The backend rebuilds
+this ledger from the payment wallet history after each restart.
 
 ## Goals
 
@@ -30,7 +31,8 @@ the payment wallet history after each restart.
 - Keep exactly one current source bundle for each code hash.
 - Make the registry rebuildable from Git without relying on process-local state.
 - Keep the registry implementation pluggable behind Rust traits.
-- Require one testnet payment for each new public verification attempt.
+- Require one payment on the configured network for each new public
+  verification attempt.
 - Bind each payment to one code hash through the transaction comment.
 - Rebuild payment replay state from TON history after a server restart.
 
@@ -98,10 +100,12 @@ Responsibilities:
 
 ### Payment Verification
 
-`acton verify` uses TON verifier and pays for verification on TON testnet.
-Verification records are keyed by code hash, so the same verified code can be
-used on any TON network. Address lookups through this backend use its configured
-testnet provider.
+The verifier backend supports payments on TON mainnet and testnet. The current
+`acton verify` client remains testnet-only. Verification records are keyed by
+code hash, so the same verified code can be used on any TON network. Address
+lookups query both configured TON Center providers. If an address exists on
+both networks, the backend returns `409 Conflict` with a `matches` array that
+contains the network and code hash for both variants.
 
 Acton validates portable source paths before payment. Uploads accept at most
 256 files. Source paths are relative, at most 128 ASCII characters, and contain
@@ -117,10 +121,26 @@ payment claim.
 
 `POST /api/v1/take_ticket` accepts a code hash. If the code hash is verified,
 the endpoint returns the stored bundle metadata. No payment is necessary.
+The request also accepts `compiler` (name) and `compiler_version` strings.
+Only clients identified by `User-Agent: acton/<version>`
+at or below `1.2.0` may omit both fields. All other clients must provide them,
+including for already verified code hashes. Missing or unparsable client versions
+do not grant an exception. This check is independent of the minimum supported
+Blueprint version.
+`null` is treated as omitted. An incomplete pair returns HTTP 400 for every
+client, including for already verified code hashes. Compiler names and versions
+are checked against `compiler.disabled` before issuing a new payment quote,
+except for Acton at or below `1.2.0`. They are not otherwise checked for support
+and do not affect the ticket or payment quote.
+
+When `server.read_only` is enabled, `/take_ticket` and `/verify` return `503`
+for code hashes that are not already registered. Existing bundles and all read
+endpoints remain available, and repeated submissions still return
+`already_verified`.
 
 For new code, the endpoint returns:
 
-- The testnet payment address.
+- The payment network and address.
 - The minimum amount in nanoGRAM.
 - The exact comment `acton-verify:v1:<code_hash>`.
 
@@ -157,14 +177,23 @@ processing lease. The fourth claim returns `payment_used` without another
 TON Center request. Each claim has a generation number. A stale worker cannot
 finish a newer claim after its lease expires.
 
+Recovery preserves payments already marked `consumed`, changes interrupted
+`processing` claims to `retryable`, and imports previously unseen finalized
+payments as `retryable`. Payments referenced by source manifests in the
+published Git revision are reconciled to `consumed`. This lets a client
+resubmit after a backend restart without making a published payment reusable.
+
 For a successful public verification, the backend stores the payment
 transaction hash in lowercase hexadecimal form. The source manifest and lookup
 API include this hash. The verifier UI links the hash to Actonscan testnet.
 
 At startup, the payment verifier is not ready. It reads every page of incoming
-testnet history up to a captured chain tip. It marks all known ledger entries
-as `consumed`, then adds funded historical protocol payments as `consumed`.
-The merge never deletes existing replay evidence.
+history on the selected payment network up to a captured chain tip. It
+preserves `consumed` ledger entries, releases interrupted `processing` claims
+as `retryable`, and adds previously unseen funded protocol payments as
+`retryable`. It then marks every payment referenced by the published source
+manifests as `consumed`. The merge
+never deletes existing replay evidence.
 
 The startup scan ignores payments below the configured minimum. These payments
 cannot authorize verification. Payments without the protocol comment also
@@ -176,14 +205,17 @@ a failed scan with an exponential delay of up to 30 seconds.
 For unverified code, `/verify` also returns `503` before it claims the payment.
 An already-verified lookup can still return successfully during recovery.
 
-Recovery conservatively consumes a payment that reached the payment wallet
-before a server crash. This rule also applies when compilation or storage did
-not finish before the crash.
+Recovery keeps a payment claimable when it reached the payment wallet before a
+server crash but no completed attempt was recorded. An interrupted `processing`
+attempt also becomes claimable again while it remains within the three-attempt
+limit.
 
 Another request can verify the code after ticket issuance but before source
-submission. In this race, `/verify` returns `already_verified` without claiming
-the payment. The payment cannot verify another code hash and recovery later
-marks it as consumed.
+submission. A request without a payment transaction returns `already_verified`
+immediately. When a payment transaction is supplied, `/verify` claims it and
+checks the registry again before compilation. If the code hash is already
+verified, compilation is skipped, the normal payment finalization marks the
+claim as `consumed`, and the request returns `already_verified`.
 
 The payment ledger is a local SQLite database. The current claim and recovery
 protocol supports one write-capable verifier process for each payment wallet.
@@ -203,10 +235,11 @@ Source storage persists verified bundles in Git:
 
 ```text
 <storage_root>/
-  <code_hash>/
-    manifest.json
-    files/
-      ...
+  <first_two_code_hash_characters>/
+    <remaining_code_hash_characters>/
+      manifest.json
+      files/
+        ...
 ```
 
 Git provides:
@@ -220,9 +253,17 @@ Git provides:
 The local Docker volume is only a checkout/cache. The remote Git repository is
 the durable storage target after every successful push.
 
+At startup, the verifier removes uncommitted files and Git index entries below
+the configured storage root. A completed local commit is retained and pushed
+before the registry index is served. Changes outside the storage root still
+stop startup instead of being modified automatically.
+
 Git commands have a 60-second deadline and cannot prompt for credentials on
-stdin. A push timeout follows the same rollback and retry path as other push
-failures. Deployments must provide working noninteractive Git credentials.
+stdin. If a push fails or times out, the completed local commit remains pending
+and is pushed again before the registry index can be served. This also handles
+the ambiguous case where the remote accepted a push but the client did not
+receive the success response. Deployments must provide working noninteractive
+Git credentials.
 
 ### Execution Limits
 
@@ -233,8 +274,11 @@ The compiler deadline covers writing stdin, reading stdout and stderr, and
 waiting for process exit. Both output pipes are drained concurrently. Output
 is limited to 16 MiB on stdout and 64 KiB on stderr; exceeding either limit
 terminates the worker. The default deadline is ten seconds and is configured
-with `compiler.timeout_ms`. Compilation failures, including resource limits,
-consume the current claim under the existing payment policy.
+with `compiler.timeout_ms`. Concurrent worker processes are limited by
+`compiler.max_concurrent_compilations`, which defaults to one. Compilation
+can run without a concurrency limit when this value is `-1`. Compilation failures,
+including resource limits, consume the current claim under the existing payment
+policy.
 
 These limits complement the container's memory and process limits and reverse
 proxy rate limits. They do not provide an independent OS sandbox for each
@@ -309,7 +353,7 @@ not expose a base64 source-content field.
 1. Acton compiles the local contract and computes its code hash.
 2. Acton sends the code hash to `/take_ticket`.
 3. If the code hash is verified, Acton stops successfully without payment.
-4. For new code, the backend returns a testnet payment quote.
+4. For new code, the backend returns a payment quote with its network.
 5. Acton validates source paths, gets wallet approval and sends the payment with the exact comment.
 6. Acton waits for the finalized recipient transaction.
 7. Acton sends the sources and recipient transaction hash to `/verify`.
@@ -319,10 +363,15 @@ not expose a base64 source-content field.
 11. The backend compiles the sources and compares both code hashes.
 12. If the hashes differ, the response is `mismatch` and no bundle is stored.
 13. If the hashes match, the registry stores the payment hash and source bundle.
-14. The API returns `match`, `source_bundle_hash`, and `storage_revision`.
-    Acton checks that both returned code hashes match its local compilation.
-15. The backend consumes the payment unless an allowlisted source storage
+14. The backend consumes the payment unless an allowlisted source storage
     failure occurred and the retry budget remains.
+15. The API returns `match`, `source_bundle_hash`, and `storage_revision`.
+    Acton checks that both returned code hashes match its local compilation.
+
+After a payment is claimed, the verification runs as a tracked task independent
+of the HTTP connection. A client disconnect does not leave the claim half
+processed. The API can return success only after source publication, registry
+indexing, and the final payment-ledger update have all succeeded.
 
 ## Lookup Flow
 
@@ -348,15 +397,32 @@ GET /api/v1/verification/status?address=...
 GET /api/v1/verification/source?code_hash=...
 GET /api/v1/verification/source?address=...
 GET /api/v1/last_verified?limit=50&offset=0
+HEAD /api/v1/last_verified
 GET /api/v1/abi?code_hash=...
+HEAD /api/v1/abi?code_hash=...
 GET /api/v1/statistics
 GET /api/v1/statistics/history
 ```
+
+`POST /api/v1/take_ticket` and `POST /api/v1/verify` require a non-empty
+`User-Agent` header. Middleware returns `400` with a JSON error before processing
+the request body if the header is missing, blank, or contains non-text bytes.
+This requirement also applies to requests authenticated with `X-Verifier-Key`.
+
+`GET /api/v1/verification/status`, `POST /api/v1/take_ticket`, and
+`POST /api/v1/verify` also reject `User-Agent: blueprint/<version>` below
+`0.47.1` with `400` and a JSON error asking the client to update `@ton/blueprint`.
+The version check runs before query or body processing, including for requests
+authenticated with `X-Verifier-Key`. Versions use semantic version precedence:
+`0.47.1-rc.1` is rejected, while `0.47.1+build.1` is accepted. The status endpoint
+still accepts requests without a `User-Agent` header.
 
 Status responses include:
 
 - `code_hash`
 - `verified`
+- `status`: `unverified`, `queued`, `compiling`, or `verified`; `queued` means
+  that the request is waiting for a compiler concurrency slot
 
 Source responses include:
 
@@ -371,6 +437,10 @@ optional `source_map`, and source `files`.
 
 `/api/v1/abi?code_hash=...` returns HTTP 404 when the requested contract has no
 indexed ABI. The unfiltered `/api/v1/abi` collection still returns an empty list.
+ABI GET responses include `total` before pagination.
+ABI and last-verified GET and HEAD responses include `Last-Modified` when their
+collection is non-empty. The value is the verification time of the most recent
+matching record, formatted as an HTTP date. HEAD responses have no body.
 
 `payment_tx_hash` is absent only for an authenticated administrative submission
 that sets `verified_at` and skips the public payment flow.
@@ -394,6 +464,9 @@ Important cases:
 - Payment is already used or processing: request fails with a conflict.
 - Source directory and file I/O failures are retryable. A failed Git push is
   also retryable. The payment state changes to `retryable`.
+- A process restart changes an interrupted `processing` payment to `retryable`;
+  payments already marked `consumed` and payments referenced by published
+  source manifests remain consumed.
 - Invalid storage configuration, repository integrity errors, Git commit
   errors, and cleanup errors consume the payment.
 - A payment can enter `processing` at most three times. Later claims return
@@ -408,7 +481,8 @@ Important cases:
 - Git write fails: verification request fails.
 - Stored bundle cannot be re-read or validated: verification request fails.
 - Backend process state is lost: the registry is rebuilt from Git.
-- Payment database state is lost: the ledger is rebuilt from testnet history.
+- Payment database state is lost: the ledger is rebuilt from history on the
+  selected payment network.
 - Git content is unavailable: source lookup is temporarily unavailable.
 
 The backend keeps writes deterministic by using `code_hash` as the storage key

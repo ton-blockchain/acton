@@ -20,6 +20,10 @@ use acton_debug::exit_codes;
 use acton_debug::replayer::TolkReplayer;
 use acton_debug::{ReplayerDebugSession, reserve_dap_listener, start_dap_server_with_listener};
 use anyhow::anyhow;
+use rston::boc::Boc;
+use rston::cell::{Cell, CellBuilder, HashBytes};
+use rston::models::vm::Tuple;
+use rston::models::{Base64StdAddrFlags, DisplayBase64StdAddr, StateInit, StdAddr};
 use rustc_hash::FxHashMap;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -41,11 +45,6 @@ use ton_emulator::world_state::{
 use ton_executor::get::step::StepGetExecutor;
 use ton_executor::get::{GetExecutor, GetMethodResult, GetMethodResultSuccess, RunGetMethodArgs};
 use ton_executor::{DEFAULT_CONFIG, ExecutorVerbosity};
-use tvm_ffi::serde::serialize_tuple;
-use tvm_ffi::stack::Tuple;
-use tycho_types::boc::Boc;
-use tycho_types::cell::{Cell, CellBuilder, HashBytes};
-use tycho_types::models::{Base64StdAddrFlags, DisplayBase64StdAddr, StateInit, StdAddr};
 
 const ASSERTION_FAILED_EXIT_CODE: i32 = 567;
 
@@ -176,7 +175,7 @@ fn run_script_file(
 ) -> anyhow::Result<()> {
     let mappings = mappings.cloned();
 
-    let compiler = tolk_compiler::Compiler::new(2).with_mappings(&mappings);
+    let compiler = tolk_compiler::Compiler::new().with_mappings(&mappings);
     let need_debug_info = debug || backtrace == Some(BacktraceMode::Full);
     let mut verbosity = executor_verbosity_for_cli_level(verbose);
 
@@ -393,7 +392,7 @@ fn execute_script(
         execution_started_at: params.unixtime,
     };
 
-    let stack_b64 = Boc::encode_base64(serialize_tuple(&stack)?);
+    let stack_b64 = Boc::encode_base64(CellBuilder::build_from(&stack)?);
 
     if debug {
         let mut executor = StepGetExecutor::new(&stack_b64, &params, Some(config_b64))?;

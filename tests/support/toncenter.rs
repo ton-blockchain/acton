@@ -4,29 +4,27 @@ use crate::common::strip_ansi;
 use crate::support::TestOutputExt;
 use crate::support::localnet::LocalnetHandle;
 use crate::support::project::{ActonCommand, Project, ProjectBuilder};
+use rston::boc::{Boc, BocRepr};
+use rston::cell::HashBytes;
+use rston::cell::{Cell, CellBuilder, CellFamily, CellSliceParts, Lazy, Store};
+use rston::dict::{Dict, RawDict};
+use rston::models::vm::{Tuple, TupleItem};
+use rston::models::{
+    Account, AccountState, CurrencyCollection, IntAddr, IntMsgInfo, MsgInfo, OptionalAccount,
+    OwnedMessage, ShardAccount, StateInit, StdAddr, StdAddrFormat,
+};
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
-use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use ton::ton_core::types::TonAddress;
-use ton_api::toncenter::v2::responses;
 use ton_executor::DEFAULT_CONFIG_DICT;
 use ton_localnet::types::Addr;
+use toncenter::v2::responses;
 use tvm_ffi::json_stack::legacy_stack_to_json;
-use tvm_ffi::stack::{Tuple, TupleItem};
-use tycho_types::boc::{Boc, BocRepr};
-use tycho_types::cell::HashBytes;
-use tycho_types::cell::{Cell, CellBuilder, CellFamily, CellSliceParts, Lazy, Store};
-use tycho_types::dict::{Dict, RawDict};
-use tycho_types::models::{
-    Account, AccountState, CurrencyCollection, IntAddr, IntMsgInfo, MsgInfo, OptionalAccount,
-    OwnedMessage, ShardAccount, StateInit, StdAddr,
-};
 
 #[derive(Clone)]
 pub(crate) struct ToncenterV2MockResponse {
@@ -107,66 +105,20 @@ pub(crate) fn bounceable_user_friendly_address(address: &str) -> String {
         .as_user_friendly()
 }
 
-pub(crate) fn summarize_v2_account_state(state: &responses::AccountStateKind) -> serde_json::Value {
-    match state {
-        responses::AccountStateKind::Raw {
-            code,
-            data,
-            frozen_hash,
-        } => serde_json::json!({
-            "type": "raw.accountState",
-            "code_present": !code.is_empty(),
-            "data_present": !data.is_empty(),
-            "frozen_hash": frozen_hash,
-        }),
-        responses::AccountStateKind::WalletV3 { wallet_id, seqno } => serde_json::json!({
-            "type": "wallet.v3.accountState",
-            "wallet_id": wallet_id,
-            "seqno": seqno,
-        }),
-        responses::AccountStateKind::WalletV4 { wallet_id, seqno } => serde_json::json!({
-            "type": "wallet.v4.accountState",
-            "wallet_id": wallet_id,
-            "seqno": seqno,
-        }),
-        responses::AccountStateKind::WalletHighloadV1 { wallet_id, seqno } => {
-            serde_json::json!({
-                "type": "wallet.highload.v1.accountState",
-                "wallet_id": wallet_id,
-                "seqno": seqno,
-            })
+pub(crate) fn summarize_v2_account_state(state: &responses::AccountState) -> serde_json::Value {
+    let mut value = serde_json::to_value(state).expect("account state must serialize");
+    let object = value.as_object_mut().expect("account state is an object");
+    let kind = object.remove("@type").expect("account state has a type");
+    object.insert("type".to_owned(), kind);
+    for field in ["code", "data"] {
+        if let Some(content) = object.remove(field) {
+            object.insert(
+                format!("{field}_present"),
+                serde_json::json!(!content.as_str().unwrap().is_empty()),
+            );
         }
-        responses::AccountStateKind::WalletHighloadV2 { wallet_id } => serde_json::json!({
-            "type": "wallet.highload.v2.accountState",
-            "wallet_id": wallet_id,
-        }),
-        responses::AccountStateKind::Dns { wallet_id } => serde_json::json!({
-            "type": "dns.accountState",
-            "wallet_id": wallet_id,
-        }),
-        responses::AccountStateKind::RWallet { .. } => {
-            let mut value = serde_json::to_value(state).expect("rwallet state must serialize");
-            value["type"] = value["@type"].take();
-            value
-                .as_object_mut()
-                .expect("state must be an object")
-                .remove("@type");
-            value
-        }
-        responses::AccountStateKind::PChan { .. } => {
-            let mut value = serde_json::to_value(state).expect("pchan state must serialize");
-            value["type"] = value["@type"].take();
-            value
-                .as_object_mut()
-                .expect("state must be an object")
-                .remove("@type");
-            value
-        }
-        responses::AccountStateKind::Uninited { frozen_hash } => serde_json::json!({
-            "type": "uninited.accountState",
-            "frozen_hash": frozen_hash,
-        }),
     }
+    value
 }
 
 pub(crate) fn v2_extra_currencies(
@@ -174,14 +126,7 @@ pub(crate) fn v2_extra_currencies(
 ) -> std::collections::BTreeMap<i32, String> {
     currencies
         .iter()
-        .map(|currency| {
-            let amount = match &currency.amount {
-                ton_api::toncenter::v2::StringOrNumber::String(value) => value.clone(),
-                ton_api::toncenter::v2::StringOrNumber::Number(value) => value.to_string(),
-                ton_api::toncenter::v2::StringOrNumber::Unsigned(value) => value.to_string(),
-            };
-            (currency.id, amount)
-        })
+        .map(|currency| (currency.id, currency.amount.clone()))
         .collect()
 }
 
@@ -208,7 +153,7 @@ pub(crate) fn build_internal_message_boc_with_currency_and_body(
             src: IntAddr::Std(source),
             dst: IntAddr::Std(target),
             value,
-            ihr_fee: Default::default(),
+            extra_flags: Default::default(),
             fwd_fee: Default::default(),
             created_at: 0,
             created_lt: 0,
@@ -324,6 +269,26 @@ pub(crate) fn spawn_toncenter_mock_with_capture(
     thread::JoinHandle<()>,
     Arc<Mutex<Vec<CapturedToncenterRequest>>>,
 ) {
+    spawn_toncenter_mock_with_handlers(
+        responses
+            .into_iter()
+            .map(|response| move |_: &CapturedToncenterRequest| response)
+            .collect(),
+    )
+}
+
+/// Builds responses from the received request, so time-bound queries can be tested
+/// against the caller's exact timestamp without relying on wall-clock sleeps.
+pub(crate) fn spawn_toncenter_mock_with_handlers<F>(
+    responses: Vec<F>,
+) -> (
+    String,
+    thread::JoinHandle<()>,
+    Arc<Mutex<Vec<CapturedToncenterRequest>>>,
+)
+where
+    F: FnOnce(&CapturedToncenterRequest) -> (u16, String) + Send + 'static,
+{
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("failed to bind toncenter v2 mock");
     listener
         .set_nonblocking(true)
@@ -336,7 +301,7 @@ pub(crate) fn spawn_toncenter_mock_with_capture(
     let captured_requests_thread = Arc::clone(&captured_requests);
 
     let handle = thread::spawn(move || {
-        for (status, body) in responses {
+        for response in responses {
             let wait_until = Instant::now() + Duration::from_secs(30);
             let mut stream = loop {
                 match listener.accept() {
@@ -352,6 +317,11 @@ pub(crate) fn spawn_toncenter_mock_with_capture(
                 }
             };
 
+            // macOS inherits the listener's non-blocking mode on accepted
+            // sockets. HTTP headers and request bodies can arrive separately.
+            stream
+                .set_nonblocking(false)
+                .expect("failed to set toncenter mock stream blocking");
             stream
                 .set_read_timeout(Some(Duration::from_secs(2)))
                 .expect("failed to set toncenter v2 mock read timeout");
@@ -421,15 +391,17 @@ pub(crate) fn spawn_toncenter_mock_with_capture(
                     .expect("failed to read toncenter v2 request body");
             }
 
+            let request = CapturedToncenterRequest {
+                method,
+                path,
+                headers,
+                body: request_body,
+            };
+            let (status, body) = response(&request);
             captured_requests_thread
                 .lock()
                 .expect("captured toncenter requests mutex poisoned")
-                .push(CapturedToncenterRequest {
-                    method,
-                    path,
-                    headers,
-                    body: request_body,
-                });
+                .push(request);
 
             let raw_response = format!(
                 "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -640,12 +612,12 @@ pub(crate) fn find_v2_transaction_block(
     node: &LocalnetHandle,
     minimum_transactions: usize,
 ) -> (u32, responses::BlockTransactions) {
-    let masterchain: responses::TonlibResponse<responses::MasterchainInfo> =
+    let masterchain: toncenter::v2::TonlibResponse<responses::MasterchainInfo> =
         node.get_json_as("/api/v2/getMasterchainInfo");
     for seqno in (1..=masterchain.result.last.seqno).rev() {
         let seqno = u32::try_from(seqno).expect("localnet seqno must fit u32");
-        let response: responses::TonlibResponse<responses::BlockTransactions> =
-            node.get_json_as(&format!(
+        let response: toncenter::v2::TonlibResponse<responses::BlockTransactions> = node
+            .get_json_as(&format!(
                 "/api/v2/getBlockTransactions?workchain=0&shard={}&seqno={seqno}&count=10000",
                 i64::MIN
             ));
@@ -690,10 +662,10 @@ fn find_v2_internal_message_matching(
     node: &LocalnetHandle,
     mut predicate: impl FnMut(&responses::MessageStd) -> bool,
 ) -> Option<(responses::TransactionExt, responses::MessageStd)> {
-    let masterchain: responses::TonlibResponse<responses::MasterchainInfo> =
+    let masterchain: toncenter::v2::TonlibResponse<responses::MasterchainInfo> =
         node.get_json_as("/api/v2/getMasterchainInfo");
     for seqno in (1..=masterchain.result.last.seqno).rev() {
-        let response: responses::TonlibResponse<responses::BlockTransactionsExt> = node
+        let response: toncenter::v2::TonlibResponse<responses::BlockTransactionsExt> = node
             .get_json_as(&format!(
                 "/api/v2/getBlockTransactionsExt?workchain=0&shard={}&seqno={seqno}&count=10000",
                 i64::MIN
@@ -738,7 +710,7 @@ pub(crate) fn toncenter_v2_run_get_method_ok_response(
             "@extra": "0",
             "result": {
                 "@type": "smc.runResult",
-                "gas_used": "0",
+                "gas_used": 0,
                 "stack": legacy_stack_to_json(&Tuple(stack)).expect("stack must serialize to legacy json"),
                 "exit_code": exit_code,
                 "block_id": {
@@ -1122,9 +1094,11 @@ pub(crate) fn toncenter_v2_verify_registry_address_response(
     registry_address: &str,
 ) -> ToncenterV2MockResponse {
     toncenter_v2_run_get_method_ok_response(
-        vec![TupleItem::Cell(to_cell(&ton_address_to_std_addr(
-            &TonAddress::from_str(registry_address).expect("registry address must parse"),
-        )))],
+        vec![TupleItem::Cell(to_cell(
+            &StdAddr::from_str_ext(registry_address, StdAddrFormat::any())
+                .expect("registry address must parse")
+                .0,
+        ))],
         0,
     )
 }
@@ -1134,7 +1108,7 @@ pub(crate) fn toncenter_v2_verify_quorum_response(
     quorum: u8,
 ) -> ToncenterV2MockResponse {
     let verifier_entry = build_verifier_registry_entry_cell(verifier_id, quorum);
-    let mut dict = Dict::<HashBytes, tycho_types::cell::CellSlice>::new();
+    let mut dict = Dict::<HashBytes, rston::cell::CellSlice>::new();
     let value = verifier_entry
         .as_slice()
         .expect("verifier entry cell must convert to slice");
@@ -1260,17 +1234,6 @@ fn to_cell<T: Store + ?Sized>(obj: &T) -> Cell {
     obj.store_into(&mut builder, Cell::empty_context())
         .expect("failed to store object into cell");
     builder.build().expect("failed to build cell")
-}
-
-fn ton_address_to_std_addr(address: &TonAddress) -> StdAddr {
-    StdAddr {
-        anycast: None,
-        address: HashBytes(
-            <[u8; 32]>::try_from(address.hash.as_slice())
-                .expect("TonAddress hash must be exactly 32 bytes"),
-        ),
-        workchain: address.workchain as i8,
-    }
 }
 
 fn build_verifier_registry_entry_cell(verifier_id: &str, quorum: u8) -> Cell {

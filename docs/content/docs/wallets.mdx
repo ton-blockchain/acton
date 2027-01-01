@@ -6,6 +6,10 @@ icon: "Wallet"
 
 Use `acton wallet` to create, import, inspect, fund, export, sign with, and remove wallets used by Acton workflows. For the full command surface and every flag, see the [`acton wallet` reference](/docs/commands/wallet).
 
+<Callout type="tip" title="Available since: Acton 1.2">
+  [Acton Studio](/docs/studio) provides a browser UI for managing wallets in <kbd>[Virtual environments](/docs/studio#virtual-environments)</kbd> and <kbd>[Real networks](/docs/studio#real-networks)</kbd>, such as testnet and mainnet. The Studio UI also includes an Acton faucet interface when selecting the testnet.
+</Callout>
+
 ## Create a wallet
 
 Create a new wallet when a project needs a fresh mnemonic:
@@ -24,6 +28,17 @@ If `--name` or `--version` is omitted, Acton prompts for them. Common wallet ver
 
 By default, Acton prefers secure native storage for the mnemonic when the system keyring is available. To require secure storage explicitly, pass `--secure true`. To force plain-text storage, pass `--secure false`.
 
+On macOS, Acton stores the mnemonic in the login keychain. Open **Keychain Access** and search for `ton.acton.wallet`.
+Acton stores a generic password entry, which does not appear as a website login in **Passwords**.
+
+To show the mnemonic, run this command from the project directory:
+
+```bash
+acton wallet export-mnemonic deployer
+```
+
+The command requires an interactive terminal and asks you to confirm the wallet name.
+
 ## Import an existing wallet
 
 Import a wallet when the mnemonic already exists:
@@ -32,6 +47,22 @@ Import a wallet when the mnemonic already exists:
 acton wallet import --name deployer --local "word1 word2 ... word24"
 ```
 
+<AvailabilityBadge since="trunk" />
+
+Select the scheme used by the wallet that created the phrase with
+`--mnemonic-scheme`. The default is `ton`:
+
+| Scheme | Words | Key derivation |
+| --- | --- | --- |
+| `ton` | 24 | TON seed derivation |
+| `bip39` | 12 or 24 | SLIP-0010 Ed25519 at `m/44'/607'/0'` |
+| `rotation` | 12 or 24 | Two independent BIP39 halves for TG Wallet |
+
+For BIP39, import with `acton wallet import --mnemonic-scheme bip39`.
+Other derivation paths are not supported. Acton saves the selected scheme in
+`wallets.toml` as `mnemonic-scheme`; an omitted field means `ton`.
+The same words can produce different keys under different schemes.
+
 For interactive import, omit the mnemonic:
 
 ```bash
@@ -39,6 +70,34 @@ acton wallet import
 ```
 
 `acton wallet import` follows the same storage rules as `acton wallet new`: local or global placement, interactive prompts when flags are omitted, and secure storage when available.
+
+## Import TG Wallet
+
+<AvailabilityBadge since="trunk" />
+
+Import a TG Wallet rev00 rotation phrase interactively:
+
+```bash
+acton wallet import --name telegram --version tg-wallet --mnemonic-scheme rotation --local
+```
+
+Before the first key rotation, enter 12 words. After rotation, enter all 24:
+the first half fixes the address, and the second half signs requests.
+Each half has its own BIP39 checksum. Acton keeps the original address when
+the signing half changes; it does not perform key rotation.
+
+To configure an external mnemonic source:
+
+```toml title="wallets.toml"
+[wallets.telegram]
+kind = "tg-wallet"
+mnemonic-scheme = "rotation"
+keys = { mnemonic-env = "TELEGRAM_MNEMONIC" }
+```
+
+TG Wallet execution requires its implementation in blockchain config parameter
+`-123`. The embedded trampoline determines the account address. An explicit
+[`wallet-id`](#use-the-same-wallet-id-on-every-network) overrides the network default.
 
 ## Inspect configured wallets
 
@@ -60,7 +119,7 @@ Acton merges wallet definitions from `global.wallets.toml` first and then from l
 
 New wallets start with zero balance. To request testnet GRAM, use the faucet provided by Acton. It works by performing a small cryptographic computation locally on device and confirming it with the remote endpoint.
 
-Acton Faucet is limited to 2 requests of 2 testnet GRAM per hour for a single IP, device, and wallet.
+The faucet service determines the grant amount and claim limits. Limits can depend on the destination, device, IP address, and GitHub identity tier.
 
 <Callout>
   To avoid local computational work and solve captcha instead, use the [Testgiver TON bot in Telegram](https://t.me/testgiver_ton_bot).
@@ -141,6 +200,10 @@ To use a wallet from an external wallet service such as Tonkeeper, pass `--tonco
 acton script deploy.tolk --net testnet --tonconnect
 ```
 
+<AvailabilityBadge since="Acton 1.2" />
+
+Acton prints a native TON Connect QR code and a `tc://` link. The local browser bridge and `--tonconnect-port` option are no longer used.
+
 ## Choose local or global storage
 
 Use local wallets for project-specific work and global wallets for identities shared across projects.
@@ -161,8 +224,15 @@ Secure native storage is the preferred option for local development:
 [wallets.deployer]
 kind = "v5r1"
 workchain = 0
-keys = { mnemonic-keyring = "my-project:deployer" }
+keys = { mnemonic-keyring = "local:0123456789abcdef" }
 ```
+
+Acton creates this reference when you create or import a wallet with secure storage. Do not copy the example ID into another project.
+The keyring service is `ton.acton.wallet`. Wallets in one scope share a JSON entry that maps wallet names to mnemonics:
+
+- Local wallets use `local:<hash>`, where `<hash>` comes from the project's canonical path.
+- Global wallets use `global`.
+- If the wallet file already contains a keyring ID, Acton reuses that ID.
 
 Use an environment variable when the mnemonic must stay outside the config file:
 
@@ -192,6 +262,29 @@ kind = "v5r1"
 keys = { mnemonic = "word1 word2 ... word24" }
 ```
 
+## Use the same wallet ID on every network
+
+<AvailabilityBadge since="trunk" />
+
+Set `wallet-id` to use an explicit ID for address derivation and wallet requests:
+
+```toml title="wallets.toml"
+[wallets.deployer]
+kind = "v5r1"
+workchain = 0
+wallet-id = 0
+keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+```
+
+The ID accepts integers from `0` to `4294967295`. It is used directly on mainnet,
+testnet, localnet, and custom networks. For V5, this is the full wallet ID;
+Acton does not combine it with the network's `global-id`.
+The same key, wallet version, and workchain produce the same raw address on all
+networks. Friendly addresses can differ by their testnet flag.
+
+Omit `wallet-id` to keep the default for the wallet version and network.
+After changing it, update or remove any `expected` addresses that refer to the old ID.
+
 ## Add address safety checks
 
 Expected addresses help catch wallet misconfiguration before real-network operations:
@@ -200,13 +293,17 @@ Expected addresses help catch wallet misconfiguration before real-network operat
 [wallets.deployer]
 kind = "v5r1"
 workchain = 0
-keys = { mnemonic-keyring = "my-project:deployer" }
+keys = { mnemonic-keyring = "local:0123456789abcdef" }
 
 [wallets.deployer.expected]
 address-testnet = "0QD36XRy1ISfSB8zmlSQKBsa5bmeixAWwD6vUUhOXXur8ZLd"
 ```
 
 `acton wallet new` and `acton wallet import` populate `expected.address-testnet` automatically. Add `address-mainnet` manually when the same wallet is meant to be used on mainnet.
+
+<AvailabilityBadge since="Acton 1.2" />
+
+Without an explicit `wallet-id`, Wallet V5 derives its address from the network's `global-id`. Custom networks default to `-3`, matching testnet and localnet. For a custom endpoint that uses mainnet wallet addresses, set `global-id = -239` in its [network configuration](/docs/acton-toml#networks).
 
 ## Keep wallet data out of version control
 
