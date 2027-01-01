@@ -7,6 +7,78 @@ use std::{process::Stdio, time::Duration};
 use tokio::process::Command;
 
 #[tokio::test]
+async fn restores_a_five_port_network_in_a_mixed_catalog() -> anyhow::Result<()> {
+    let mut service = Service::start(false).await;
+    let client = service.client().await;
+    let ports = service.network.network.config.ports();
+    let v2 = api_listener(ports.api_v2).await;
+    let v3 = api_listener(ports.api_v3).await;
+    let state = service.state();
+    cli(&state, &["start", "integration"]).await;
+    let snapshot = cli(&state, &["snapshot", "integration", "create", "Baseline"]).await;
+    let id = snapshot["result"]["id"].as_str().expect("snapshot ID");
+    service.stop(&client).await;
+
+    // Acton 1.2.1 stored the same snapshot bundles and Docker identity, but
+    // network.json had five bindings and no custom genesis configuration.
+    let directory = &service.network.path;
+    let runtime = std::fs::read(directory.join("runtime.json"))?;
+    let path = directory.join("network.json");
+    let mut legacy: serde_json::Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    legacy["config"].as_object_mut().unwrap().remove("genesis");
+    legacy["config"]["ports"]
+        .as_object_mut()
+        .unwrap()
+        .remove("liteserver");
+    legacy["endpoints"]
+        .as_object_mut()
+        .unwrap()
+        .remove("liteserver");
+    std::fs::remove_file(directory.join("genesis.toml"))?;
+    std::fs::write(&path, serde_json::to_vec(&legacy)?)?;
+
+    let new = cli(&state, &["create", "new"]).await;
+    let listed = cli(&state, &["list"]).await;
+    let status = cli(&state, &["status", "new"]).await;
+    let restored = cli(&state, &["snapshot", "integration", "restore", id, "--yes"]).await;
+    let saved = cli(&state, &["status", "integration"]).await;
+    let compose = std::fs::read_to_string(directory.join("compose.yaml"))?;
+    let runtime_preserved = std::fs::read(directory.join("runtime.json"))? == runtime;
+
+    v2.abort();
+    v3.abort();
+    let _ = tokio::join!(v2, v3);
+    drop(service);
+
+    let legacy_publishes_liteserver =
+        compose.contains(":18004") || compose.contains("LOCALTON_HOST_LITESERVER_PORT");
+    let new_liteserver = new["config"]["ports"]["liteserver"].is_number()
+        && status["endpoints"]["liteserver"].is_string();
+    expect![[r#"
+        {
+          "legacyEndpointsPreserved": true,
+          "legacyPortsPreserved": true,
+          "legacyPublishesLiteServer": false,
+          "networks": 2,
+          "newLiteServer": true,
+          "restored": "completed",
+          "runtimePreserved": true,
+          "snapshot": "Baseline"
+        }"#]]
+    .assert_eq(&serde_json::to_string_pretty(&json!({
+        "legacyEndpointsPreserved": saved["endpoints"] == legacy["endpoints"],
+        "legacyPortsPreserved": saved["config"]["ports"] == legacy["config"]["ports"],
+        "legacyPublishesLiteServer": legacy_publishes_liteserver,
+        "networks": listed.as_array().unwrap().len(),
+        "newLiteServer": new_liteserver,
+        "restored": restored["status"],
+        "runtimePreserved": runtime_preserved,
+        "snapshot": restored["result"]["name"],
+    }))?);
+    Ok(())
+}
+
+#[tokio::test]
 async fn stopped_snapshots_manage_their_service_and_cleanup_after_errors() {
     let mut service = Service::start(false).await;
     let client = service.client().await;

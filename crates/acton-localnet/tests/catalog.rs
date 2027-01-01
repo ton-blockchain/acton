@@ -2,6 +2,7 @@
 
 use acton_localnet::{CreateNetwork, Operation, OperationStatus, catalog};
 use expect_test::expect;
+use std::collections::HashSet;
 
 #[tokio::test]
 async fn concurrent_creation_reserves_distinct_ports() {
@@ -77,18 +78,70 @@ async fn explicit_endpoint_ports_do_not_collide_with_automatic_defaults() {
     .expect("automatic ports skip the explicit admin port");
 
     let ports = second.network.config.ports();
-    let mut unique = ports.all().to_vec();
-    unique.sort_unstable();
-    unique.dedup();
+    let unique: HashSet<_> = ports.all().collect();
+    let first_ports = first.network.config.ports().all().collect();
     expect![["true:6:true"]].assert_eq(&format!(
         "{}:{}:{}",
         ports.admin == admin,
         unique.len(),
-        ports
-            .all()
-            .iter()
-            .all(|port| !first.network.config.ports().all().contains(port))
+        unique.is_disjoint(&first_ports)
     ));
+}
+
+#[tokio::test]
+async fn five_port_networks_reserve_only_their_original_bindings() -> anyhow::Result<()> {
+    let root = tempfile::tempdir_in("/tmp")?;
+    let mut legacy = catalog::create(
+        root.path(),
+        CreateNetwork {
+            name: "legacy".into(),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let mut ports = legacy.network.config.ports();
+    let adjacent = ports.liteserver.take().expect("sixth port is free");
+    legacy.network.config.ports = Some(ports);
+    legacy.network.config.genesis = None;
+    legacy.network.endpoints.liteserver = None;
+    let path = legacy.path.join("network.json");
+    let saved = serde_json::to_vec(&legacy.network)?;
+    std::fs::write(&path, &saved)?;
+
+    let mut outcomes = Vec::new();
+    for port in [ports.observability, adjacent] {
+        let created = catalog::create(
+            root.path(),
+            CreateNetwork {
+                name: "neighbor".into(),
+                ports: acton_localnet::PortOptions {
+                    config: Some(port),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+        .await;
+        outcomes.push(match created {
+            Err(error) => error.to_string().replace(&port.to_string(), "<port>"),
+            Ok(entry) => format!("{} bindings", entry.network.config.ports().all().count()),
+        });
+    }
+    outcomes.push(format!("unchanged: {}", std::fs::read(path)? == saved));
+    expect![[r"
+        Port <port> is unavailable or used by another endpoint
+        6 bindings
+        unchanged: true"]]
+    .assert_eq(&outcomes.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn base_only_definitions_can_use_the_last_five_ports() {
+    let config: acton_localnet::NetworkConfig =
+        serde_json::from_str(r#"{"portBase":65531,"importedAccountBocs":[]}"#).unwrap();
+    expect![["[65531, 65532, 65533, 65534, 65535]"]]
+        .assert_eq(&format!("{:?}", config.ports().all().collect::<Vec<_>>()));
 }
 
 #[tokio::test]
@@ -302,7 +355,12 @@ async fn liteserver_ports_are_persisted_and_reserved_while_stopped() {
     )
     .await
     .expect("first network");
-    let port = first.network.config.ports().liteserver;
+    let port = first
+        .network
+        .config
+        .ports()
+        .liteserver
+        .expect("new network publishes LiteServer");
     let conflict = catalog::create(
         root.path(),
         CreateNetwork {
@@ -339,8 +397,8 @@ async fn liteserver_ports_are_persisted_and_reserved_while_stopped() {
     expect![["Stopped:true:true:true:true"]].assert_eq(&format!(
         "{:?}:{}:{}:{}:{}",
         saved.status,
-        saved.config.ports().liteserver == port,
-        saved.endpoints.liteserver == format!("tcp://127.0.0.1:{port}"),
+        saved.config.ports().liteserver == Some(port),
+        saved.endpoints.liteserver == Some(format!("tcp://127.0.0.1:{port}")),
         conflict.to_string() == format!("Port {port} is unavailable or used by another endpoint"),
         unavailable.to_string()
             == format!("Port {occupied_port} is unavailable or used by another endpoint"),

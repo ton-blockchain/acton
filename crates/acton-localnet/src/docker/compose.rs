@@ -13,29 +13,39 @@ const VALIDATOR_ARGS: &str = r"      - --validator
 
 pub(super) fn render_compose(image: &str, config: &NetworkConfig, nodes: &[Node]) -> String {
     let ports = config.ports();
+    let mut environment = Vec::new();
+    if let Some(genesis) = &config.genesis {
+        let json =
+            serde_json::to_string(genesis).expect("genesis contains serializable scalar values");
+        // JSON strings are valid YAML scalars, including their escaping.
+        environment.push(format!(
+            "LOCALTON_GENESIS_JSON: {}",
+            serde_json::to_string(&json).expect("JSON string")
+        ));
+    }
+
+    // The downloadable host configuration must advertise only a published port.
+    let liteserver_binding = if let Some(port) = ports.liteserver {
+        environment.push(format!("LOCALTON_HOST_LITESERVER_PORT: \"{port}\""));
+        format!("- \"127.0.0.1:{port}:18004\"")
+    } else {
+        String::new()
+    };
+
+    let environment = if environment.is_empty() {
+        String::new()
+    } else {
+        format!("environment:\n      {}", environment.join("\n      "))
+    };
 
     COMPOSE_TEMPLATE
-        .replace(
-            "__LOCALTON_GENESIS__",
-            &config.genesis.as_ref().map_or_else(String::new, |genesis| {
-                let json = serde_json::to_string(genesis)
-                    .expect("genesis contains serializable scalar values");
-                // JSON strings are valid YAML scalars, including their escaping.
-                format!(
-                    "LOCALTON_GENESIS_JSON: {}",
-                    serde_json::to_string(&json).expect("JSON string")
-                )
-            }),
-        )
+        .replace("__LOCALTON_ENVIRONMENT__", &environment)
         .replace("__LOCALTON_IMAGE__", image)
         .replace("__LOCALTON_V2_PORT__", &ports.api_v2.to_string())
         .replace("__LOCALTON_V3_PORT__", &ports.api_v3.to_string())
         .replace("__LOCALTON_ADMIN_PORT__", &ports.admin.to_string())
         .replace("__LOCALTON_CONFIG_PORT__", &ports.config.to_string())
-        .replace(
-            "__LOCALTON_LITESERVER_PORT__",
-            &ports.liteserver.to_string(),
-        )
+        .replace("__LOCALTON_LITESERVER_BINDING__", &liteserver_binding)
         .replace(
             "__LOCALTON_OBSERVABILITY_PORT__",
             &ports.observability.to_string(),
@@ -165,11 +175,9 @@ mod tests {
             startup_wallets: Vec::new(),
         };
         let mut samples = Vec::new();
-        for custom_port in [None, Some(23456)] {
+        for liteserver in [None, Some(19005), Some(23456)] {
             let mut ports = config.ports();
-            if let Some(port) = custom_port {
-                ports.liteserver = port;
-            }
+            ports.liteserver = liteserver;
             config.ports = Some(ports);
             let saved = serde_json::to_string(&config).unwrap();
             let restored = serde_json::from_str(&saved).unwrap();
@@ -187,6 +195,12 @@ mod tests {
             );
         }
         expect_test::expect![[r#"
+            - "127.0.0.1:19000:18000"
+            - "127.0.0.1:19001:18001"
+            - "127.0.0.1:19002:18002"
+            - "127.0.0.1:19004:18007"
+            - "127.0.0.1:19003:18003"
+
             LOCALTON_HOST_LITESERVER_PORT: "19005"
             - "127.0.0.1:19000:18000"
             - "127.0.0.1:19001:18001"

@@ -514,7 +514,9 @@ Available since trunk.
 
 Download `<config endpoint>/localhost.global.config.json` to connect a LiteServer
 client from the host. This file contains the host port and server public key.
-No proxy container or manual port changes are necessary.
+Networks created with Acton 1.2.1 keep their five ports when restarted or
+restored from a snapshot. Create a new network for direct LiteServer access
+from the host.
 Available since trunk.
 
 The ports bind to loopback. Use a local Docker engine so Acton can reach

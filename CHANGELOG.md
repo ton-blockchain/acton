@@ -15,6 +15,8 @@ Test coverage now includes rejection paths that produce no transaction.
   verification remain available.
 - `acton localnet` reserves six consecutive host ports for each new network.
   When setting `--port-base`, leave the sixth port free for LiteServer.
+  Networks created with Acton 1.2.1 keep their five ports and snapshots.
+  Create a new network if you need direct LiteServer access from the host.
 - Building Acton and its applications from source requires Rust 1.100.0 or later.
 - Import TVM stack types from `rston::models::vm`. Replace `tvm_ffi::serde`
   calls with `Load`, `Store`, or `CellBuilder::build_from`. TON Center stack

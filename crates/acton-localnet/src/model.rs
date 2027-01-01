@@ -60,22 +60,23 @@ pub struct NetworkPorts {
     pub api_v2: u16,
     pub api_v3: u16,
     pub observability: u16,
-    /// Host TCP port forwarded to the genesis node's authenticated `LiteServer`.
-    pub liteserver: u16,
+    /// Five-port deployments have no host binding for the genesis node's `LiteServer`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub liteserver: Option<u16>,
 }
 
 impl NetworkPorts {
     /// Enumerates bindings for reservation checks, including networks currently stopped.
-    #[must_use]
-    pub const fn all(self) -> [u16; 6] {
+    pub fn all(self) -> impl Iterator<Item = u16> {
         [
             self.config,
             self.admin,
             self.api_v2,
             self.api_v3,
             self.observability,
-            self.liteserver,
         ]
+        .into_iter()
+        .chain(self.liteserver)
     }
 }
 
@@ -106,20 +107,24 @@ pub struct Endpoints {
     pub admin: String,
     pub config: String,
     pub observability: String,
-    pub liteserver: String,
+    /// Present only when the deployment publishes a host port for `LiteServer`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub liteserver: Option<String>,
 }
 
 impl NetworkConfig {
     /// Returns the deployment's actual bindings, including individually selected ports.
     #[must_use]
     pub fn ports(&self) -> NetworkPorts {
-        self.ports.unwrap_or(NetworkPorts {
+        // Definitions with only a base port predate the sixth binding. The
+        // next port can already belong to another network in the same catalog.
+        self.ports.unwrap_or_else(|| NetworkPorts {
             config: self.port_base,
             admin: self.port_base + 1,
             api_v2: self.port_base + 2,
             api_v3: self.port_base + 3,
             observability: self.port_base + 4,
-            liteserver: self.port_base + 5,
+            liteserver: None,
         })
     }
 
@@ -131,7 +136,9 @@ impl NetworkConfig {
             api_v2: format!("http://127.0.0.1:{}/api/v2", ports.api_v2),
             api_v3: format!("http://127.0.0.1:{}/api/v3", ports.api_v3),
             observability: format!("http://127.0.0.1:{}", ports.observability),
-            liteserver: format!("tcp://127.0.0.1:{}", ports.liteserver),
+            liteserver: ports
+                .liteserver
+                .map(|port| format!("tcp://127.0.0.1:{port}")),
         }
     }
 }
