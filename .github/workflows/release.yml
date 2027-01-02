@@ -168,6 +168,8 @@ jobs:
           merge-multiple: true
       - id: cargo-dist
         shell: bash
+        env:
+          GIT_LFS_SKIP_SMUDGE: "1"
         run: |
           dist build ${{ needs.plan.outputs.tag-flag }} --output-format=json "--artifacts=global" > dist-manifest.json
           echo "dist ran successfully"
